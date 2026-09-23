@@ -1,5 +1,7 @@
 # Knowing-Doing 桌面端与开源演进方案
 
+> 首版范围已于 2026-09-23 收敛为规划、对话学习、笔记/文章与 Obsidian 保存。请优先执行 [最新开发计划](desktop-development-plan.md)，并通过 [项目结构导航](PROJECT_MAP.md) 查找模块。本文中的自动环境构建和资料库索引不属于当前首版。
+
 日期：2026-09-16。分支：`codex/desktop-local-first`。代码基线：`c7cedc4`，来自 `codex/completion-integration`。
 
 本文是实施设计，新增模块均为待开发。当前分支保留工作区已有未提交文件；创建分支不等于提交这些文件。本轮只创建分支和规划，未开始桌面端实现或发布。
