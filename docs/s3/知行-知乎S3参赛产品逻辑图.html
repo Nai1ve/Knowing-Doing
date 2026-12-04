@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>知行 Knowing-Doing · 知乎黑客松 S3 产品逻辑图（纠偏定稿版）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --chrome: #20272e;
+      --chrome-soft: #2c363e;
+      --chrome-line: #3c4650;
+      --paper: #fbfaf4;
+      --paper-deep: #f0efe7;
+      --paper-muted: #f4f3eb;
+      --ink: #20262a;
+      --muted: #6f7874;
+      --line: #c9ccc5;
+      --line-soft: #dfdfd6;
+      --blue: #304bd2;
+      --blue-deep: #263faf;
+      --blue-soft: #e6e8fb;
+      --lavender: #f2f1fb;
+      --lavender-line: #8f91b5;
+      --orange: #d27b50;
+      --orange-soft: #f4eee5;
+      --green: #5d9071;
+      --green-soft: #edf4ee;
+      --red: #b9594f;
+      --red-soft: #faefec;
+      --white: #fff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --serif: Georgia, "Noto Serif SC", "Songti SC", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --shadow-window: 0 18px 45px rgba(24, 30, 40, .14);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper-deep);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.65;
+    }
+
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      background: var(--chrome);
+      color: var(--white);
+      border-bottom: 1px solid var(--chrome-line);
+      padding: 16px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      background: var(--blue);
+      color: var(--white);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      letter-spacing: .5px;
+    }
+    .brand-title {
+      font-family: var(--serif);
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .top-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: #cbd2d9;
+    }
+    .top-pill {
+      background: var(--chrome-soft);
+      border: 1px solid var(--chrome-line);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 56px;
+    }
+
+    .hero {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 28px 32px;
+      box-shadow: var(--shadow-window);
+      margin-bottom: 24px;
+    }
+    .hero-kicker {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--blue);
+      background: var(--blue-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hero h1 {
+      font-family: var(--serif);
+      font-size: 28px;
+      margin: 0 0 12px;
+      line-height: 1.3;
+    }
+    .hero-thesis {
+      font-size: 16px;
+      color: var(--ink);
+      background: var(--orange-soft);
+      border-left: 4px solid var(--orange);
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 14px 0 18px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .kpi-card {
+      background: var(--paper-muted);
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-value { font-size: 20px; font-weight: 700; margin: 4px 0; color: var(--ink); }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    .section {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--line-soft);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+    .section-head h2 {
+      font-family: var(--serif);
+      font-size: 20px;
+      margin: 0;
+    }
+    .section-tag {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Comparison table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid var(--line-soft);
+      padding: 12px 14px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--paper-muted);
+      font-weight: 600;
+    }
+    .tag-old {
+      display: inline-block;
+      background: var(--red-soft);
+      color: var(--red);
+      border: 1px solid #e4bcb7;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+    }
+    .tag-new {
+      display: inline-block;
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid #bdd6c5;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+    }
+
+    /* Two-act flywheel */
+    .acts-wrapper {
+      display: grid;
+      grid-template-columns: 1.2fr 0.85fr;
+      gap: 18px;
+    }
+    @media (max-width: 960px) {
+      .acts-wrapper { grid-template-columns: 1fr; }
+    }
+    .act-box {
+      border-radius: 12px;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+    }
+    .act-1 {
+      background: var(--lavender);
+      border-color: var(--lavender-line);
+    }
+    .act-2 {
+      background: var(--paper-muted);
+      border-color: var(--line);
+    }
+    .act-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .act-title h3 {
+      margin: 0;
+      font-size: 17px;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .pill-blue { background: var(--blue); color: var(--white); }
+    .pill-chrome { background: var(--chrome); color: var(--white); }
+
+    .flow-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .flow-node {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 11px 14px;
+      position: relative;
+    }
+    .flow-node-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+    .flow-node-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--blue);
+      background: var(--blue-soft);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    .flow-node p {
+      margin: 0;
+      font-size: 13px;
+      color: #464e52;
+    }
+    .flow-arrow {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--mono);
+      line-height: 1;
+    }
+
+    .bridge-banner {
+      margin-top: 16px;
+      background: var(--green-soft);
+      border: 1px dashed var(--green);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    /* Scenario A visual */
+    .scenario-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .scenario-cards { grid-template-columns: 1fr; }
+    }
+    .sc-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+      background: var(--white);
+    }
+    .sc-card.fail { border-top: 4px solid var(--red); }
+    .sc-card.trap { border-top: 4px solid var(--orange); }
+    .sc-card.pass { border-top: 4px solid var(--green); }
+    .sc-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+    .fail .sc-badge { background: var(--red-soft); color: var(--red); }
+    .trap .sc-badge { background: var(--orange-soft); color: var(--orange); }
+    .pass .sc-badge { background: var(--green-soft); color: var(--green); }
+    .sc-metrics {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--chrome);
+      color: #e6edf3;
+      padding: 10px 12px;
+      border-radius: 7px;
+      margin-top: 10px;
+    }
+
+    /* Agent Matrix & API mapping */
+    .matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .agent-card {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .agent-card h4 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .agent-id {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .agent-card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: #464e52;
+    }
+
+    .footer {
+      margin-top: 28px;
+      background: var(--chrome);
+      color: #cbd2d9;
+      border-radius: 12px;
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 13px;
+    }
+    .footer a { color: #9db2ff; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">ZHIHU HACKATHON S3</span>
+      <span class="brand-title">知行 Knowing-Doing · 产品逻辑图（纠偏定稿版）</span>
+    </div>
+    <div class="top-meta">
+      <span class="top-pill">Track 1 · AI × 知识与探索</span>
+      <span class="top-pill">核心架构：双段飞轮（先快后深）</span>
+      <span class="top-pill">底座分支：feat/web-v2 (M0–M4)</span>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- 1. Hero & Core Thesis -->
+    <section class="hero">
+      <span class="hero-kicker">产品核心命题与评委体验优化</span>
+      <h1>把知乎真实的工程争论，变成“可运行、可踩坑、可验证、可反哺”的实操实验场</h1>
+      <div class="hero-thesis">
+        <strong>核心理念：</strong>“计算机面试八股不是用来死记硬背的教条，而是前人在高并发、存储与分布式系统里踩过坑后的<strong>优化设计精华</strong>。”<br />
+        知行通过抓取知乎社区的真实工程案例，动态生成隔离故障环境，让用户先体验崩盘再在 Tutor + 知乎直答引导下修通验证，最终用实测证据写作回馈知乎——并自然承接个人水平测评与深度规划。
+      </div>
+      <div class="hero-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">第一幕 · 评委首屏演示</div>
+          <div class="kpi-value">2 分钟极速闭环</div>
+          <div class="kpi-sub">零环境等待：浏览器 JS 并发压测《缓存击穿与 Singleflight》</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">可观测硬指标对比</div>
+          <div class="kpi-value">100 → 1 次 DB</div>
+          <div class="kpi-sub">P99 延迟从 ~1240ms 降至 ~42ms，4 项 Verifier 断言程序化验证</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">知乎开放能力深度耦合</div>
+          <div class="kpi-value">search + zhida + 回流</div>
+          <div class="kpi-sub">源检索建环境 · 直答流式讲原理 · 实测文稿反哺社区</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">第二幕 · 个人长期成长</div>
+          <div class="kpi-value">6–8 / 12 题 + 真实终端</div>
+          <div class="kpi-sub">DeepTutor 书籍知识卡拆解 + Docker 真实终端实验路线</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Drift Correction Table -->
+    <section class="section">
+      <div class="section-head">
+        <h2>一、纠偏对照：从“漂移简化版”回归“知行本质”</h2>
+        <span class="section-tag">Correction Delta</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 18%;">设计维度</th>
+            <th style="width: 40%;">旧版漂移方案（已废止）</th>
+            <th style="width: 42%;">纠偏定稿方案（当前执行）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>首屏核心案例</strong></td>
+            <td><span class="tag-old">偏离太浅</span><br />“读书清单漏发提醒”的 <code>&lt;=</code> 边界 bug，无法体现系统设计与计算机八股的真正工程价值，难以打动技术评委。</td>
+            <td><span class="tag-new">高共鸣真八股</span><br /><strong>Scenario A《缓存击穿与并发请求合并（Singleflight）》</strong>：先踩“加了普通 TTL 缓存照样打死数据库”的常见陷阱，再用 Singleflight 将 100 并发请求合并为 1 次回源。</td>
+          </tr>
+          <tr>
+            <td><strong>体验与规划关系</strong></td>
+            <td><span class="tag-old">前后割裂</span><br />片面砍掉测评与规划，导致评委体验完小 demo 后看不到“知行”完整的系统级学习飞轮。</td>
+            <td><span class="tag-new">双段飞轮承接</span><br /><strong>第一幕</strong> 2 分钟零门槛直接体验踩坑-验证-写复盘；通关后自然弹出<strong>第二幕</strong>入口，进入 6–8 / 12 题测评、书籍知识卡规划与真实容器终端。</td>
+          </tr>
+          <tr>
+            <td><strong>Agent 体系完整性</strong></td>
+            <td><span class="tag-old">核心缺位</span><br />只有静态卡片与手动填表复盘，缺少 Env Builder、卡点感知 Tutor 与证据驱动 Writing Agent。</td>
+            <td><span class="tag-new">对齐 M1–M4 契约</span><br />完整串联 <strong>Env Builder</strong>（5 组件蓝图）、<strong>Tutor</strong>（L1–L3 提示+卡点感知+<code>zhida</code>）、<strong>Verifier</strong>（硬断言+诚实状态）与 <strong>Writing Agent</strong>（流式+局部改写+证据抽屉）。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 3. Two-Act Flywheel Diagram -->
+    <section class="section">
+      <div class="section-head">
+        <h2>二、双段飞轮产品主逻辑图（第一幕评委快体验 × 第二幕个人深进阶）</h2>
+        <span class="section-tag">Two-Act Architecture</span>
+      </div>
+
+      <div class="acts-wrapper">
+        <!-- Act 1 -->
+        <div class="act-box act-1">
+          <div class="act-title">
+            <h3>第一幕 · 2 分钟真八股实测闭环（首屏直达）</h3>
+            <span class="pill pill-blue">评委 & 新用户免门槛</span>
+          </div>
+          <div class="flow-steps">
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>1. 知乎真问题注入 & 环境秒级生成</span>
+                <span class="flow-node-meta">zhihu_search → Env Builder</span>
+              </div>
+              <p>抓取知乎高赞工程讨论（如《高并发下缓存过期瞬间为什么数据库还是被打死了？》），Env Builder 自动提取 5 组件 <code>LabBlueprint</code>（并发压测器 + 缺陷代码 + 任务清单 + Verifier + Tutor 上下文）。</p>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>2. 直观压测踩坑：破除“背八股”错觉</span>
+                <span class="flow-node-meta">Scenario A · 100 并发模拟器</span>
+              </div>
+              <p>先看无缓存崩溃（100 DB / ~1240ms）；再试“普通 TTL 缓存”预设——冷过期瞬间 100 请求同时 Miss，依然把 DB 打出 100 次查询，用真实火焰/瀑布图打破直觉误区。</p>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>3. Tutor 卡点感知 + 知乎直答原理解析</span>
+                <span class="flow-node-meta">StuckDetector + zhida RAG</span>
+              </div>
+              <p>连续失败 ≥2 次触发温和引导；支持 L1 方向追问 → L2 <code>inflight</code> Map 结构提示 → L3 参考解法兜底（标记 <code>guided_completed</code>）。用户可随时唤起 <code>zhida</code> 查“Singleflight vs 分布式锁”，只讲原理不剧透补丁。</p>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>4. 程序化 Verifier 验收 & 实测复盘回流社区</span>
+                <span class="flow-node-meta">Verifier → Writing Agent</span>
+              </div>
+              <p>4 项硬断言全部飘绿（1 次 DB / P99 ~42ms / 热读 0 回源）；Writing Agent 同步真实压测日志、Code Diff 与知乎引用，流式生成带 <code>[1][2]</code> 证据锚点与局部 AI 改写的复盘文章，一键复制到知乎反哺社区。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Act 2 -->
+        <div class="act-box act-2">
+          <div class="act-title">
+            <h3>第二幕 · 水平测评与深水区实操路线</h3>
+            <span class="pill pill-chrome">承接 feat/web-v2</span>
+          </div>
+          <div class="flow-steps">
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>5. 简历 / 目标岗位快速校准</span>
+                <span class="flow-node-meta">Planning Agent 入口</span>
+              </div>
+              <p>从第一幕通关提示自然进入，导入示例简历或目标方向（如后端高并发开发），避免开局繁琐问卷吓退用户。</p>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>6. 6–8 题速测 / 12 题深度诊断</span>
+                <span class="flow-node-meta">诚实能力画像</span>
+              </div>
+              <p>生成高并发与缓存、MySQL 存储与索引、Linux/网络、可观测性四维分布图，严格区分“Scenario A 已实测”与“笔试推断待验证”。</p>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>7. 书籍知识卡拆解 + 路线图生成</span>
+                <span class="flow-node-meta">DeepTutor 知识卡</span>
+              </div>
+              <p>围绕 Python、MySQL、Linux Shell、Redis、Kafka 核心书单拆解轻量知识卡，关联 <code>NodeExperimentIntent</code> 与实战目标。</p>
+            </div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-node">
+              <div class="flow-node-head">
+                <span>8. 真实容器终端实操闭环</span>
+                <span class="flow-node-meta">Docker + xterm.js</span>
+              </div>
+              <p>进入真实 Linux / Redis / MySQL 容器终端排障（如慢查询调优、Kafka 积压排查），再次进入“实操 → Verifier → 证据写作”深度循环。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bridge-banner">
+        <div>
+          <strong>🔗 关键桥梁：诚实证据统一档案（Single Source of Truth）</strong> — 第一幕产生的每一次压测日志、代码修改与独立/引导完成状态，都会直接写入学习档案与写作证据库，不虚构任何未测评状态。
+        </div>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--green);">honesty: independent_verified | guided_completed</span>
+      </div>
+    </section>
+
+    <!-- 4. Scenario A Breakdown -->
+    <section class="section">
+      <div class="section-head">
+        <h2>三、Scenario A 演进链路：为什么“背过八股”依然会写崩线上服务？</h2>
+        <span class="section-tag">100 Concurrent Requests · Cold / Expired Hot Key</span>
+      </div>
+      <div class="scenario-cards">
+        <div class="sc-card fail">
+          <span class="sc-badge">预设 1 · 无缓存保护（初始崩溃态）</span>
+          <h4 style="margin:0 0 6px;">每次请求直接穿透查数据库</h4>
+          <p style="margin:0;font-size:13px;color:#464e52;">热点商品缓存尚未建立或服务直连 DB，100 个并发请求全部落入慢查询队列。</p>
+          <div class="sc-metrics">
+            DB 回源：100 次<br />
+            P99 延迟：~1240 ms<br />
+            Verifier：0 / 4 通过 ✕
+          </div>
+        </div>
+        <div class="sc-card trap">
+          <span class="sc-badge">预设 2 · 普通 TTL 缓存（经典误区）</span>
+          <h4 style="margin:0 0 6px;">只写 if (!cache) db.query() 照样击穿</h4>
+          <p style="margin:0;font-size:13px;color:#464e52;">缓存刚过期的 1 毫秒内涌入 100 并发：第一个请求还没写回缓存，其余 99 个全判断为 Miss 并发查库！</p>
+          <div class="sc-metrics">
+            DB 回源：100 次（雪崩未解决）<br />
+            P99 延迟：~1240 ms<br />
+            Verifier：2 / 4 通过（并发击穿失败 ✕）
+          </div>
+        </div>
+        <div class="sc-card pass">
+          <span class="sc-badge">预设 3 · Singleflight 请求合并（正解）</span>
+          <h4 style="margin:0 0 6px;">用 inflight Promise 合并同 key 并发</h4>
+          <p style="margin:0;font-size:13px;color:#464e52;">首个 Miss 创建 in-flight 请求放入 Map，其余 99 个共享结果；<code>finally</code> 清理后热读直接零回源。</p>
+          <div class="sc-metrics">
+            DB 回源：1 次（后续热读 0 次）<br />
+            P99 延迟：~42 ms<br />
+            Verifier：4 / 4 全部通过 ✓
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Zhihu API & 4 Agents Matrix -->
+    <section class="section">
+      <div class="section-head">
+        <h2>四、知乎开放平台能力 × 知行多 Agent 职责映射</h2>
+        <span class="section-tag">ZHIHU API + Multi-Agent Contract</span>
+      </div>
+      <div class="matrix-grid">
+        <div class="agent-card">
+          <h4>Env Builder <span class="agent-id">M2 · LabBlueprint</span></h4>
+          <p style="margin:0;font-size:13px;color:var(--muted);">消费 <code>zhihu_search</code> / <code>global_search</code></p>
+          <ul>
+            <li>解析知乎技术问题为 <code>NormalizedSourceDoc</code></li>
+            <li>生成 5 组件实验蓝图（代码/压测/任务/断言/上下文）</li>
+            <li>支持“换一篇知乎文章建环境”动态重生成</li>
+          </ul>
+        </div>
+        <div class="agent-card">
+          <h4>Tutor Agent <span class="agent-id">M3 · Stuck + Hints</span></h4>
+          <p style="margin:0;font-size:13px;color:var(--muted);">消费 <code>zhida</code> 流式 RAG</p>
+          <ul>
+            <li><code>StuckDetector</code>：连续失败 ≥2 次温柔触发</li>
+            <li>L1 方向追问 → L2 结构提示 → L3 兜底标灰</li>
+            <li><code>zhida</code> 仅提供概念对照与引用，严禁剧透补丁</li>
+          </ul>
+        </div>
+        <div class="agent-card">
+          <h4>Writing Agent <span class="agent-id">M4 · Evidence Writer</span></h4>
+          <p style="margin:0;font-size:13px;color:var(--muted);">社区内容回流（知乎 Markdown 导出）</p>
+          <ul>
+            <li>强制读取真实运行 <code>runs[]</code> 与 Diff，禁止编造指标</li>
+            <li><code>[1][2]</code> 锚点一键联动右侧证据抽屉</li>
+            <li>支持段内“局部 AI 改写”与去 AI 味润色</li>
+          </ul>
+        </div>
+        <div class="agent-card">
+          <h4>Planning Agent <span class="agent-id">M1 · Assessment</span></h4>
+          <p style="margin:0;font-size:13px;color:var(--muted);">承接第二幕个人成长体系</p>
+          <ul>
+            <li>6–8 题速测 / 12 题深测自适应能力诊断</li>
+            <li>整合开源书籍知识卡（Redis/MySQL/Kafka/Linux）</li>
+            <li>输出可进入真实终端的 <code>RoadmapNode</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>
+        <strong>知行 Knowing-Doing</strong> · 知乎黑客松 S3 参赛产品逻辑与前端 Mock 配套文档
+      </div>
+      <div class="footer-links">
+        <a href="https://hackathon-s3.event.zhihu.com/" target="_blank" rel="noreferrer">知乎黑客松 S3 官网</a>
+        <a href="https://developer.zhihu.com/docs?key=zhihu_search" target="_blank" rel="noreferrer">zhihu_search 文档</a>
+        <a href="https://developer.zhihu.com/docs?key=zhida" target="_blank" rel="noreferrer">zhida 直答文档</a>
+        <a href="https://github.com/Nai1ve/Knowing-Doing/tree/feat/web-v2" target="_blank" rel="noreferrer">GitHub feat/web-v2</a>
+      </div>
+    </footer>
+  </main>
+
+</body>
+</html>

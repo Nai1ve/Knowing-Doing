@@ -1,0 +1,2105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>知行 Knowing-Doing · 知乎黑客松 S3 可交互演示版（Mock Demo）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --chrome: #20272e;
+      --chrome-soft: #2c363e;
+      --chrome-line: #3c4650;
+      --paper: #fbfaf4;
+      --paper-deep: #f0efe7;
+      --paper-muted: #f4f3eb;
+      --ink: #20262a;
+      --muted: #6f7874;
+      --line: #c9ccc5;
+      --line-soft: #dfdfd6;
+      --blue: #304bd2;
+      --blue-deep: #263faf;
+      --blue-soft: #e6e8fb;
+      --lavender: #f2f1fb;
+      --lavender-line: #8f91b5;
+      --orange: #d27b50;
+      --orange-soft: #f4eee5;
+      --green: #5d9071;
+      --green-soft: #edf4ee;
+      --red: #b9594f;
+      --red-soft: #faefec;
+      --white: #fff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --serif: Georgia, "Noto Serif SC", "Songti SC", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --shadow-window: 0 18px 45px rgba(24, 30, 40, .18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper-deep);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      font-size: inherit;
+    }
+    button {
+      cursor: pointer;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--white);
+      color: var(--ink);
+      padding: 6px 12px;
+      font-weight: 500;
+      transition: background .15s, border-color .15s, transform .05s;
+    }
+    button:hover:not(:disabled) {
+      background: var(--paper-muted);
+      border-color: #adb1a8;
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--blue);
+      color: var(--white);
+      border-color: var(--blue-deep);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--blue-deep);
+      border-color: var(--blue-deep);
+    }
+    .btn-orange {
+      background: var(--orange-soft);
+      color: #8f4722;
+      border-color: #dfbfa8;
+    }
+    .btn-green {
+      background: var(--green);
+      color: var(--white);
+      border-color: #49755b;
+    }
+    .btn-sm {
+      padding: 4px 9px;
+      font-size: 12px;
+    }
+
+    /* Top Chrome Bar */
+    .shell-header {
+      background: var(--chrome);
+      color: var(--white);
+      border-bottom: 1px solid var(--chrome-line);
+      padding: 0 20px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--blue);
+      display: grid;
+      place-items: center;
+      font-family: var(--serif);
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .brand-name {
+      font-family: var(--serif);
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: #9aa5b1;
+      border-left: 1px solid var(--chrome-line);
+      padding-left: 10px;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .nav-tab {
+      background: transparent;
+      color: #cbd2d9;
+      border: 1px solid transparent;
+      padding: 6px 13px;
+      border-radius: 7px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .nav-tab:hover {
+      background: var(--chrome-soft);
+      color: var(--white);
+      border-color: var(--chrome-line);
+    }
+    .nav-tab.active {
+      background: var(--blue);
+      color: var(--white);
+      border-color: var(--blue-deep);
+    }
+    .nav-badge {
+      font-size: 11px;
+      font-family: var(--mono);
+      background: rgba(255,255,255,.16);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .status-chip {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--chrome-soft);
+      border: 1px solid var(--chrome-line);
+      color: #e2e8f0;
+    }
+    .status-chip.verified {
+      background: #233b2e;
+      border-color: var(--green);
+      color: #b7e4c7;
+    }
+    .status-chip.guided {
+      background: #3d2d20;
+      border-color: var(--orange);
+      color: #ffd8be;
+    }
+
+    /* Main Workspace Container */
+    .main-wrap {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 16px 20px 36px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Context Banner */
+    .lab-banner {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .lab-banner-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .act-pill {
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .lab-title {
+      font-family: var(--serif);
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    /* 3-Column Lab Layout */
+    .lab-grid {
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr) 340px;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      .lab-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 14px;
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .4px;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* Zhihu Source Cards */
+    .source-card {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      padding: 10px 11px;
+      margin-bottom: 9px;
+    }
+    .source-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--blue);
+      background: var(--blue-soft);
+      padding: 1px 6px;
+      border-radius: 4px;
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+    .source-card h4 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .source-card p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Reactive Tasks */
+    .task-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line-soft);
+      background: var(--white);
+      margin-bottom: 7px;
+      font-size: 12.5px;
+    }
+    .task-item.done {
+      background: var(--green-soft);
+      border-color: #bfd8c6;
+    }
+    .task-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1.5px solid var(--line);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      flex-shrink: 0;
+      margin-top: 1px;
+      background: var(--white);
+    }
+    .task-item.done .task-dot {
+      background: var(--green);
+      border-color: var(--green);
+      color: var(--white);
+    }
+
+    /* Code Editor & Controls */
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .preset-btn.active-preset {
+      background: var(--lavender);
+      border-color: var(--lavender-line);
+      color: var(--blue-deep);
+      font-weight: 600;
+    }
+    .editor-box {
+      border: 1px solid var(--chrome-line);
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--chrome);
+      margin-bottom: 12px;
+    }
+    .editor-bar {
+      background: var(--chrome-soft);
+      color: #cbd2d9;
+      padding: 7px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--chrome-line);
+    }
+    .code-textarea {
+      width: 100%;
+      min-height: 225px;
+      background: var(--chrome);
+      color: #f4f6f8;
+      border: none;
+      outline: none;
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      resize: vertical;
+      tab-size: 2;
+    }
+
+    /* Metrics + Waterfall + Assertions */
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 720px) {
+      .metrics-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    .metric-card {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+    .metric-label { font-size: 11px; color: var(--muted); }
+    .metric-val { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .metric-sub { font-size: 11px; color: var(--muted); }
+    .val-bad { color: var(--red); }
+    .val-good { color: var(--green); }
+
+    .waterfall-card {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
+    }
+    .waterfall-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .waterfall-grid {
+      display: grid;
+      grid-template-columns: repeat(25, 1fr);
+      gap: 3px;
+      margin-bottom: 8px;
+    }
+    .req-cell {
+      height: 16px;
+      border-radius: 3px;
+      background: var(--paper-deep);
+      border: 1px solid var(--line-soft);
+      transition: background .15s;
+    }
+    .req-cell.db-hit { background: var(--red); border-color: #9e453c; }
+    .req-cell.coalesced { background: var(--blue); border-color: var(--blue-deep); }
+    .req-cell.cache-hit { background: var(--green); border-color: #467358; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: -1px;
+    }
+
+    .assertions-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 720px) {
+      .assertions-list { grid-template-columns: 1fr; }
+    }
+    .assertion-pill {
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--white);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .assertion-pill.pass {
+      background: var(--green-soft);
+      border-color: #bad5c3;
+      color: #214932;
+    }
+    .assertion-pill.fail {
+      background: var(--red-soft);
+      border-color: #e5bbb6;
+      color: #6b241d;
+    }
+
+    .terminal-log {
+      background: var(--chrome);
+      color: #d6dde4;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      border-radius: 8px;
+      padding: 10px 12px;
+      max-height: 155px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Completion Bridge Banner */
+    .completion-banner {
+      display: none;
+      margin-top: 12px;
+      background: var(--green-soft);
+      border: 1px solid var(--green);
+      border-radius: 10px;
+      padding: 13px 16px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .completion-banner.visible { display: flex; }
+
+    /* Right Rail: Tutor & Zhida */
+    .stuck-bubble {
+      display: none;
+      background: var(--orange-soft);
+      border: 1px solid #dfbfa8;
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+    }
+    .stuck-bubble.visible { display: block; }
+
+    .tutor-box {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .tutor-messages {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+    .msg {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+    }
+    .msg.tutor {
+      background: var(--lavender);
+      border: 1px solid #d5d7ea;
+    }
+    .msg.user {
+      background: var(--paper-muted);
+      border: 1px solid var(--line-soft);
+      align-self: flex-end;
+    }
+    .hint-ladder {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .zhida-card {
+      background: var(--paper-muted);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .zhida-stream {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      padding: 9px 10px;
+      font-size: 12.5px;
+      margin-top: 8px;
+      min-height: 70px;
+    }
+
+    /* Tab 2: Writing Workspace */
+    .writing-top {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .writing-grid {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr) 320px;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) {
+      .writing-grid { grid-template-columns: 1fr; }
+    }
+    .tool-broadcast {
+      background: var(--chrome);
+      color: #cbd2d9;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .doc-block {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 14px 16px;
+      margin-bottom: 11px;
+      transition: border-color .15s;
+    }
+    .doc-block:hover { border-color: var(--lavender-line); }
+    .doc-block-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .doc-block-head h3 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 16px;
+    }
+    .cite-btn {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--blue-soft);
+      color: var(--blue-deep);
+      border: 1px solid #c5ccf4;
+      border-radius: 4px;
+      padding: 0 5px;
+      margin: 0 2px;
+      cursor: pointer;
+    }
+    .rewrite-preview {
+      margin-top: 10px;
+      background: var(--lavender);
+      border: 1px dashed var(--lavender-line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+    .evidence-card {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      transition: box-shadow .2s, border-color .2s;
+    }
+    .evidence-card.highlight {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px var(--blue-soft);
+    }
+
+    /* Tab 3: Assessment & Planning */
+    .plan-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1000px) {
+      .plan-grid { grid-template-columns: 1fr; }
+    }
+    .quiz-item {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 11px 13px;
+      margin-bottom: 9px;
+    }
+    .quiz-q { font-weight: 600; font-size: 13px; margin-bottom: 7px; }
+    .quiz-opts {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .quiz-opt {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .bar-row {
+      margin-bottom: 10px;
+    }
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 4px;
+    }
+    .bar-track {
+      height: 10px;
+      background: var(--paper-deep);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--blue);
+      border-radius: 999px;
+      transition: width .35s;
+    }
+
+    /* Tab 4: Roadmap & Archive */
+    .roadmap-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1050px) {
+      .roadmap-layout { grid-template-columns: 1fr; }
+    }
+    .node-card {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 12px 14px;
+      margin-bottom: 9px;
+      cursor: pointer;
+      transition: border-color .15s;
+    }
+    .node-card:hover, .node-card.selected {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 2px var(--blue-soft);
+    }
+    .tree-branch {
+      border-left: 2px solid var(--lavender-line);
+      padding-left: 16px;
+      margin-left: 10px;
+    }
+
+    /* Dialog Modal */
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      color: var(--ink);
+      max-width: 680px;
+      width: calc(100% - 32px);
+      padding: 20px 24px;
+      box-shadow: var(--shadow-window);
+    }
+    dialog::backdrop {
+      background: rgba(24, 30, 40, .48);
+    }
+    .blueprint-box {
+      background: var(--white);
+      border: 1px solid var(--line-soft);
+      border-radius: 9px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 12.5px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--chrome);
+      color: var(--white);
+      padding: 10px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      box-shadow: var(--shadow-window);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity .2s, transform .2s;
+      z-index: 60;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="shell-header">
+    <div class="brand">
+      <span class="brand-mark">知</span>
+      <span class="brand-name">知行 Knowing-Doing</span>
+      <span class="brand-sub">知乎黑客松 S3 可交互演示版 (Mock)</span>
+    </div>
+
+    <nav class="nav-tabs" aria-label="主功能导航">
+      <button class="nav-tab active" data-tab="lab">1. 八股实测 <span class="nav-badge">第一幕</span></button>
+      <button class="nav-tab" data-tab="writing">2. 实测写作沉淀 <span class="nav-badge" id="nav-ev-count">0 证据</span></button>
+      <button class="nav-tab" data-tab="planning">3. 水平测评与规划 <span class="nav-badge">第二幕</span></button>
+      <button class="nav-tab" data-tab="roadmap">4. 学习路线与实测档案</button>
+    </nav>
+
+    <div class="header-actions">
+      <span class="status-chip" id="global-honesty-chip">状态：尚未验证</span>
+      <button class="btn-sm" id="btn-reset-demo" title="重置全部演示状态">重置演示</button>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+
+    <!-- ==================== TAB 1: ACT 1 LAB ==================== -->
+    <section class="tab-panel active" id="panel-lab">
+      <div class="lab-banner">
+        <div class="lab-banner-left">
+          <span class="act-pill">第一幕 · 2 分钟真八股实测闭环</span>
+          <h1 class="lab-title" id="active-scenario-title">Scenario A：缓存击穿与并发请求合并（Singleflight）</h1>
+          <span style="font-size:12px;color:var(--muted);">无需环境冷启动 · 100 并发实时压测</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn-orange btn-sm" id="btn-open-env-modal">✨ 模拟换一篇知乎文章建环境</button>
+        </div>
+      </div>
+
+      <div class="lab-grid">
+        <!-- Left Rail: Zhihu Sources & Reactive Tasks -->
+        <aside>
+          <div class="panel" style="margin-bottom:14px;">
+            <div class="panel-title">
+              <span>知乎问题溯源 (zhihu_search)</span>
+              <span style="font-family:var(--mono);font-size:11px;">Live Mock</span>
+            </div>
+            <div id="zhihu-source-list"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>动手任务清单</span>
+              <span id="task-progress-text" style="font-family:var(--mono);font-size:11px;">0 / 3</span>
+            </div>
+            <div class="task-item" id="task-1">
+              <span class="task-dot">1</span>
+              <div><strong>踩坑复现</strong>：运行一次无缓存或普通缓存压测，观察 100 并发如何击穿 DB</div>
+            </div>
+            <div class="task-item" id="task-2">
+              <span class="task-dot">2</span>
+              <div><strong>实现请求合并</strong>：在 <code>getProduct</code> 中使用 <code>ctx.inflight</code> 合并并发请求</div>
+            </div>
+            <div class="task-item" id="task-3">
+              <span class="task-dot">3</span>
+              <div><strong>Verifier 通关</strong>：全部 4 项压测与热读断言通过，触发实测写作回流</div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Rail: Code Editor + Waterfall + Verifier -->
+        <section class="panel">
+          <div class="panel-title">
+            <span>实验工作台 · <code>product-service.js</code></span>
+            <span style="font-size:11px;font-weight:400;">可切换 3 个演进预设或直接手改代码</span>
+          </div>
+
+          <div class="preset-bar">
+            <button class="btn-sm preset-btn active-preset" data-preset="noCache">预设 1：无缓存保护（初始）</button>
+            <button class="btn-sm preset-btn" data-preset="naiveCache">预设 2：普通 TTL 缓存（常见误区）</button>
+            <button class="btn-sm preset-btn" data-preset="singleflight" id="btn-preset-singleflight">预设 3：Singleflight 合并（参考解法）</button>
+          </div>
+
+          <div class="editor-box">
+            <div class="editor-bar">
+              <span>async function getProduct(id, ctx) // ctx: { cache, db, inflight }</span>
+              <div style="display:flex;gap:8px;">
+                <button class="btn-primary btn-sm" id="btn-run-burst">▶ 运行 100 并发压测</button>
+              </div>
+            </div>
+            <textarea class="code-textarea" id="code-editor" spellcheck="false"></textarea>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-card">
+              <div class="metric-label">并发突发请求数</div>
+              <div class="metric-val" id="m-total">100</div>
+              <div class="metric-sub">冷缓存 / 过期瞬间</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">实际打入 DB 次数</div>
+              <div class="metric-val val-bad" id="m-db">--</div>
+              <div class="metric-sub">目标：≤ 1 次</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">P99 响应延迟</div>
+              <div class="metric-val val-bad" id="m-p99">--</div>
+              <div class="metric-sub">目标：&lt; 180 ms</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">二次热读 DB 回源</div>
+              <div class="metric-val" id="m-warm">--</div>
+              <div class="metric-sub">目标：0 次</div>
+            </div>
+          </div>
+
+          <div class="waterfall-card">
+            <div class="waterfall-head">
+              <strong>100 并发请求分布视图（每格代表 1 个并发协程）</strong>
+              <span id="waterfall-summary" style="font-family:var(--mono);color:var(--muted);">等待运行压测...</span>
+            </div>
+            <div class="waterfall-grid" id="waterfall-grid"></div>
+            <div class="legend">
+              <span><i class="legend-dot" style="background:var(--red);"></i>直接击穿打入 DB</span>
+              <span><i class="legend-dot" style="background:var(--blue);"></i>Singleflight 合并等待（未查库）</span>
+              <span><i class="legend-dot" style="background:var(--green);"></i>缓存命中直接返回</span>
+            </div>
+          </div>
+
+          <div class="assertions-list" id="assertions-list">
+            <div class="assertion-pill"><span>○</span> 1. 100 并发返回正确商品数据</div>
+            <div class="assertion-pill"><span>○</span> 2. 突发期 DB 查询次数 ≤ 1</div>
+            <div class="assertion-pill"><span>○</span> 3. 突发期 P99 延迟 &lt; 180ms</div>
+            <div class="assertion-pill"><span>○</span> 4. 后续热缓存读取 0 次 DB 查询</div>
+          </div>
+
+          <div class="terminal-log" id="terminal-log">$ ready — 点击“运行 100 并发压测”开始复现缓存击穿现场。建议先试“预设 2：普通 TTL 缓存”，看看背过八股为何依然击穿。</div>
+
+          <div class="completion-banner" id="completion-banner">
+            <div>
+              <strong id="completion-title">🎉 Verifier 4 项断言全部通过！</strong>
+              <div id="completion-desc" style="font-size:12.5px;color:#214932;">本次真实压测数据、Code Diff 与知乎源引用已同步到证据库。</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-green btn-sm" id="btn-go-writing">去生成实测复盘回馈知乎 →</button>
+              <button class="btn-primary btn-sm" id="btn-go-planning">进入第二幕：水平测评与路线规划 →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Rail: Tutor Agent + Zhida -->
+        <aside>
+          <div class="panel" style="margin-bottom:14px;">
+            <div class="panel-title">
+              <span>Tutor Agent · 卡点感知与渐进引导</span>
+              <span style="font-family:var(--mono);font-size:11px;" id="hint-level-label">L0 就绪</span>
+            </div>
+
+            <div class="stuck-bubble" id="stuck-bubble">
+              <strong>👀 检测到卡点：</strong>
+              <span id="stuck-text">你已经连续遭遇了并发击穿。普通缓存只防串行请求，防不住同时 Miss。试试 L1/L2 提示？</span>
+            </div>
+
+            <div class="tutor-box">
+              <div class="tutor-messages" id="tutor-messages">
+                <div class="msg tutor">我是你的实操 Tutor。别急着背代码，先跑一次“预设 1”或“预设 2”，亲眼看下为什么普通 TTL 缓存在高并发过期瞬间照样打死 DB。</div>
+              </div>
+              <div class="hint-ladder">
+                <button class="btn-sm" id="btn-hint-l1">L1 方向追问</button>
+                <button class="btn-sm" id="btn-hint-l2">L2 结构提示</button>
+                <button class="btn-sm btn-orange" id="btn-hint-l3">L3 解锁参考解法</button>
+              </div>
+              <div style="display:flex;gap:6px;margin-top:8px;">
+                <input type="text" id="tutor-input" placeholder="向 Tutor 提问（如：finally 为啥必须删 key？）" style="flex:1;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;" />
+                <button class="btn-sm btn-primary" id="btn-tutor-send">发送</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>知乎直答 (zhida) · 原理不剧透卡</span>
+              <span style="font-size:11px;font-weight:400;color:var(--green);">已屏蔽代码答案</span>
+            </div>
+            <div class="zhida-card">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button class="btn-sm zhida-ask" data-topic="why-ttl-fails">为何普通缓存仍击穿？</button>
+                <button class="btn-sm zhida-ask" data-topic="singleflight-vs-lock">Singleflight vs 分布式锁</button>
+                <button class="btn-sm zhida-ask" data-topic="error-propagation">请求合并异常如何处理？</button>
+              </div>
+              <div class="zhida-stream" id="zhida-stream">点击上方问题，流式检索知乎技术社区原理共识（含来源角标，不会直接泄漏本题代码）。</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: WRITING AGENT ==================== -->
+    <section class="tab-panel" id="panel-writing">
+      <div class="writing-top">
+        <div>
+          <strong style="font-family:var(--serif);font-size:17px;">实测复盘写作台（Writing Agent · 社区反哺输出）</strong>
+          <div style="font-size:12px;color:var(--muted);">数据唯一来源：直接读取第一幕真实运行日志、代码变更与知乎引用，拒绝 AI 编造指标。</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-primary btn-sm" id="btn-gen-article">✍ 流式生成实测复盘文章</button>
+          <button class="btn-sm" id="btn-humanize-article">✨ 一键去 AI 味润色</button>
+          <button class="btn-green btn-sm" id="btn-copy-zhihu">📋 复制为知乎 Markdown</button>
+        </div>
+      </div>
+
+      <div class="tool-broadcast" id="writing-tool-broadcast">
+        [Writing Agent 待命] 等待触发：将读取 Scenario A 最新压测证据、Code Diff 与知乎参考源...
+      </div>
+
+      <div class="writing-grid">
+        <!-- Left TOC -->
+        <aside class="panel">
+          <div class="panel-title"><span>文章大纲目录</span></div>
+          <div id="writing-toc" style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:12px;color:var(--muted);">点击上方“流式生成实测复盘文章”后将自动生成可跳转目录。</span>
+          </div>
+          <hr style="border:none;border-top:1px solid var(--line-soft);margin:14px 0;" />
+          <div class="panel-title"><span>知乎回流校验</span></div>
+          <div style="font-size:12px;color:#464e52;" id="writing-publish-check">
+            • 指标引用锚点：[1][2] 严格绑定真实压测记录<br />
+            • 完成诚实度标注：<span id="writing-honesty-note">待实验完成后写入</span>
+          </div>
+        </aside>
+
+        <!-- Center Article Blocks -->
+        <section class="panel" id="writing-editor-area">
+          <div class="panel-title">
+            <span>结构化正文（点击内联角标 <code>[1]</code> 核查右栏证据 · 支持单段局部改写）</span>
+          </div>
+          <div id="writing-blocks-container">
+            <div style="padding:28px 12px;text-align:center;color:var(--muted);">
+              建议先在“1. 八股实测”跑至少两次实验（如“普通缓存击穿”对比“Singleflight 合并”），再点击上方“流式生成实测复盘文章”。
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Evidence Drawer -->
+        <aside class="panel">
+          <div class="panel-title">
+            <span>实测证据核查抽屉</span>
+            <span style="font-family:var(--mono);font-size:11px;" id="evidence-drawer-count">0 条</span>
+          </div>
+          <div id="evidence-cards-container">
+            <div style="font-size:12px;color:var(--muted);">尚无运行记录。请回到第一幕运行压测。</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ASSESSMENT & PLANNING (ACT 2) ==================== -->
+    <section class="tab-panel" id="panel-planning">
+      <div class="lab-banner">
+        <div class="lab-banner-left">
+          <span class="act-pill" style="background:var(--chrome);color:var(--white);">第二幕 · 个人水平测评与深水区规划</span>
+          <h2 class="lab-title">从单点实测走向系统级个人成长路线</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn-sm" id="btn-load-sample-resume">一键填入示例简历</button>
+          <button class="btn-sm preset-btn active-preset" data-quiz-mode="6">6 题快速测评（默认）</button>
+          <button class="btn-sm preset-btn" data-quiz-mode="12">12 题深度诊断</button>
+        </div>
+      </div>
+
+      <div class="plan-grid">
+        <!-- Left: Resume + Quiz -->
+        <section class="panel">
+          <div class="panel-title"><span>1. 目标背景与自适应测评</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:12px;color:var(--muted);">目标岗位 / 方向</label>
+              <input id="plan-goal" type="text" value="后端高并发开发工程师" style="width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:6px;margin-top:3px;" />
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--muted);">当前背景关键词</label>
+              <input id="plan-resume" type="text" placeholder="可点右上角一键填入示例简历" style="width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:6px;margin-top:3px;" />
+            </div>
+          </div>
+
+          <div id="quiz-container"></div>
+
+          <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+            <button class="btn-primary" id="btn-submit-quiz">提交测评并生成能力诊断与路线 →</button>
+          </div>
+        </section>
+
+        <!-- Right: 4-Dim Proficiency + Progressive Roadmap -->
+        <section class="panel">
+          <div class="panel-title">
+            <span>2. 四维能力分布与书籍知识卡路线生成</span>
+            <span id="plan-status-tag" style="font-family:var(--mono);font-size:11px;">尚未测评</span>
+          </div>
+
+          <div id="proficiency-area" style="margin-bottom:14px;">
+            <div style="font-size:12.5px;color:var(--muted);padding:12px;background:var(--white);border:1px solid var(--line-soft);border-radius:8px;">
+              提交左侧测评后，Planning Agent 将结合你在第一幕的真实实测表现，生成四维能力诊断并拆解 DeepTutor 风格书籍知识卡（Python / MySQL / Linux Shell / Redis / Kafka）。
+            </div>
+          </div>
+
+          <div class="panel-title"><span>Planning Agent 流式编排日志</span></div>
+          <div class="terminal-log" id="planning-stream-log" style="max-height:190px;">等待提交测评...</div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: ROADMAP & UNIFIED ARCHIVE ==================== -->
+    <section class="tab-panel" id="panel-roadmap">
+      <div class="lab-banner">
+        <div class="lab-banner-left">
+          <span class="act-pill">统一学习档案 · 诚实状态隔离</span>
+          <h2 class="lab-title">DeepTutor 书籍知识卡路线 & 真实终端预览</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn-sm preset-btn active-preset" data-view-mode="tree">树状路线视图</button>
+          <button class="btn-sm preset-btn" data-view-mode="list">列表视图</button>
+        </div>
+      </div>
+
+      <div class="roadmap-layout">
+        <!-- Left: Nodes & Unified Archive -->
+        <div>
+          <section class="panel" style="margin-bottom:14px;">
+            <div class="panel-title">
+              <span>个人学习路线状态</span>
+              <span id="archive-plan-badge" style="font-family:var(--mono);font-size:11px;color:var(--orange);">尚未建立个人计划</span>
+            </div>
+            <div id="roadmap-nodes-container"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">
+              <span>已保存实测证据档案（第一幕真实产出）</span>
+              <span id="archive-evidence-badge" style="font-family:var(--mono);font-size:11px;">0 条记录</span>
+            </div>
+            <div id="archive-evidence-list" style="font-size:12.5px;color:var(--muted);">
+              暂无压测保存记录，请先在第一幕完成一次压测。
+            </div>
+          </section>
+        </div>
+
+        <!-- Right: Node Inspector & Simulated Act-2 Terminal -->
+        <aside class="panel">
+          <div class="panel-title">
+            <span>节点检查抽屉 · 知识卡 & 第二幕终端预览</span>
+          </div>
+          <div id="node-inspector-body">
+            <p style="color:var(--muted);font-size:13px;">点击左侧任意路线节点，查看关联书籍知识卡（DeepTutor 拆解）并体验第二幕真实 Docker 终端命令预览。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Env Builder Modal -->
+  <dialog id="env-modal">
+    <h3 style="margin:0 0 8px;font-family:var(--serif);">Env Builder · 模拟从知乎文章一键构建可实测环境</h3>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">展示 M2 Env Builder 如何通过 <code>zhihu_search</code> 获取真实工程讨论，并自动装配 5 组件 <code>LabBlueprint</code>。</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+      <button class="btn-sm" style="text-align:left;" data-env-choice="redis-bigkey">📄 知乎高赞：《Redis 4.0+ 为什么线上出现一个大 Key 就能拖垮整个分片？》（可模拟生成蓝图）</button>
+      <button class="btn-sm" style="text-align:left;" data-env-choice="mysql-index">📄 知乎热议：《MySQL 明明建了联合索引，为什么走成了全表扫描 + 回表爆炸？》（可模拟生成蓝图）</button>
+    </div>
+    <div class="blueprint-box" id="env-blueprint-output">请选择一篇知乎文章查看 5 组件 <code>LabBlueprint</code> 动态提取结果。</div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button id="btn-close-env-modal">关闭</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ==================== 1. SECURITY / HTML ESCAPING ====================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    // ==================== 2. SCENARIO A DATA & PRESETS ====================
+    const ZHIHU_SOURCES = [
+      {
+        id: "zh-1",
+        tag: "zhihu_search · 2.4k 赞同",
+        title: "高并发下热点缓存过期瞬间，为什么加了 Redis 还是把 MySQL 打挂了？",
+        summary: "讨论核心：大量请求在缓存重建前同时穿透，仅靠普通 if/get/set 无法阻挡并发击穿。"
+      },
+      {
+        id: "zh-2",
+        tag: "zhihu_search · 1.8k 赞同",
+        title: "Go singleflight 与并发请求合并的设计本质是什么？适合哪些边界场景？",
+        summary: "讨论核心：同一 key 的并发回源共享同一个 Future/Promise；注意超时与错误清理避免雪崩。"
+      }
+    ];
+
+    const PRESETS = {
+      noCache: `async function getProduct(id, ctx) {
+  // 预设 1：无缓存保护，100 并发请求直连数据库
+  return await ctx.db.query(id);
+}`,
+      naiveCache: `async function getProduct(id, ctx) {
+  // 预设 2：普通 TTL 缓存（经典八股误区）
+  // 看起来有缓存，但在过期瞬间 100 并发同时 Miss，仍会全部打入 DB！
+  const key = "product:" + id;
+  const cached = ctx.cache.get(key);
+  if (cached) return cached;
+
+  const data = await ctx.db.query(id);
+  ctx.cache.set(key, data, 5000);
+  return data;
+}`,
+      singleflight: `async function getProduct(id, ctx) {
+  // 预设 3：Singleflight 并发请求合并（优化正解）
+  const key = "product:" + id;
+  const cached = ctx.cache.get(key);
+  if (cached) return cached;
+
+  if (ctx.inflight.has(key)) {
+    return await ctx.inflight.get(key);
+  }
+
+  const p = (async () => {
+    try {
+      const data = await ctx.db.query(id);
+      ctx.cache.set(key, data, 5000);
+      return data;
+    } finally {
+      ctx.inflight.delete(key);
+    }
+  })();
+
+  ctx.inflight.set(key, p);
+  return await p;
+}`
+    };
+
+    const ZHIDA_ANSWERS = {
+      "why-ttl-fails": "【知乎直答 · 原理解析】普通缓存逻辑在串行场景下有效，但在异步并发场景中，读取 cache.get(key) 与写入 cache.set(key) 之间存在几十毫秒的 DB 查询空窗期。缓存刚过期那一刻涌入的 N 个协程会同时判定为 Miss，全部穿透打向数据库。[来源: 知乎高并发工程专栏]",
+      "singleflight-vs-lock": "【知乎直答 · 原理解析】分布式互斥锁让其余 N-1 个请求阻塞轮询缓存，增加了锁竞争与重试延迟；Singleflight 则在进程内用共享 Promise/Future 让后来者直接挂在首个请求上等待同一份结果返回，零锁竞争、适合单实例内同 key 热点聚合。[来源: 知乎后端架构讨论]",
+      "error-propagation": "【知乎直答 · 原理解析】如果首个回源请求抛出异常但没有在 finally 中清理 inflight Map，后续所有请求都会永远拿到失败的 Promise 形成二次雪崩。工程上务必保证 try/finally 清理映射表。[来源: 知乎 Go/Node 实战避坑]"
+    };
+
+    // ==================== 3. UNIFIED APP STATE ====================
+    const AppState = {
+      activePreset: "noCache",
+      runs: [],
+      failedRuns: 0,
+      hintLevel: 0,
+      usedReferenceSolution: false,
+      honestyStatus: "unverified", // unverified | independent_verified | guided_completed
+      lastCode: PRESETS.noCache,
+      lastPassedRun: null,
+      articleBlocks: [],
+      humanized: false,
+      quizMode: 6,
+      quizAnswers: {},
+      planGenerated: false,
+      proficiency: null,
+      roadmapView: "tree",
+      selectedNodeId: "node-redis-singleflight",
+      roadmapNodes: [
+        {
+          id: "node-redis-singleflight",
+          stage: "阶段一 · 高并发缓存保护",
+          title: "Redis 缓存击穿与 Singleflight（第一幕实测对应）",
+          bookSource: "《Redis 设计与实现》+《数据密集型应用系统设计》",
+          status: "待实测",
+          cardConcept: "热点 Key 过期瞬间避免 N 次同源回表，通过进程内 Future 复用合并请求。",
+          pitfall: "误以为加了 if (!cache.get()) 就高枕无忧，忽略了查询异步窗口期的并发穿透。",
+          terminalCmd: "node bench-singleflight.js --concurrency=100",
+          terminalOutput: "[bench] 100 concurrent requests -> db_hits=1, p99=42ms, warm_hits=100 (0 db_hits)"
+        },
+        {
+          id: "node-mysql-covering",
+          stage: "阶段二 · 存储与索引调优",
+          title: "MySQL 联合索引最左匹配与回表优化",
+          bookSource: "《MySQL 技术内幕：InnoDB 存储引擎》",
+          status: "待实战（第二幕终端）",
+          cardConcept: "利用覆盖索引（Covering Index）避免二级索引查主键再回表的随机 I/O。",
+          pitfall: "在索引列上做函数计算或跳过联合索引前缀字段，导致 Explain type 退化为 ALL。",
+          terminalCmd: "mysql -e \"EXPLAIN SELECT user_id, status FROM orders WHERE shop_id=42 AND created_at>'2026-01-01'\\G\"",
+          terminalOutput: "type: range | key: idx_shop_created_status | Extra: Using index (Zero回表)"
+        },
+        {
+          id: "node-kafka-lag",
+          stage: "阶段三 · 异步削峰与消息可靠",
+          title: "Kafka 消费积压排查与 Rebalance 抖动治理",
+          bookSource: "《Kafka 权威指南》",
+          status: "待实战（第二幕终端）",
+          cardConcept: "区分消费单条耗时过长导致的 max.poll.interval.ms 超时踢出与分区数瓶颈。",
+          pitfall: "盲目调大消费者数量却超过 Topic Partition 数，造成大量闲置实例。",
+          terminalCmd: "kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group order-workers",
+          terminalOutput: "TOPIC: orders | PARTITION: 0-7 | CURRENT-OFFSET: 98120 | LOG-END-OFFSET: 102400 | LAG: 4280"
+        },
+        {
+          id: "node-linux-oom",
+          stage: "阶段四 · 操作系统与可观测性",
+          title: "Linux 容器内存飙升与连接池泄漏定位",
+          bookSource: "《Linux 性能优化实战》+《Fluent Python》",
+          status: "待实战（第二幕终端）",
+          cardConcept: "结合 ss -tan、vmstat 与进程 fd 句柄排查半开连接与未释放协程。",
+          pitfall: "只看 free -m 的可用内存而忽略 PageCache 与 cgroup OOMKill 边界。",
+          terminalCmd: "ss -tan state time-wait | wc -l && ps -eo pid,pmem,comm --sort=-pmem | head -n 5",
+          terminalOutput: "TIME_WAIT sockets: 1842 | top rss: node (412MB / cgroup limit 512MB)"
+        }
+      ]
+    };
+
+    // ==================== 4. REAL SCENARIO A CONCURRENCY SIMULATOR ====================
+    function compileGetProduct(codeStr) {
+      const factory = new Function(`"use strict"; return (${codeStr});`);
+      const fn = factory();
+      if (typeof fn !== "function") {
+        throw new Error("代码必须定义并可返回函数 async function getProduct(id, ctx)");
+      }
+      return fn;
+    }
+
+    async function runScenarioABurst(codeStr) {
+      const getProduct = compileGetProduct(codeStr);
+
+      // Build deterministic simulated memory cache + overloaded DB
+      const store = new Map();
+      let simNow = 1000;
+      const cache = {
+        get(key) {
+          const rec = store.get(key);
+          if (!rec) return null;
+          if (simNow >= rec.expireAt) {
+            store.delete(key);
+            return null;
+          }
+          return rec.val;
+        },
+        set(key, val, ttlMs) {
+          store.set(key, { val, expireAt: simNow + (ttlMs || 5000) });
+        }
+      };
+
+      const inflight = new Map();
+      let burstDbCount = 0;
+      let inFlightDb = 0;
+      const expectedPayload = { id: 42, name: "机械键盘 Pro", stock: 19, price: 499 };
+
+      const db = {
+        async query(id) {
+          burstDbCount += 1;
+          inFlightDb += 1;
+          const queueDepth = inFlightDb;
+          // Base DB RTT ~36ms; if > 5 concurrent DB queries hit pool, simulate realistic queue contention up to ~1240ms
+          const simulatedDelayMs = queueDepth > 5
+            ? 36 + Math.min(1204, queueDepth * 12)
+            : 36 + (queueDepth - 1) * 4;
+          // Yield microtask/short timer so all 100 burst callers evaluate initial cache state together
+          await new Promise((r) => setTimeout(r, 12));
+          inFlightDb -= 1;
+          return { ...expectedPayload, id, _simDelay: simulatedDelayMs };
+        }
+      };
+
+      const ctx = { cache, db, inflight };
+
+      // Phase 1: 100 concurrent cold/expired requests
+      const burstPromises = Array.from({ length: 100 }, async (_, idx) => {
+        const hadInflightBefore = inflight.has("product:42");
+        const hadCacheBefore = Boolean(cache.get("product:42"));
+        const res = await getProduct(42, ctx);
+        let outcome = "db";
+        if (hadCacheBefore) {
+          outcome = "cache";
+        } else if (hadInflightBefore) {
+          outcome = "coalesced";
+        }
+        const latencyMs = res && typeof res._simDelay === "number"
+          ? (outcome === "coalesced" ? 42 : res._simDelay)
+          : 40;
+        return { idx, res, outcome, latencyMs };
+      });
+
+      const burstResults = await Promise.all(burstPromises);
+
+      // Re-tag cell statuses accurately using exact burstDbCount vs coalesced count
+      // Note: For naiveCache, hadInflightBefore is always false, and all 100 hit DB concurrently.
+      // For singleflight, 1 hits DB, 99 hit inflight (coalesced).
+      const latencies = burstResults.map((r) => r.latencyMs).sort((a, b) => a - b);
+      const p99 = latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.99))];
+
+      // Phase 2: Warm follow-up read
+      const dbBeforeWarm = burstDbCount;
+      const warmRes = await getProduct(42, ctx);
+      const warmDbQueries = burstDbCount - dbBeforeWarm;
+
+      const allPayloadValid =
+        burstResults.every((r) => r.res && r.res.id === 42 && r.res.name === "机械键盘 Pro") &&
+        warmRes && warmRes.id === 42;
+
+      const assertions = [
+        { label: "1. 100 并发返回正确商品数据", pass: allPayloadValid },
+        { label: `2. 突发期 DB 查询次数 ≤ 1 (实测 ${dbBeforeWarm})`, pass: dbBeforeWarm <= 1 },
+        { label: `3. 突发期 P99 延迟 < 180ms (实测 ${p99}ms)`, pass: p99 < 180 },
+        { label: `4. 后续热缓存读取 0 次 DB 查询 (实测 ${warmDbQueries})`, pass: warmDbQueries === 0 }
+      ];
+
+      const passedAll = assertions.every((a) => a.pass);
+
+      return {
+        runNumber: AppState.runs.length + 1,
+        preset: AppState.activePreset,
+        dbQueries: dbBeforeWarm,
+        p99LatencyMs: p99,
+        warmDbQueries,
+        cells: burstResults.map((r, i) => {
+          if (r.outcome === "cache") return "cache";
+          if (r.outcome === "coalesced") return "coalesced";
+          return i < dbBeforeWarm ? "db" : "coalesced";
+        }),
+        assertions,
+        passedAll,
+        codeSnapshot: codeStr,
+        timestamp: new Date().toLocaleTimeString("zh-CN", { hour12: false })
+      };
+    }
+
+    // ==================== 5. UI RENDERERS ====================
+    function renderZhihuSources() {
+      const box = document.getElementById("zhihu-source-list");
+      box.innerHTML = ZHIHU_SOURCES.map((s) => `
+        <div class="source-card">
+          <span class="source-tag">${escapeHtml(s.tag)}</span>
+          <h4>${escapeHtml(s.title)}</h4>
+          <p>${escapeHtml(s.summary)}</p>
+        </div>
+      `).join("");
+    }
+
+    function updateHonestyAndTasks() {
+      const chip = document.getElementById("global-honesty-chip");
+      chip.className = "status-chip";
+      if (AppState.honestyStatus === "independent_verified") {
+        chip.textContent = "状态：独立验证通关 ✓";
+        chip.classList.add("verified");
+      } else if (AppState.honestyStatus === "guided_completed") {
+        chip.textContent = "状态：引导完成通关";
+        chip.classList.add("guided");
+      } else {
+        chip.textContent = "状态：尚未验证";
+      }
+
+      const t1 = AppState.runs.length > 0;
+      const t2 = AppState.runs.some((r) => r.dbQueries <= 1);
+      const t3 = AppState.honestyStatus !== "unverified";
+      [t1, t2, t3].forEach((done, idx) => {
+        const el = document.getElementById(`task-${idx + 1}`);
+        el.classList.toggle("done", done);
+        el.querySelector(".task-dot").textContent = done ? "✓" : String(idx + 1);
+      });
+      const count = [t1, t2, t3].filter(Boolean).length;
+      document.getElementById("task-progress-text").textContent = `${count} / 3`;
+      document.getElementById("nav-ev-count").textContent = `${AppState.runs.length} 证据`;
+    }
+
+    function renderRunResult(res) {
+      document.getElementById("m-db").textContent = String(res.dbQueries);
+      document.getElementById("m-db").className = `metric-val ${res.dbQueries <= 1 ? "val-good" : "val-bad"}`;
+
+      document.getElementById("m-p99").textContent = `${res.p99LatencyMs} ms`;
+      document.getElementById("m-p99").className = `metric-val ${res.p99LatencyMs < 180 ? "val-good" : "val-bad"}`;
+
+      document.getElementById("m-warm").textContent = `${res.warmDbQueries} 次`;
+      document.getElementById("m-warm").className = `metric-val ${res.warmDbQueries === 0 ? "val-good" : "val-bad"}`;
+
+      const grid = document.getElementById("waterfall-grid");
+      grid.innerHTML = res.cells.map((c) => {
+        const cls = c === "db" ? "db-hit" : c === "coalesced" ? "coalesced" : "cache-hit";
+        return `<span class="req-cell ${cls}"></span>`;
+      }).join("");
+
+      document.getElementById("waterfall-summary").textContent =
+        `第 #${res.runNumber} 次压测 (${res.timestamp}) · DB=${res.dbQueries} · P99=${res.p99LatencyMs}ms`;
+
+      const assertBox = document.getElementById("assertions-list");
+      assertBox.innerHTML = res.assertions.map((a) => `
+        <div class="assertion-pill ${a.pass ? "pass" : "fail"}">
+          <span>${a.pass ? "✓" : "✕"}</span>
+          <span>${escapeHtml(a.label)}</span>
+        </div>
+      `).join("");
+
+      const logEl = document.getElementById("terminal-log");
+      const line = `[#${res.runNumber} ${res.timestamp}] 100 concurrent burst -> dbQueries=${res.dbQueries}, p99=${res.p99LatencyMs}ms, warmDbQueries=${res.warmDbQueries} -> ${res.passedAll ? "PASS (4/4)" : "FAIL"}`;
+      logEl.textContent = `${logEl.textContent}\n${line}`;
+      logEl.scrollTop = logEl.scrollHeight;
+
+      const banner = document.getElementById("completion-banner");
+      if (res.passedAll) {
+        banner.classList.add("visible");
+        const isGuided = AppState.honestyStatus === "guided_completed";
+        document.getElementById("completion-title").textContent = isGuided
+          ? "✓ Verifier 4 项断言全部通过（引导完成 · guided_completed）"
+          : "🎉 Verifier 4 项断言全部通过（独立验证 · independent_verified）";
+        document.getElementById("completion-desc").textContent =
+          `第 #${res.runNumber} 次真实压测数据（DB ${res.dbQueries} 次，P99 ${res.p99LatencyMs}ms）与代码 Diff 已自动写入证据库。`;
+      }
+    }
+
+    function initEmptyWaterfall() {
+      document.getElementById("waterfall-grid").innerHTML =
+        Array.from({ length: 100 }, () => `<span class="req-cell"></span>`).join("");
+    }
+
+    function appendTutorMessage(role, text) {
+      const box = document.getElementById("tutor-messages");
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderEvidenceDrawer() {
+      const box = document.getElementById("evidence-cards-container");
+      const badge = document.getElementById("evidence-drawer-count");
+      const archBadge = document.getElementById("archive-evidence-badge");
+      const archList = document.getElementById("archive-evidence-list");
+
+      badge.textContent = `${AppState.runs.length} 条`;
+      archBadge.textContent = `${AppState.runs.length} 条记录`;
+
+      if (AppState.runs.length === 0) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--muted);">尚无运行记录。请回到第一幕运行压测。</div>`;
+        archList.textContent = "暂无压测保存记录，请先在第一幕完成一次压测。";
+        return;
+      }
+
+      box.innerHTML = AppState.runs.map((r) => `
+        <div class="evidence-card" id="ev-card-${r.runNumber}">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+            <strong>[证据 #${r.runNumber}] 压测实录 (${escapeHtml(r.timestamp)})</strong>
+            <span style="color:${r.passedAll ? "var(--green)" : "var(--red)"};font-weight:700;">${r.passedAll ? "PASS" : "FAIL"}</span>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:#464e52;">
+            预设: ${escapeHtml(r.preset)} | DB: ${r.dbQueries} 次 | P99: ${r.p99LatencyMs}ms | 热读DB: ${r.warmDbQueries}
+          </div>
+        </div>
+      `).join("") + `
+        <div class="evidence-card" id="ev-card-zhihu">
+          <strong>[知乎参考源] ${escapeHtml(ZHIHU_SOURCES[0].title)}</strong>
+          <div style="color:var(--muted);margin-top:3px;">${escapeHtml(ZHIHU_SOURCES[0].summary)}</div>
+        </div>
+      `;
+
+      archList.innerHTML = AppState.runs.map((r) => `
+        <div style="padding:8px 10px;background:var(--white);border:1px solid var(--line-soft);border-radius:7px;margin-bottom:6px;">
+          <strong>#${r.runNumber}</strong> (${escapeHtml(r.timestamp)}) · DB <code>${r.dbQueries}</code> 次 · P99 <code>${r.p99LatencyMs}ms</code> · <strong>${r.passedAll ? "4/4 通过" : "复现失败现场"}</strong>
+        </div>
+      `).join("");
+
+      document.getElementById("writing-honesty-note").textContent =
+        AppState.honestyStatus === "independent_verified"
+          ? "独立验证完成 (independent_verified)"
+          : AppState.honestyStatus === "guided_completed"
+            ? "借助 L3 参考解法引导完成 (guided_completed)"
+            : "仅复现故障，尚未通关优化";
+    }
+
+    // ==================== 6. WRITING AGENT GENERATOR ====================
+    function buildArticleBlocksFromState() {
+      const failRun = AppState.runs.find((r) => !r.passedAll) || AppState.runs[0];
+      const passRun = [...AppState.runs].reverse().find((r) => r.passedAll);
+      const failRef = failRun ? `[${failRun.runNumber}]` : "[1]";
+      const passRef = passRun ? `[${passRun.runNumber}]` : failRef;
+
+      const failStats = failRun
+        ? `在 100 并发压测中触发了 ${failRun.dbQueries} 次数据库回源，P99 延迟高达 ${failRun.p99LatencyMs}ms`
+        : "在高并发过期瞬间导致所有请求同时穿透数据库";
+
+      const passStats = passRun
+        ? `将突发期 DB 查询压缩至 ${passRun.dbQueries} 次，P99 延迟从 ${failRun ? failRun.p99LatencyMs : 1240}ms 骤降至 ${passRun.p99LatencyMs}ms，后续热缓存读取实现 ${passRun.warmDbQueries} 次回源`
+        : "通过共享 inflight Promise 合并了同 key 并发回源";
+
+      const honestyNote = AppState.honestyStatus === "guided_completed"
+        ? "（注：本次实验在排查卡点后参考了 L3 参考解法完成并实测通关。）"
+        : "（注：本次实验全流程由独立编码并通过全部 4 项 Verifier 断言。）";
+
+      return [
+        {
+          id: "blk-1",
+          heading: "1. 为什么背过“缓存击穿”八股，线上依然把 DB 打死了？",
+          body: `很多同学在面试时会回答“加个缓存和过期时间就行”，但我们在知行工作台的真实 100 并发压测中复现了这一常见误区：当普通 TTL 缓存刚好在冷过期瞬间遇到 100 个并发请求时，第一个请求尚未回写缓存，其余 99 个请求全部判定为 Miss，最终${failStats} ${failRef}。`,
+          rewritten: `面试常背的“加 TTL 缓存”在真实并发面前非常脆弱。我们在 100 并发压测中实测到：普通缓存过期瞬间形成了几十毫秒的异步空窗期，导致几乎所有协程同时穿透，实测打入 DB ${failRun ? failRun.dbQueries : 100} 次、P99 达 ${failRun ? failRun.p99LatencyMs : 1240}ms ${failRef}。`
+        },
+        {
+          id: "blk-2",
+          heading: "2. 设计本质：Singleflight 如何把 100 次回源合并成 1 次？",
+          body: `如知乎技术专栏讨论的核心原则 [zhihu]，与其用重型互斥锁让 99 个请求空等重试，不如在进程内维护一个 inflight Promise 映射表：首个 Miss 的请求负责查库并写入缓存，同时必须在 finally 中删除映射防止异常雪崩。优化后我们实测${passStats} ${passRef}。`,
+          rewritten: `按照知乎社区的高并发共识 [zhihu]，进程内 Singleflight 通过让同 key 的后来请求直接复用首个未完成查询的 Promise，彻底消除了重复查库。经过重构与 Verifier 压测校验，系统${passStats} ${passRef}。`
+        },
+        {
+          id: "blk-3",
+          heading: "3. 实测结论与适用边界",
+          body: `八股不是死背结论，而是理解“异步窗口期竞争”这个真问题。Singleflight 适用于单机高频热点 key 聚合；若是多实例集群，还需搭配二级缓存或逻辑过期方案。${honestyNote}`,
+          rewritten: `工程八股背后的本质是对并发窗口期竞争的控制。Singleflight 负责兜住单实例内的突发热点流量，多节点场景可继续结合逻辑过期完善防线。${honestyNote}`
+        }
+      ];
+    }
+
+    function formatBodyWithBadges(text) {
+      const escaped = escapeHtml(text);
+      return escaped
+        .replace(/\[(\d+)\]/g, (_, n) => `<button class="cite-btn" data-cite="ev-card-${n}">[${n}]</button>`)
+        .replace(/\[zhihu\]/g, `<button class="cite-btn" data-cite="ev-card-zhihu">[知乎源]</button>`);
+    }
+
+    function renderWritingBlocks() {
+      const container = document.getElementById("writing-blocks-container");
+      const toc = document.getElementById("writing-toc");
+      if (!AppState.articleBlocks.length) return;
+
+      toc.innerHTML = AppState.articleBlocks.map((b) => `
+        <a href="#${b.id}" style="font-size:12.5px;padding:4px 6px;border-radius:5px;background:var(--white);border:1px solid var(--line-soft);">${escapeHtml(b.heading)}</a>
+      `).join("");
+
+      container.innerHTML = AppState.articleBlocks.map((b) => `
+        <article class="doc-block" id="${b.id}">
+          <div class="doc-block-head">
+            <h3>${escapeHtml(b.heading)}</h3>
+            <button class="btn-sm btn-rewrite" data-block="${b.id}">✦ 局部 AI 改写</button>
+          </div>
+          <p style="margin:0;color:#333b40;">${formatBodyWithBadges(b.body)}</p>
+          <div class="rewrite-preview" id="rw-${b.id}" style="display:none;"></div>
+        </article>
+      `).join("");
+    }
+
+    // ==================== 7. ASSESSMENT & ROADMAP RENDERERS ====================
+    const QUIZ_BANK = [
+      { q: "高并发下热点 key 刚过期的 5ms 内，普通 get/set 缓存为何依然击穿 DB？", opts: ["并发协程同时判定 cache miss", "Redis 内存回收慢", "TCP 连接数不够"], ans: 0, dim: "concurrency" },
+      { q: "Singleflight 合并回源时，为什么必须在 finally 中删除 inflight key？", opts: ["防止异常后阻塞后续所有请求", "降低 GC 压力", "为了支持热更新"], ans: 0, dim: "concurrency" },
+      { q: "MySQL 联合索引 (a, b, c) 查询 WHERE a=1 AND c=3，通常只能用到哪几列索引？", opts: ["仅用到 a", "用到 a 和 c", "全部失效"], ans: 0, dim: "storage" },
+      { q: "Kafka 同一个 Consumer Group 中，消费者数量多于 Topic Partition 数量时会发生什么？", opts: ["多余消费者空闲无分区可消费", "吞吐量线性翻倍", "自动扩容 Partition"], ans: 0, dim: "storage" },
+      { q: "Linux 容器频繁触发 OOMKill，以下哪项排查思路最直接？", opts: ["核对 cgroup 限制与进程 RSS/PageCache", "只看宿主机 free -m", "重启 Docker daemon"], ans: 0, dim: "os" },
+      { q: "服务出现 P99 延迟陡增但平均延迟正常，优先观察哪类问题？", opts: ["尾部排队、连接池打满或 GC Stop-The-World", "CPU 利用率过低", "磁盘空间充足"], ans: 0, dim: "obs" },
+      // Extra 6 for 12-question deep mode
+      { q: "逻辑过期缓存方案的核心代价是什么？", opts: ["允许短暂返回旧数据（弱一致性）", "无法使用 Redis", "并发必死锁"], ans: 0, dim: "concurrency" },
+      { q: "InnoDB 聚簇索引的叶子节点存储的是什么？", opts: ["完整行数据", "仅主键指针", "Binlog 偏移量"], ans: 0, dim: "storage" },
+      { q: "Kafka 生产者保证不丢消息，通常需要配合哪些参数？", opts: ["acks=all 与 min.insync.replicas >= 2", "acks=0", "关闭重试"], ans: 0, dim: "storage" },
+      { q: "ss -tan 显示大量 TIME_WAIT 状态通常说明什么？", opts: ["高并发短连接频繁主动关闭", "数据库死锁", "DNS 解析失败"], ans: 0, dim: "os" },
+      { q: "为什么不建议把全量请求 trace 日志同步写本地磁盘？", opts: ["高 QPS 下磁盘 I/O 阻塞主线程拖垮 P99", "日志文件不好看", "会丢失环境变量"], ans: 0, dim: "obs" },
+      { q: "布隆过滤器在防缓存穿透时的显著特征是什么？", opts: ["存在误判率，且标准版不支持删除", "100% 精确不占内存", "必须依赖 MySQL"], ans: 0, dim: "concurrency" }
+    ];
+
+    function renderQuiz() {
+      const list = QUIZ_BANK.slice(0, AppState.quizMode);
+      const box = document.getElementById("quiz-container");
+      box.innerHTML = list.map((item, idx) => `
+        <div class="quiz-item">
+          <div class="quiz-q">${idx + 1}. ${escapeHtml(item.q)}</div>
+          <div class="quiz-opts">
+            ${item.opts.map((opt, oi) => `
+              <label class="quiz-opt">
+                <input type="radio" name="q-${idx}" value="${oi}" ${AppState.quizAnswers[idx] === oi ? "checked" : ""} />
+                <span>${escapeHtml(opt)}</span>
+              </label>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderRoadmapView() {
+      const box = document.getElementById("roadmap-nodes-container");
+      const badge = document.getElementById("archive-plan-badge");
+      badge.textContent = AppState.planGenerated ? "已建立个人计划（含第一幕实测关联）" : "尚未建立个人计划（展示默认推荐路径）";
+      badge.style.color = AppState.planGenerated ? "var(--green)" : "var(--orange)";
+
+      const nodesHtml = AppState.roadmapNodes.map((n, idx) => {
+        let status = n.status;
+        if (idx === 0 && AppState.honestyStatus !== "unverified") {
+          status = AppState.honestyStatus === "independent_verified" ? "✓ 已独立实测通关" : "✓ 已引导实测通关";
+        }
+        return `
+          <div class="node-card ${AppState.selectedNodeId === n.id ? "selected" : ""}" data-node="${n.id}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <span style="font-size:11px;font-family:var(--mono);color:var(--blue);">${escapeHtml(n.stage)}</span>
+              <span style="font-size:11px;padding:1px 7px;border-radius:999px;background:var(--paper-muted);border:1px solid var(--line-soft);">${escapeHtml(status)}</span>
+            </div>
+            <strong style="font-size:14px;">${escapeHtml(n.title)}</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:3px;">书籍知识卡：${escapeHtml(n.bookSource)}</div>
+          </div>
+        `;
+      }).join("");
+
+      box.innerHTML = AppState.roadmapView === "tree"
+        ? `<div class="tree-branch">${nodesHtml}</div>`
+        : nodesHtml;
+    }
+
+    function renderNodeInspector(nodeId) {
+      const n = AppState.roadmapNodes.find((x) => x.id === nodeId) || AppState.roadmapNodes[0];
+      const box = document.getElementById("node-inspector-body");
+      box.innerHTML = `
+        <div style="background:var(--white);border:1px solid var(--line-soft);border-radius:9px;padding:12px;margin-bottom:12px;">
+          <div style="font-size:11px;font-family:var(--mono);color:var(--blue);">${escapeHtml(n.stage)}</div>
+          <h3 style="margin:4px 0 8px;font-family:var(--serif);font-size:16px;">${escapeHtml(n.title)}</h3>
+          <div style="font-size:12.5px;margin-bottom:6px;"><strong>📚 书籍拆解来源：</strong>${escapeHtml(n.bookSource)}</div>
+          <div style="font-size:12.5px;margin-bottom:6px;"><strong>💡 核心知识卡：</strong>${escapeHtml(n.cardConcept)}</div>
+          <div style="font-size:12.5px;color:#8f4722;background:var(--orange-soft);padding:8px;border-radius:6px;">
+            <strong>⚠ 常见八股误区：</strong>${escapeHtml(n.pitfall)}
+          </div>
+        </div>
+        <div class="panel-title"><span>第二幕 Docker + xterm.js 真实终端交互预览</span></div>
+        <div class="terminal-log" id="node-sim-terminal">$ ${escapeHtml(n.terminalCmd)}</div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn-primary btn-sm" id="btn-run-node-term">▶ 模拟执行第二幕容器命令</button>
+        </div>
+      `;
+      document.getElementById("btn-run-node-term").addEventListener("click", () => {
+        const term = document.getElementById("node-sim-terminal");
+        term.textContent = `$ ${n.terminalCmd}\n${n.terminalOutput}\n[verifier] terminal evidence captured into NodeExperimentIntent.`;
+        showToast("已模拟第二幕容器终端执行与日志捕获");
+      });
+    }
+
+    // ==================== 8. EVENT WIRING ====================
+    function switchTab(tabName) {
+      document.querySelectorAll(".nav-tab").forEach((t) => {
+        t.classList.toggle("active", t.dataset.tab === tabName);
+      });
+      document.querySelectorAll(".tab-panel").forEach((p) => {
+        p.classList.toggle("active", p.id === `panel-${tabName}`);
+      });
+    }
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // Presets
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active-preset"));
+        btn.classList.add("active-preset");
+        AppState.activePreset = btn.dataset.preset;
+        document.getElementById("code-editor").value = PRESETS[AppState.activePreset];
+        if (AppState.activePreset === "singleflight") {
+          AppState.usedReferenceSolution = true;
+        }
+      });
+    });
+
+    // Run 100-concurrency burst
+    document.getElementById("btn-run-burst").addEventListener("click", async () => {
+      const code = document.getElementById("code-editor").value;
+      try {
+        const res = await runScenarioABurst(code);
+        AppState.runs.push(res);
+        AppState.lastCode = code;
+
+        if (!res.passedAll) {
+          AppState.failedRuns += 1;
+          if (AppState.failedRuns >= 2) {
+            document.getElementById("stuck-bubble").classList.add("visible");
+            document.getElementById("stuck-text").textContent =
+              res.preset === "naiveCache"
+                ? "你已验证了“普通 TTL 缓存依然在并发瞬间被 100 次击穿”。试试点击 L1 或 L2 提示理解请求合并。"
+                : "你已连续 2 次压测未通过。建议先点击“L1 方向追问”梳理并发时序，再决定是否看 L2 提示。";
+          }
+        } else {
+          AppState.lastPassedRun = res;
+          AppState.honestyStatus = AppState.usedReferenceSolution ? "guided_completed" : "independent_verified";
+          document.getElementById("stuck-bubble").classList.remove("visible");
+        }
+
+        renderRunResult(res);
+        updateHonestyAndTasks();
+        renderEvidenceDrawer();
+        renderRoadmapView();
+      } catch (err) {
+        const logEl = document.getElementById("terminal-log");
+        logEl.textContent += `\n[Syntax / Runtime Error] ${err.message}`;
+        showToast("代码执行报错，请检查函数语法");
+      }
+    });
+
+    // Tutor Hints L1 -> L2 -> L3
+    document.getElementById("btn-hint-l1").addEventListener("click", () => {
+      AppState.hintLevel = Math.max(AppState.hintLevel, 1);
+      document.getElementById("hint-level-label").textContent = "L1 方向提示";
+      appendTutorMessage("tutor", "【L1 方向追问】100 个请求在缓存为空的同一毫秒进入，第 1 个请求还在等待 db.query 返回时，其余 99 个请求看到了什么状态？有什么办法让它们等同一个结果？");
+    });
+
+    document.getElementById("btn-hint-l2").addEventListener("click", () => {
+      AppState.hintLevel = Math.max(AppState.hintLevel, 2);
+      document.getElementById("hint-level-label").textContent = "L2 结构提示";
+      appendTutorMessage("tutor", "【L2 结构提示】可以利用 ctx.inflight（一个 Map）保存正在进行的查询 Promise：后续相同 key 的请求先查 ctx.inflight.has(key)，有就直接 await 它；并在 try/finally 里清理 inflight。");
+    });
+
+    document.getElementById("btn-hint-l3").addEventListener("click", () => {
+      AppState.hintLevel = 3;
+      AppState.usedReferenceSolution = true;
+      document.getElementById("hint-level-label").textContent = "L3 已解锁参考解法";
+      document.getElementById("code-editor").value = PRESETS.singleflight;
+      document.querySelectorAll("[data-preset]").forEach((b) => {
+        b.classList.toggle("active-preset", b.dataset.preset === "singleflight");
+      });
+      AppState.activePreset = "singleflight";
+      appendTutorMessage("tutor", "【L3 兜底参考解法】已将 Singleflight 参考代码填入左侧编辑器（本次通关将如实标记为 guided_completed）。点击“运行 100 并发压测”验证效果。");
+    });
+
+    document.getElementById("btn-tutor-send").addEventListener("click", () => {
+      const inp = document.getElementById("tutor-input");
+      const q = inp.value.trim();
+      if (!q) return;
+      appendTutorMessage("user", q);
+      inp.value = "";
+      setTimeout(() => {
+        appendTutorMessage("tutor", `关于“${q}”：核心在于避免在并发 Miss 窗口重复发起慢查询，并在请求结束（无论成功或报错）时及时释放 inflight 占位，防止下一次请求拿到脏 Promise。`);
+      }, 240);
+    });
+
+    // Zhida Streaming Cards
+    document.querySelectorAll(".zhida-ask").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const text = ZHIDA_ANSWERS[btn.dataset.topic] || "";
+        const target = document.getElementById("zhida-stream");
+        target.textContent = "正在检索知乎直答 (zhida)...";
+        let i = 0;
+        clearInterval(window._zhidaTimer);
+        window._zhidaTimer = setInterval(() => {
+          i += 6;
+          target.textContent = text.slice(0, i);
+          if (i >= text.length) clearInterval(window._zhidaTimer);
+        }, 18);
+      });
+    });
+
+    // Bridge buttons
+    document.getElementById("btn-go-writing").addEventListener("click", () => {
+      switchTab("writing");
+      document.getElementById("btn-gen-article").click();
+    });
+    document.getElementById("btn-go-planning").addEventListener("click", () => {
+      switchTab("planning");
+    });
+
+    // Env Builder Modal
+    const envModal = document.getElementById("env-modal");
+    document.getElementById("btn-open-env-modal").addEventListener("click", () => envModal.showModal());
+    document.getElementById("btn-close-env-modal").addEventListener("click", () => envModal.close());
+    document.querySelectorAll("[data-env-choice]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.envChoice;
+        const box = document.getElementById("env-blueprint-output");
+        if (key === "redis-bigkey") {
+          box.innerHTML = `
+            <strong>✓ zhihu_search 抓取完成 → Env Builder 已提取 5 组件 LabBlueprint：</strong><br />
+            1. <strong>压测器</strong>：模拟 500 QPS 小 key 读 + 1 个 8MB Hash 大 Key 阻塞单线程事件循环<br />
+            2. <strong>缺陷预设</strong>：同步执行 <code>DEL bigkey</code> / <code>HGETALL</code> 导致尾延迟飙升<br />
+            3. <strong>任务拆解</strong>：复现主线程阻塞 → 改用 <code>UNLINK</code> 异步释放与分片拆 key<br />
+            4. <strong>Verifier 断言</strong>：单条命令耗时 &lt; 2ms，P99 &lt; 15ms<br />
+            5. <strong>Tutor 上下文</strong>：关联知乎直答关于 Redis IO 多路复用与惰性释放解析（Mock 预览模式，主画布仍保留 Scenario A 供完整演示）。
+          `;
+        } else {
+          box.innerHTML = `
+            <strong>✓ zhihu_search 抓取完成 → Env Builder 已提取 5 组件 LabBlueprint：</strong><br />
+            1. <strong>压测器</strong>：100 万行模拟 orders 表 + SQL 执行计划分析器<br />
+            2. <strong>缺陷预设</strong>：<code>WHERE YEAR(created_at)=2026</code> 破坏最左前缀引发全表扫<br />
+            3. <strong>任务拆解</strong>：识别 <code>EXPLAIN</code> type=ALL → 改写范围查询 + 覆盖索引<br />
+            4. <strong>Verifier 断言</strong>：扫描行数从 1,000,000 降至 &lt; 500，<code>Using index</code> 命中<br />
+            5. <strong>Tutor 上下文</strong>：关联 B+ 树索引与回表 I/O 知识卡（Mock 预览模式，主画布仍保留 Scenario A 供完整演示）。
+          `;
+        }
+      });
+    });
+
+    // Tab 2 Writing Events
+    document.getElementById("btn-gen-article").addEventListener("click", () => {
+      const broadcast = document.getElementById("writing-tool-broadcast");
+      const steps = [
+        "[Tool 1/4] reading Scenario A runs[] & code diff...",
+        "[Tool 2/4] aligning metrics with Verifier assertions...",
+        "[Tool 3/4] linking zhihu_search references...",
+        "[Tool 4/4] streaming structured review draft (3 blocks)..."
+      ];
+      let stepIdx = 0;
+      broadcast.textContent = steps[0];
+      const timer = setInterval(() => {
+        stepIdx += 1;
+        if (stepIdx < steps.length) {
+          broadcast.textContent = steps[stepIdx];
+        } else {
+          clearInterval(timer);
+          broadcast.textContent = "✓ [Writing Agent 完成] 已基于真实运行日志生成复盘文稿，点击段落中的 [1]/[2] 可在右侧定位证据。";
+          AppState.articleBlocks = buildArticleBlocksFromState();
+          renderWritingBlocks();
+          renderEvidenceDrawer();
+        }
+      }, 240);
+    });
+
+    document.getElementById("writing-blocks-container").addEventListener("click", (e) => {
+      const citeBtn = e.target.closest(".cite-btn");
+      if (citeBtn) {
+        const targetId = citeBtn.dataset.cite;
+        document.querySelectorAll(".evidence-card").forEach((c) => c.classList.remove("highlight"));
+        const card = document.getElementById(targetId);
+        if (card) {
+          card.classList.add("highlight");
+          card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        return;
+      }
+
+      const rwBtn = e.target.closest(".btn-rewrite");
+      if (rwBtn) {
+        const blkId = rwBtn.dataset.block;
+        const blk = AppState.articleBlocks.find((b) => b.id === blkId);
+        if (!blk) return;
+        const preview = document.getElementById(`rw-${blkId}`);
+        preview.style.display = "block";
+        preview.innerHTML = `
+          <div style="font-weight:600;margin-bottom:4px;">✦ 局部 AI 改写建议（更紧凑工程表达）</div>
+          <div style="margin-bottom:8px;">${escapeHtml(blk.rewritten)}</div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-sm btn-primary btn-accept-rw" data-block="${blkId}">采纳此段改写</button>
+            <button class="btn-sm btn-reject-rw" data-block="${blkId}">保留原文</button>
+          </div>
+        `;
+        return;
+      }
+
+      const accBtn = e.target.closest(".btn-accept-rw");
+      if (accBtn) {
+        const blk = AppState.articleBlocks.find((b) => b.id === accBtn.dataset.block);
+        if (blk) {
+          blk.body = blk.rewritten;
+          renderWritingBlocks();
+          showToast("已应用该段落局部改写");
+        }
+        return;
+      }
+
+      const rejBtn = e.target.closest(".btn-reject-rw");
+      if (rejBtn) {
+        const preview = document.getElementById(`rw-${rejBtn.dataset.block}`);
+        if (preview) preview.style.display = "none";
+      }
+    });
+
+    document.getElementById("btn-humanize-article").addEventListener("click", () => {
+      if (!AppState.articleBlocks.length) {
+        showToast("请先生成实测复盘文章");
+        return;
+      }
+      AppState.articleBlocks.forEach((b) => {
+        b.body = b.rewritten;
+      });
+      AppState.humanized = true;
+      renderWritingBlocks();
+      showToast("已完成去 AI 味精简润色（保留全部真实数据与引用）");
+    });
+
+    document.getElementById("btn-copy-zhihu").addEventListener("click", async () => {
+      if (!AppState.articleBlocks.length) {
+        showToast("请先生成文章后再导出");
+        return;
+      }
+      const md = AppState.articleBlocks.map((b) => `## ${b.heading}\n\n${b.body}`).join("\n\n");
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast("已复制知乎 Markdown 格式复盘文章到剪贴板");
+      } catch (_) {
+        showToast("当前浏览器禁止剪贴板写入，已保留正文供手动复制");
+      }
+    });
+
+    // Tab 3 Planning Events
+    document.getElementById("btn-load-sample-resume").addEventListener("click", () => {
+      document.getElementById("plan-resume").value = "熟悉 Node.js/Python、用过 Redis 缓存与 MySQL 基础 CRUD，备战后端高并发面试";
+      showToast("已填入示例简历关键词");
+    });
+
+    document.querySelectorAll("[data-quiz-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-quiz-mode]").forEach((b) => b.classList.remove("active-preset"));
+        btn.classList.add("active-preset");
+        AppState.quizMode = Number(btn.dataset.quizMode);
+        renderQuiz();
+      });
+    });
+
+    document.getElementById("quiz-container").addEventListener("change", (e) => {
+      if (e.target.name && e.target.name.startsWith("q-")) {
+        const idx = Number(e.target.name.slice(2));
+        AppState.quizAnswers[idx] = Number(e.target.value);
+      }
+    });
+
+    document.getElementById("btn-submit-quiz").addEventListener("click", () => {
+      const activeList = QUIZ_BANK.slice(0, AppState.quizMode);
+      let correct = 0;
+      activeList.forEach((item, idx) => {
+        if (AppState.quizAnswers[idx] === item.ans) correct += 1;
+      });
+      const baseScore = Math.round((correct / activeList.length) * 100);
+      const act1Bonus = AppState.honestyStatus !== "unverified" ? 85 : 42;
+      const concurrencyTag = AppState.honestyStatus === "independent_verified"
+        ? "已独立实测验证"
+        : AppState.honestyStatus === "guided_completed"
+          ? "引导实测验证"
+          : "未实测（建议完成第一幕）";
+
+      AppState.proficiency = [
+        { name: "高并发与缓存防击穿", score: act1Bonus, badge: concurrencyTag },
+        { name: "存储索引与消息队列 (MySQL/Kafka)", score: Math.max(35, baseScore - 10), badge: "笔试推断 · 待终端验证" },
+        { name: "Linux Shell 与内存网络排障", score: Math.max(30, baseScore - 15), badge: "笔试推断 · 待终端验证" },
+        { name: "系统可观测性与定位", score: Math.max(40, baseScore - 5), badge: "笔试推断 · 待终端验证" }
+      ];
+      AppState.planGenerated = true;
+
+      document.getElementById("plan-status-tag").textContent = `已完成 ${AppState.quizMode} 题诊断`;
+      document.getElementById("proficiency-area").innerHTML = AppState.proficiency.map((p) => `
+        <div class="bar-row">
+          <div class="bar-head">
+            <strong>${escapeHtml(p.name)}</strong>
+            <span style="font-size:11px;color:var(--muted);">${p.score}% · ${escapeHtml(p.badge)}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${p.score}%"></div></div>
+        </div>
+      `).join("") + `
+        <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+          <button class="btn-green btn-sm" id="btn-jump-roadmap">查看完整路线与真实终端预览 →</button>
+        </div>
+      `;
+
+      document.getElementById("btn-jump-roadmap").addEventListener("click", () => switchTab("roadmap"));
+
+      const logEl = document.getElementById("planning-stream-log");
+      logEl.textContent = [
+        `[Planning Agent] 目标岗位: ${document.getElementById("plan-goal").value}`,
+        `[Planning Agent] 测评完成 (${correct}/${activeList.length} 题匹配最佳实践)，同步第一幕状态: ${AppState.honestyStatus}`,
+        `[DeepTutor Cards] 已拆解 Python / MySQL / Linux Shell / Redis / Kafka 知识卡 4 枚`,
+        `[Roadmap Ready] 已绑定 NodeExperimentIntent，请前往“4. 学习路线与实测档案”逐个检查与体验第二幕终端。`
+      ].join("\n");
+
+      renderRoadmapView();
+      showToast("个人能力诊断与深水区路线已生成");
+    });
+
+    // Tab 4 Roadmap Events
+    document.querySelectorAll("[data-view-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-view-mode]").forEach((b) => b.classList.remove("active-preset"));
+        btn.classList.add("active-preset");
+        AppState.roadmapView = btn.dataset.viewMode;
+        renderRoadmapView();
+      });
+    });
+
+    document.getElementById("roadmap-nodes-container").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-node]");
+      if (!card) return;
+      AppState.selectedNodeId = card.dataset.node;
+      renderRoadmapView();
+      renderNodeInspector(AppState.selectedNodeId);
+    });
+
+    // Reset Demo
+    document.getElementById("btn-reset-demo").addEventListener("click", () => {
+      AppState.activePreset = "noCache";
+      AppState.runs = [];
+      AppState.failedRuns = 0;
+      AppState.hintLevel = 0;
+      AppState.usedReferenceSolution = false;
+      AppState.honestyStatus = "unverified";
+      AppState.articleBlocks = [];
+      AppState.quizAnswers = {};
+      AppState.planGenerated = false;
+      document.getElementById("code-editor").value = PRESETS.noCache;
+      document.querySelectorAll("[data-preset]").forEach((b) => {
+        b.classList.toggle("active-preset", b.dataset.preset === "noCache");
+      });
+      document.getElementById("completion-banner").classList.remove("visible");
+      document.getElementById("stuck-bubble").classList.remove("visible");
+      document.getElementById("terminal-log").textContent = "$ reset — 已重置演示状态。建议从预设 1 或预设 2 开始压测。";
+      document.getElementById("m-db").textContent = "--";
+      document.getElementById("m-p99").textContent = "--";
+      document.getElementById("m-warm").textContent = "--";
+      initEmptyWaterfall();
+      updateHonestyAndTasks();
+      renderEvidenceDrawer();
+      renderQuiz();
+      renderRoadmapView();
+      renderNodeInspector(AppState.selectedNodeId);
+      switchTab("lab");
+      showToast("已重置全部演示状态");
+    });
+
+    // ==================== 9. BOOTSTRAP ====================
+    renderZhihuSources();
+    document.getElementById("code-editor").value = PRESETS.noCache;
+    initEmptyWaterfall();
+    updateHonestyAndTasks();
+    renderEvidenceDrawer();
+    renderQuiz();
+    renderRoadmapView();
+    renderNodeInspector(AppState.selectedNodeId);
+  </script>
+</body>
+</html>
