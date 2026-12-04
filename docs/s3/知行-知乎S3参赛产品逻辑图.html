@@ -504,18 +504,18 @@
             <div class="flow-arrow">↓</div>
             <div class="flow-node">
               <div class="flow-node-head">
-                <span>2. 直观压测踩坑：破除“背八股”错觉</span>
-                <span class="flow-node-meta">Scenario A · 100 并发模拟器</span>
+                <span>2. 直观压测踩坑：手写改代码打破背八股错觉</span>
+                <span class="flow-node-meta">通用 LabTelemetryPanel</span>
               </div>
-              <p>先看无缓存崩溃（100 DB / ~1240ms）；再试“普通 TTL 缓存”预设——冷过期瞬间 100 请求同时 Miss，依然把 DB 打出 100 次查询，用真实火焰/瀑布图打破直觉误区。</p>
+              <p>从“普通 TTL 缓存”基线直接开跑压测，用可复用于后续全栈实验的 <strong>Before/After KPI + Span 链路瀑布图</strong> 亲眼看清并发瞬间 100 次穿透 DB 的阻塞现场。</p>
             </div>
             <div class="flow-arrow">↓</div>
             <div class="flow-node">
               <div class="flow-node-head">
-                <span>3. Tutor 卡点感知 + 知乎直答原理解析</span>
-                <span class="flow-node-meta">StuckDetector + zhida RAG</span>
+                <span>3. 代码感知 Tutor + 渐进骨架 + 知乎直答</span>
+                <span class="flow-node-meta">L1 → L2 → L2.5 → L3 + zhida</span>
               </div>
-              <p>连续失败 ≥2 次触发温和引导；支持 L1 方向追问 → L2 <code>inflight</code> Map 结构提示 → L3 参考解法兜底（标记 <code>guided_completed</code>）。用户可随时唤起 <code>zhida</code> 查“Singleflight vs 分布式锁”，只讲原理不剧透补丁。</p>
+              <p>用户手写 <code>ctx.inflight</code> 修复并发击穿；Tutor 按代码特征实时诊断，并提供 <strong>L1 追问 → L2 结构提示 → L2.5 TODO 骨架 → L3 最终参考解法</strong>（标记 <code>guided_completed</code>）及 <code>zhida</code> 原理不剧透卡。</p>
             </div>
             <div class="flow-arrow">↓</div>
             <div class="flow-node">
@@ -553,18 +553,10 @@
             <div class="flow-arrow">↓</div>
             <div class="flow-node">
               <div class="flow-node-head">
-                <span>7. 书籍知识卡拆解 + 路线图生成</span>
-                <span class="flow-node-meta">DeepTutor 知识卡</span>
+                <span>7. 岗位闯关技能树 & 真实容器终端打怪升级</span>
+                <span class="flow-node-meta">4 阶段 8 关 · DeepTutor + Docker</span>
               </div>
-              <p>围绕 Python、MySQL、Linux Shell、Redis、Kafka 核心书单拆解轻量知识卡，关联 <code>NodeExperimentIntent</code> 与实战目标。</p>
-            </div>
-            <div class="flow-arrow">↓</div>
-            <div class="flow-node">
-              <div class="flow-node-head">
-                <span>8. 真实容器终端实操闭环</span>
-                <span class="flow-node-meta">Docker + xterm.js</span>
-              </div>
-              <p>进入真实 Linux / Redis / MySQL 容器终端排障（如慢查询调优、Kafka 积压排查），再次进入“实操 → Verifier → 证据写作”深度循环。</p>
+              <p>生成含 <strong>目标岗位 HUD、XP 经验条、段位（Lv.0→Lv.4 Offer Ready）、SVG 依赖解锁与阶段 Boss 关</strong> 的技能树，围绕 Python / MySQL / Linux / Redis / Kafka 逐关进入真实容器终端验证点亮。</p>
             </div>
           </div>
         </div>
@@ -581,37 +573,37 @@
     <!-- 4. Scenario A Breakdown -->
     <section class="section">
       <div class="section-head">
-        <h2>三、Scenario A 演进链路：为什么“背过八股”依然会写崩线上服务？</h2>
-        <span class="section-tag">100 Concurrent Requests · Cold / Expired Hot Key</span>
+        <h2>三、Scenario A 手写演进与通用遥测（LabTelemetryPanel）：从踩坑到独立修通</h2>
+        <span class="section-tag">Hand-Coding First · Reusable Telemetry across Redis / MySQL / Kafka</span>
       </div>
       <div class="scenario-cards">
         <div class="sc-card fail">
-          <span class="sc-badge">预设 1 · 无缓存保护（初始崩溃态）</span>
-          <h4 style="margin:0 0 6px;">每次请求直接穿透查数据库</h4>
-          <p style="margin:0;font-size:13px;color:#464e52;">热点商品缓存尚未建立或服务直连 DB，100 个并发请求全部落入慢查询队列。</p>
-          <div class="sc-metrics">
-            DB 回源：100 次<br />
-            P99 延迟：~1240 ms<br />
-            Verifier：0 / 4 通过 ✕
-          </div>
-        </div>
-        <div class="sc-card trap">
-          <span class="sc-badge">预设 2 · 普通 TTL 缓存（经典误区）</span>
+          <span class="sc-badge">初始故障基线 · 普通 TTL 缓存（默认入口）</span>
           <h4 style="margin:0 0 6px;">只写 if (!cache) db.query() 照样击穿</h4>
-          <p style="margin:0;font-size:13px;color:#464e52;">缓存刚过期的 1 毫秒内涌入 100 并发：第一个请求还没写回缓存，其余 99 个全判断为 Miss 并发查库！</p>
+          <p style="margin:0;font-size:13px;color:#464e52;">用户直接从“普通 TTL 缓存”运行压测，亲眼看到冷过期瞬间 100 并发同时 Miss 打满 DB 队列！</p>
           <div class="sc-metrics">
             DB 回源：100 次（雪崩未解决）<br />
-            P99 延迟：~1240 ms<br />
+            P99 延迟：~1236 ms<br />
             Verifier：2 / 4 通过（并发击穿失败 ✕）
           </div>
         </div>
-        <div class="sc-card pass">
-          <span class="sc-badge">预设 3 · Singleflight 请求合并（正解）</span>
-          <h4 style="margin:0 0 6px;">用 inflight Promise 合并同 key 并发</h4>
-          <p style="margin:0;font-size:13px;color:#464e52;">首个 Miss 创建 in-flight 请求放入 Map，其余 99 个共享结果；<code>finally</code> 清理后热读直接零回源。</p>
+        <div class="sc-card trap">
+          <span class="sc-badge">手写编码 + L1 / L2 / L2.5 渐进提示</span>
+          <h4 style="margin:0 0 6px;">代码感知诊断 + TODO 骨架辅助手写</h4>
+          <p style="margin:0;font-size:13px;color:#464e52;">编辑器中亲自手写 <code>ctx.inflight</code> 合并逻辑；卡住时可按 L1 追问 → L2 结构提示 → L2.5 插入 3 处 TODO 骨架继续独立完成。</p>
           <div class="sc-metrics">
-            DB 回源：1 次（后续热读 0 次）<br />
-            P99 延迟：~42 ms<br />
+            源码诊断：检测 inflight / finally delete<br />
+            完成标记：仍记为 independent_verified<br />
+            支持 L3 兜底参考解法（记 guided_completed）
+          </div>
+        </div>
+        <div class="sc-card pass">
+          <span class="sc-badge">通用遥测验收 · Singleflight 通关效果</span>
+          <h4 style="margin:0 0 6px;">Before/After KPI + Span 链路可视化</h4>
+          <p style="margin:0;font-size:13px;color:#464e52;">同一套 <code>renderTelemetryPanel</code> 组件同时支持 Singleflight、Redis 大 Key（UNLINK）、MySQL 覆盖索引等多题扩展。</p>
+          <div class="sc-metrics">
+            DB 回源：100 → 1 次（▼ 99%）<br />
+            P99 延迟：1236 → 42 ms（▼ 97%）<br />
             Verifier：4 / 4 全部通过 ✓
           </div>
         </div>
