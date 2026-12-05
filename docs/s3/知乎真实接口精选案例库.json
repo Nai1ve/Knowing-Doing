@@ -1,0 +1,330 @@
+{
+  "generatedAt": "2026-12-05T15:20:13.345Z",
+  "sourceApi": "https://developer.zhihu.com/api/v1/content/{zhihu_search,global_search}",
+  "scenarios": [
+    {
+      "scenarioId": "scenario-a-singleflight",
+      "act": "第一幕首屏核心案例（2 分钟极速实战）",
+      "labTitle": "缓存击穿与并发请求合并（Singleflight）",
+      "baguEssence": "背“加缓存防击穿”没用，核心是理解异步查询窗口期的并发穿透竞争，用进程内 inflight Promise 合并同 key 回源并在 finally 清理。",
+      "verifierTarget": "100 并发突发期 DB 查询 100 → 1 次，P99 1236ms → 42ms，热读 0 回源",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "-2037716772018195060",
+          "contentType": "Article",
+          "title": "高并发读:本地缓存 - 知乎",
+          "author": "H.念拾忆",
+          "url": "https://zhuanlan.zhihu.com/p/2049436855276409721",
+          "excerpt": "缓存击穿与SingleFlight:\n业务服务进程收到数据访问的请求后.如果在本地缓存中没有查找到对应的数据(未命中缓存).则业务服务进程需要继续发起网络调用向数据库发送数据访问请求.获取到数据后再将其保存到本地缓存中.假设业务服务进程同时收到100个希望访问同一条热门数据的访问请求.且此数据未命中缓存.则业务服务进程会向下游发起100个数据访问请求.明明是访问同一条数据的请求.业务服务进程却执行了大量重复的网络调用.不仅浪费了网络带宽资源.而且可能将数据库击垮.此现象称为缓存击穿.\n通俗的讲.缓存击穿指的是缓存中一条热门数据在缓存失效的瞬间,对它的并发请求会击穿缓存,直接访问数据库.导致数据库被高并发请求击垮.就像如果防洪堤坝破了一个扣.大量洪水就会涌入城市一样.\nGolang语言扩展包提供的同步原语SingleFlight能很好地解决缓存击穿问题.如图所示.SingleFlight可以将对同一条数据的并发请求进行合并.只允许一个请求访问数据库中的数据.这个请求获取到的结果与其他请求共享.\n示例:\npackage main\n\nimport (\n    \"golang.org/x/sync/singleflight\"\n    \"log\"\n    \"sync\"\n)\n\nvar g singleflight.Group\n\nfunc main() {\n    var wg sync.WaitGroup\n    wg.Add(10)\n    for i := 0; i < 10; i++ {\n       go func() {\n          defer wg.Done()\n          data, err := getDataFromDB(\"my_key\")\n          if err != nil {\n             log.Println(err)\n             return\n          }\n          //获取数据成功.\n          log.Printf(\"i get data:%s for key:my_key\", data)\n       }()\n    }\n    wg.Wait()\n\n}\n\n// 模拟数据库获取key=\"my_key\"的数据\nfunc getDataFromDB(key string) (string, error) {",
+          "voteUpCount": 0,
+          "authorityLevel": "4",
+          "rankingScore": 1.5015851,
+          "query": "singleflight 缓存",
+          "rank": 4,
+          "retrievedAt": "2026-12-05T15:20:16.205Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "2148423957963029027",
+          "contentType": "Article",
+          "title": "Redis 进阶:缓存不一致、过期淘汰,和那三个绕不过的坑 - 知乎",
+          "author": "DonaldCen",
+          "url": "https://zhuanlan.zhihu.com/p/2110678010617713971",
+          "excerpt": "LRU 和 TTL 不是精确的。Redis 为了省内存，没维护完整的访问链表，而是每次随机抽 maxmemory-samples 个 key（默认 5），从里面挑最该淘汰的那个。抽样越多越准，CPU 也越高。\n4.3 生产怎么选\n按用途分：\n・纯缓存，数据丢了能从库里重建：allkeys-lru，最稳。\n・缓存 + 部分持久数据混用：volatile-lru，只动带过期时间的。\n・有明显的冷热区分（热搜、热点新闻）：allkeys-lfu，比 LRU 更抗“偶发批量扫描”。\n・访问很均匀、删谁无所谓：allkeys-random。\n・按到期时间淘汰（比如过期好友申请）：volatile-ttl。\n一个常被忽略的点：如果所有 key 都没设过期时间，volatile-* 系列会退化成 noeviction，一个都淘汰不了，然后开始报 OOM。用 volatile 策略之前，先确认 key 真的都有 TTL。\n05 缓存三大问题：击穿、雪崩、穿透\n这三个名字很像，面试官很喜欢连着问。区别其实一句话能说清：\n・击穿：一个热点 key 过期了，大量请求同时打到数据库。\n・雪崩：大量 key 同时过期，或者 Redis 整个挂了。\n・穿透：查一个数据库里根本不存在的 key，每次都打到数据库。\n5.1 击穿：一个热点 key 挂了\n某个商品正在秒杀，缓存里就这一个 key 扛着几万 QPS。它一过期，所有请求同时发现缓存没了，一起查库，数据库瞬间被打穿。\n两种解法：\n加互斥锁。 缓存没命中时，不是所有线程都去查库，而是先抢锁，抢到的那个去查库、写缓存，其他的等一会儿重试。\n热点数据不设过期。 后台定时刷新，或者数据变更时主动更新。适合那种“必须一直在”的数据。\n还有一种“逻辑过期”：value 里带一个过期时间字段，Redis 的 key 本身不过期。读到发现逻辑过期了，异步起个线程去刷新，当前请求先返回旧值。这个方案可用性最好，但会短暂返回旧数据。\n5.2 雪崩：一片 key 一起死\n两种情况：\n・大批 key 设了同一个过期时间，到点集体失效。\n・Redis 实例宕机，所有请求直接落库。\n对应两种处理：\n过期时间加随机值。 比如基础 30 分钟，再加 0 到 5 分钟的随机数，把失效时间打散。\n提高 Redis 自身可用性。 主从、哨兵、Cluster，别单机裸奔。这一块高级篇讲。\n兜底手段：服务降级（非核心数据直接返回默认值）、熔断（发现数据库压力过大就暂停缓存访问）、限流（限制打到数据库的请求数）。",
+          "voteUpCount": 1,
+          "authorityLevel": "4",
+          "rankingScore": 1.9578618,
+          "query": "Redis 缓存击穿 互斥锁 逻辑过期",
+          "rank": 2,
+          "retrievedAt": "2026-12-05T15:20:17.719Z"
+        },
+        {
+          "provider": "global_search",
+          "externalId": "5742506133366596094",
+          "contentType": "Article",
+          "title": "singleflight凭什么这么快?源码告诉你答案 - 知乎",
+          "author": "geekmo",
+          "url": "https://zhuanlan.zhihu.com/p/2014312785970999453",
+          "excerpt": "func(g*Group)doCall(c*call,keystring,fnfunc()(interface{},error)){\n normalReturn:=false\n recovered:=false\n // 使用两次 defer 来区分错误\n deferfunc(){\n   if!normalReturn&&!recovered{\n     c.err=errGoexit\n   }\n   g.mu.Lock()\n   deferg.mu.Unlock()\n   // fn 调用结束，WaitGroup done，阻塞调用可以返回了\n   c.wg.Done()\n   // 调用完成后删除\n   ifg.m[key]==c{\n     delete(g.m,key)\n   }\n   ife,ok:=c.err.(*panicError);ok{\n     // 确保 panic 不能被 recover，防止 chan 永久阻塞\n     iflen(c.chans)>0{\n       gopanic(e)\n       select{}// 保留此 goroutine，以便它出现在 crash dump 中\n     }else{\n       panic(e)\n     }\n   }elseifc.err==errGoexit{\n   }else{\n     // 正常返回，向 call 的 chans 写入结果\n     for_,ch:=rangec.chans{\n       ch<-Result{c.val,c.err,c.dups>0}\n     }\n   }\n }()\n func(){\n   deferfunc(){\n     if!normalReturn{\n       ifr:=recover();r!=nil{\n         c.err=newPanicError(r)\n       }\n     }\n   }()\n   // 调用 fn\n   c.val,c.err=fn()\n   normalReturn=true\n }()\n if!normalReturn{\n   recovered=true\n }\n}\n\n整个方法虽然代码看起来多，其实都是在处理错误。真正的逻辑就一句：\nc.val,c.err=fn()\n\n调用fn，并将返回值和错误赋值给call。",
+          "voteUpCount": 0,
+          "authorityLevel": "4",
+          "rankingScore": 2.6077409,
+          "query": "Singleflight",
+          "rank": 1,
+          "retrievedAt": "2026-12-05T15:20:19.230Z"
+        }
+      ]
+    },
+    {
+      "scenarioId": "case-redis-bigkey",
+      "act": "第二幕 / 技能树 N5",
+      "labTitle": "Redis 大 Key 单线程阻塞与 UNLINK 异步释放",
+      "baguEssence": "Redis 单线程执行模型下，O(N) 同步删大对象会直接卡死全实例事件循环；需用 SCAN + MEMORY USAGE 定位并以 UNLINK / 分片拆分治理。",
+      "verifierTarget": "删除大 Hash 主线程阻塞 < 2ms，小 Key 并发读 P99 185ms → 4ms",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "9044249512153237879",
+          "contentType": "Article",
+          "title": "Redis 大key怎么排查和删除?--bigkeys 每类只报一个,DEL 百万字段的 Hash 卡 0.3 秒(Redis 7.2 实测) - 知乎",
+          "author": "AIKS",
+          "url": "https://zhuanlan.zhihu.com/p/2104512324254037349",
+          "excerpt": "结论先说：找大 key 别只靠 redis-cli –bigkeys，它每种类型只报最大的一个，要列全得自己 SCAN + MEMORY USAGE；删大 key 用 UNLINK 或打开 lazyfree-lazy-user-del。Redis 7.2 实测：100 万字段的 Hash 直接 DEL 阻塞 0.2～0.3 秒，UNLINK 几十微秒；默认配置下大 key 到期自动删除卡了 0.55 秒，慢日志里查不到，要看 LATENCY LATEST。\n 线上 Redis 偶尔出现几百毫秒的毛刺，慢日志里一看是某个 DEL 或 HGETALL，十有八九是大 key。本文在 Redis 7.2.6 上造了 100 万元素的 Hash、Set、ZSet、List，把找大 key、删大 key、大 key 过期这三件事各测了一遍，给出能直接用的命令、配置和 Java 代码。\n一、先说清楚：大 key 是什么，为什么要管\n大 key 就是一个 key 下面挂的数据太多或太大：一个 Hash 里塞了 100 万个字段，一个 String 存了 10MB 的 JSON，一个 List 当消息队列攒了几百万条没消费。\n为什么怕它？Redis 执行命令是单线程的，一条命令没跑完，后面所有请求都得排队。平时只读一两个字段没事，可一旦有人对这个 key 做了整体操作，比如删除它、取出全部内容、它到期被自动清理，整个实例就会卡住几百毫秒。下游的 Java 服务看到的就是一批请求同时超时，连接池被打满，接着可能熔断。\n不管它会怎样：不会马上出事，但它像一颗定时炸弹。最常见的引爆点是”业务下线了，顺手删掉这个 key”，或者”给它设了过期时间，到点自己没了”。后一种最难查，因为没有任何人发命令。\n什么时候该动它：\n・慢日志（SLOWLOG GET）里出现 DEL、HGETALL、LRANGE 0 -1、SMEMBERS 这类命令，耗时上百毫秒\n・监控上 Redis 响应时间有规律的毛刺，和某个定时任务、某个缓存过期时间对得上\n・准备删除一批历史 key，或者准备给一个很大的 key 加过期时间\n二、实测环境\n项目\t版本 / 配置\nRedis\t7.2.6（Homebrew，macOS，单独起一个 6390 端口的实例，默认配置，不开持久化）\n测试数据\t4 个 100 万元素的 key（Hash、Set、ZSet、List），1 个 10MB 的 String，20 万个 50 字节的小 String\nJava\tJDK 17.0.12 + Jedis 5.2.0；Spring Data Redis 3.5.3 只用 javap 看了字节码",
+          "voteUpCount": 1,
+          "authorityLevel": "4",
+          "rankingScore": 1.5434303,
+          "query": "Redis 大Key 阻塞 UNLINK",
+          "rank": 3,
+          "retrievedAt": "2026-12-05T15:20:20.647Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "5810989915321999786",
+          "contentType": "Answer",
+          "title": "Redis 在使用中会遇到哪些坑?如何规避? - 知乎",
+          "author": "AIKS",
+          "url": "https://www.zhihu.com/question/57045322/answer/2104515886333874427",
+          "excerpt": "补一个最容易踩、也最难查的坑：大 key。Redis 执行命令是单线程的，一个 key 下面挂了几十万个元素，删它、整个取出来、它到期被自动清理，整个实例都会卡住。\n我在 Redis 7.2 上实测过，100 万字段的 Hash：\n・直接 DEL 阻塞 0.19～0.30 秒，UNLINK 只要几十微秒（后台线程释放内存）\n・HGETALL 要 0.12～0.2 秒，HGET 单个字段 2 微秒\n・默认配置下 3 个这样的 Hash 同时过期，实例卡了 551 毫秒，SLOWLOG 里一条记录都没有，只有 LATENCY LATEST 记了 expire-cycle\n规避办法：\n# redis.conf，Redis 4.0+，7.2 默认全是 no\nlazyfree-lazy-expire yes\nlazyfree-lazy-eviction yes\nlazyfree-lazy-server-del yes",
+          "voteUpCount": 0,
+          "authorityLevel": "3",
+          "rankingScore": 1.6853902,
+          "query": "Redis 大Key 阻塞 UNLINK",
+          "rank": 1,
+          "retrievedAt": "2026-12-05T15:20:20.647Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "4511062076872842387",
+          "contentType": "Answer",
+          "title": "redis的key越多,会影响性能吗? - 知乎",
+          "author": "SamDeepThinking",
+          "url": "https://www.zhihu.com/question/455243770/answer/2020790997890671840",
+          "excerpt": "从节点分担读：READONLY命令让从节点承担读请求。有复制延迟，对一致性要求高的不适用。\nkey数量多的真实影响\nkey数量不影响读写速度。哈希表O(1)查找，1万个key和1亿个key，GET耗时一样。\nkey多影响的是内存。要理解这个开销从哪来，看一下key在Redis内部的存储结构：\n每个key在全局哈希表里对应一个dictEntry节点，占24字节。\n・value用redisObject描述，占16字节。\n・key本身是一个字符串，头部3字节加上字符串内容，一个key的元数据开销大约70~90字节，和value多大没有关系。\n・亿级key光是「元数据」就好几个GB。Redis官方FAQ的参考数据：100万个小key-value对大约占85MB（来源）。\n 另外有一个极其容易被忽略的问题，就是过期扫描的问题\nRedis定期随机采样一批key检查是否过期，过期比例高就持续扫描，这个会占CPU的。默认情况下每秒10次。5.0之后引入了dynamic-hz，会根据客户端连接数动态调节扫描频率。\n 如果几千万key设了「相近的过期时间」，集中过期时，那CPU绝对飙升，会直接导致正常请求的响应变慢。\n一般来说，可以给过期时间加随机偏移量，基础时间加几分钟随机值就能避免。\n当然持久化也受影响得。RDB快照的fork耗时和key数量成正比，亿级key的fork可能好几秒，主线程全程阻塞。KEYS *更不用说，亿级key执行一次就是秒级阻塞，生产环境用SCAN替代。\n 参考线：千万级以下不用操心，上亿建议拆集群。不是读写变慢了，是内存和运维压力扛不住。\n排查速查表\n问题\t诊断方式\t判断标准\t治理方案\t优先级\n大string\tMEMORY USAGE key\t>10KB关注，>1MB治理\t拆分或改用hash\t高\n大集合\tredis-cli --bigkeys\t>5000元素关注，>5万治理\t按业务维度拆子key\t高\n大key删除\tstring只能DEL，集合用SCAN分批删或UNLINK\t低峰期操作\t高\t \n集群热key\tredis-cli --hotkeys\t单节点QPS远高于其他节点\t本地缓存/key分片\t中\n集中过期\tINFO stats看expired_keys\t短时间大量key过期\t过期时间加随机偏移\t中\nkey总量过大\tDBSIZE\t亿级以上\t拆集群\t低\n小结\nkey层面的性能问题：先查大key，再看集群下有没有热key倾斜，最后才看key总量。",
+          "voteUpCount": 14,
+          "authorityLevel": "4",
+          "rankingScore": 1.5850176,
+          "query": "Redis 大Key 阻塞 UNLINK",
+          "rank": 2,
+          "retrievedAt": "2026-12-05T15:20:20.647Z"
+        }
+      ]
+    },
+    {
+      "scenarioId": "case-mysql-covering-index",
+      "act": "第二幕 / 技能树 N3",
+      "labTitle": "MySQL 联合索引最左前缀失效与覆盖索引回表优化",
+      "baguEssence": "B+ 树联合索引按最左列有序组织，跳过前缀或在索引列做函数计算会退化为全表扫描；覆盖索引（Using index）可彻底消除二次回表随机 I/O。",
+      "verifierTarget": "EXPLAIN type=range、Extra 命中 Using index，扫描行数 100 万 → < 500",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "-5029751406547735293",
+          "contentType": "Article",
+          "title": "MySQL 索引底层原理:从 B + 树到索引失效,吃透数据库查询优化 - 知乎",
+          "author": "小看山",
+          "url": "https://zhuanlan.zhihu.com/p/2091550341296927755",
+          "excerpt": "以idx_name_age(name,age)举例： ✅ where name=’ 张三 ‘  命中索引，使用最左 name 字段 ✅ where name=’ 张三 ‘ and age=20  完全命中联合索引 ❌ where age=20  无法使用联合索引，跳过了最左边的 name 字段，索引失效\n最左前缀原理：联合索引 B + 树优先按照 name 排序，如果没有 name 条件，age 是无序的，索引树无法快速定位，所以不能使用这个联合索引。\n 注意：查询条件顺序不影响，MySQL 优化器会自动调整 where 条件顺序。where age=20 and name='张三'依然可以使用 idx_name_age 索引，优化器自动识别最左前缀，不是看 SQL 书写顺序，而是看字段是否包含索引最左连续列。\n联合索引设计技巧：把区分度高、经常用于查询筛选的字段放在联合索引最左侧。\n六、索引失效常见场景（面试高频考点）\n建立索引不代表一定能用上索引，很多场景下索引会失效，变成全表扫描，这也是慢查询最常见的原因。\n1.索引列上做函数运算、类型转换where substring(name,1,2)='张'，where age+1=20。索引字段参与计算，索引失效。 原理：索引存储的是原始字段值，函数运算后的值无法在索引树中匹配。\n2.隐式类型转换 索引字段是字符串 varchar，查询条件传入数字，where phone=13800138000，不加引号，触发隐式转换，索引失效。\n3.不等于、not in、is not nullwhere id !=100、where name not in ('张三','李四')，无法使用索引，会走全表扫描。\n 注意：is null 可以走索引；is not null 一般不走索引。\n1.模糊查询 % 开头where name like '%三'，通配符放在前面，无法使用 B + 树索引。where name like '张%'可以正常使用索引。\n2.违反最左前缀原则 联合索引跳过最左侧字段，直接使用后面字段查询，索引失效。\n3.MySQL 优化器判断全表扫描更快，主动放弃索引 比如查询表中大部分数据，超过 30% 左右数据量，优化器认为回表代价太高，直接放弃索引，选择全表扫描。不是索引坏了，是优化器自动选择。\n七、explain 执行计划，查看索引是否生效",
+          "voteUpCount": 5,
+          "authorityLevel": "4",
+          "rankingScore": 1.4503642,
+          "query": "MySQL 联合索引 最左前缀 回表 EXPLAIN",
+          "rank": 2,
+          "retrievedAt": "2026-12-05T15:20:22.132Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "6559299787157634166",
+          "contentType": "Article",
+          "title": "MySQL索引优化实战:从原理到调优 - 知乎",
+          "author": "花宝宝",
+          "url": "https://zhuanlan.zhihu.com/p/1990339665425896534",
+          "excerpt": "4. 控制索引数量\n索引不是越多越好：\n・占用磁盘空间\n・插入/更新/删除时要维护索引，影响写性能\n・一般一张表不超过5-6个索引\n实战案例\n案例1：订单列表查询\n-- 需求：查某用户某状态的订单，按时间倒序\nSELECT * FROM orders \nWHERE user_id = 123 AND status = 1 \nORDER BY create_time DESC \nLIMIT 20;\n方案1：单列索引\nCREATE INDEX idx_user_id ON orders(user_id);\n-- 能用上，但要回表过滤status，再排序\n方案2：联合索引\nCREATE INDEX idx_user_status_time ON orders(user_id, status, create_time);\n-- 完美：\n-- 1. user_id和status用于过滤\n-- 2. create_time已经有序，不需要额外排序\n-- 3. 如果只查id，还是覆盖索引\n案例2：分页深度优化\n-- 原SQL：深分页很慢\nSELECT * FROM orders ORDER BY id LIMIT 1000000, 20;\n-- 要扫描100万+20行\n\n-- 优化：用上一页最后的ID\nSELECT * FROM orders WHERE id > 1000000 ORDER BY id LIMIT 20;\n-- 直接定位到id>1000000，只扫描20行\n案例3：统计查询优化\n-- 原SQL\nSELECT COUNT(*) FROM orders WHERE status = 1;\n-- 如果status区分度低，可能全表扫描\n\n-- 优化1：建索引\nCREATE INDEX idx_status ON orders(status);\n\n-- 优化2：如果经常统计，用汇总表\n-- 定时任务更新\nCREATE TABLE order_stats (\n    status INT,\n    cnt INT,\n    updated_at DATETIME\n);\nEXPLAIN怎么看\nEXPLAIN SELECT * FROM orders WHERE user_id = 123;\n关键字段：\n字段\t含义\t关注点\ntype\t访问类型\tALL=全表扫描（差），ref/range=索引扫描（好）\nkey\t实际用的索引\tNULL说明没用索引",
+          "voteUpCount": 1,
+          "authorityLevel": "4",
+          "rankingScore": 1.4423189,
+          "query": "MySQL 联合索引 最左前缀 回表 EXPLAIN",
+          "rank": 3,
+          "retrievedAt": "2026-12-05T15:20:22.132Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-6079398370330546169",
+          "contentType": "Article",
+          "title": "explain都看不懂,优化个毛的慢SQL呀(第16讲,MySQL必知必会) - 知乎",
+          "author": "架构师之路",
+          "url": "https://zhuanlan.zhihu.com/p/2111099574857229446",
+          "excerpt": "《数据库架构100讲》\n16.MySQL-explain\n《数据库允许空值(null)，往往是悲剧的开始（第15讲）》一文通过explain来分析SQL的执行计划，来分析null对索引命中情况的影响，有不少同学留言，问explain结果中的type字段，ref，ALL等不一样的值究竟是什么含义。\n今天简单说下，常见的type结果及代表的含义，并且通过同一个SQL语句的性能差异，说明建对索引多么重要。\nexplain结果中的type字段代表什么意思？\n最为常见的扫描方式有：\n1. system：系统表，少量数据，往往不需要进行磁盘IO；\n2. const：常量连接；\n3. eq_ref：主键索引(primary key)或者非空唯一索引(unique not null)等值扫描；\n4. ref：非主键非唯一索引等值扫描；\n5. range：范围扫描；\n6. index：索引树扫描；\n7. ALL：全表扫描(full table scan)；\n画外音：这些是最常见的，大家去explain自己工作中的SQL语句，95%都是上面这些类型。\n\n上面各类扫描方式由快到慢：\nsystem > const > eq_ref > ref > range > index > ALL\n下面一一举例说明。\n一、system\nexplain select * from mysql.time_zone;\n上例中，从系统库mysql的系统表time_zone里查询数据，扫码类型为system，这些数据已经加载到内存里，不需要进行磁盘IO。\n这类扫描是速度最快的。\nexplain select * from (select * from user where id=1) tmp;\n再举一个例子，内层嵌套(const)返回了一个临时表，外层嵌套从临时表查询，其扫描类型也是system，也不需要走磁盘IO，速度超快。\n二、const\n数据准备：\ncreate table user (\nid intprimary key,\nname varchar(20)\n)engine=innodb;\n\ninsert into user values(1,'shenjian');\ninsert into user values(2,'zhangsan');\ninsert into user values(3,'lisi');\nconst扫描的条件为：\n1. 命中主键(primary key)或者唯一(unique)索引；",
+          "voteUpCount": 0,
+          "authorityLevel": "4",
+          "rankingScore": 1.8900414,
+          "query": "慢 SQL 优化实战 EXPLAIN",
+          "rank": 1,
+          "retrievedAt": "2026-12-05T15:20:23.526Z"
+        }
+      ]
+    },
+    {
+      "scenarioId": "case-mysql-deadlock",
+      "act": "第二幕 / 技能树 N4 [阶段 Boss]",
+      "labTitle": "InnoDB 间隙锁（Next-Key Lock）与线上并发死锁排查",
+      "baguEssence": "InnoDB 行锁加在索引上而非数据行，RR 隔离级别范围更新会加间隙锁；读懂 SHOW ENGINE INNODB STATUS 锁等待链并统一加锁顺序才是根治之道。",
+      "verifierTarget": "500 并发事务压测 0 次 1213 Deadlock 回滚",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "8592874278850230640",
+          "contentType": "Answer",
+          "title": "MySQL造成死锁的原因有哪些呢?如何避免? - 知乎",
+          "author": "kimmking",
+          "url": "https://www.zhihu.com/question/437140380/answer/2104210759819473791",
+          "excerpt": "MySQL 的死锁绝大多数不是数据库抽风，是两个事务以相反的顺序锁了同样的几行。理解这一点，剩下的都是细节。\n先讲机制。InnoDB 的锁是行级的，但行锁加在索引上，不是加在数据行上。这一条是很多困惑的源头。你的更新语句如果不走索引，InnoDB 就得扫全表，扫到的每一行都要加锁，等于锁了一整张表；这时候两个并发事务死锁的概率就非常高。所以排查死锁第一步永远是看执行计划，确认有没有走索引。\n再讲四种最常见的场景。\n第一种，交叉更新。事务 A 先锁 id 等于 1 再锁 id 等于 2，事务 B 反过来。这是教科书场景，也是实际里最多的。解决办法是约定统一的加锁顺序，比如按主键升序处理批量更新。\n第二种，间隙锁。可重复读隔离级别下，InnoDB 为了避免幻读会锁住索引记录之间的间隙。两个事务往同一个间隙里插数据，或者一个做范围更新一个做插入，很容易互相等。这是 InnoDB 特有的坑，很多人从别的数据库转过来会栽在这。\n第三种，唯一键冲突加锁。两个事务同时插入相同的主键值或唯一键值，一个会等另一个，但如果在等的时候还持有别的锁，就死锁了。有一种经典情形是带冲突更新语义的批量插入并发执行。\n第四种，外键。",
+          "voteUpCount": 6,
+          "authorityLevel": "4",
+          "rankingScore": 1.5370648,
+          "query": "InnoDB 间隙锁 死锁 排查",
+          "rank": 2,
+          "retrievedAt": "2026-12-05T15:20:25.522Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-1883342259715158365",
+          "contentType": "Article",
+          "title": "技术分享 | MySQL间隙锁原理深度详解 - 知乎",
+          "author": "墨天轮",
+          "url": "https://zhuanlan.zhihu.com/p/1986748907955454730",
+          "excerpt": "八、间隙锁的排查与定位\n在实际的数据库运维和开发中，间隙锁可能导致性能问题甚至死锁。因此，了解如何排查和定位间隙锁是至关重要的。\n8.1 识别间隙锁导致的性能问题\n・慢查询日志：检查MySQL的慢查询日志，特别是那些执行时间长、涉及范围查询且隔离级别为REPEATABLE READ的SELECT ... FOR UPDATE、INSERT、UPDATE、DELETE语句。这些语句很可能触发了间隙锁。\n・SHOW PROCESSLIST：通过SHOW PROCESSLIST命令可以查看当前正在执行的SQL语句。如果发现有大量事务长时间处于Locked或Waiting for table metadata lock状态，并且涉及的SQL语句是范围查询，则可能与间隙锁有关。\n・information_schema数据库：information_schema数据库提供了许多关于MySQL服务器状态的信息。以下几个表对于排查锁问题非常有用：\n・information_schema.INNODB_TRX：显示当前所有正在运行的InnoDB事务的信息，包括事务ID、事务状态、锁等待情况等。\n・information_schema.INNODB_LOCKS：显示当前被锁定的资源以及持有锁的事务信息。可以查看锁的类型（如RECORD、GAP、AUTO_INC等）和锁定的索引。\n・information_schema.INNODB_LOCK_WAITS：显示当前存在的锁等待关系，可以帮助识别死锁或长时间的锁等待。\n8.2 使用SHOW ENGINE INNODB STATUS排查\nSHOW ENGINE INNODB STATUS命令是排查InnoDB存储引擎问题（包括锁问题）的强大工具。它会输出大量关于InnoDB内部状态的信息，其中LATEST DETECTED DEADLOCK和TRANSACTIONS部分对于分析间隙锁导致的死锁和锁等待尤为重要。\n输出解读要点：\n・LATEST DETECTED DEADLOCK：如果发生了死锁，这一部分会详细记录最近一次死锁的信息，包括死锁涉及的事务、它们尝试获取的锁、持有的锁以及等待的资源。通过分析这里的信息，可以明确是哪些事务在哪些间隙上发生了死锁。\n・RECORD LOCKS：表示记录锁。\n・GAP LOCKS：表示间隙锁。\n・NEXT-KEY LOCKS：表示临键锁（记录锁+间隙锁）。\n・TRANSACTIONS：这一部分列出了所有活跃的事务，包括它们的事务ID、状态、执行的SQL语句、持有的锁以及等待的锁。通过查看LOCK WAIT状态的事务，可以找到正在等待锁的事务，并进一步分析其等待的原因。\n・查找LOCK WAIT状态的事务。\n・查看LOCKED TABLES和WAITING FOR THIS LOCK TO BE GRANTED部分，了解事务正在等待的锁类型和资源。\n・结合SQL语句，判断是否是间隙锁导致的等待。",
+          "voteUpCount": 4,
+          "authorityLevel": "4",
+          "rankingScore": 1.5262787,
+          "query": "InnoDB 间隙锁 死锁 排查",
+          "rank": 3,
+          "retrievedAt": "2026-12-05T15:20:25.522Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "1205766024629992671",
+          "contentType": "Article",
+          "title": "MySQL 锁篇:行锁、间隙锁与死锁 - 知乎",
+          "author": "DonaldCen",
+          "url": "https://zhuanlan.zhihu.com/p/2111144406233491194",
+          "excerpt": "适合写冲突频繁、一致性要求极高（金融扣款）。代价是串行、可能死锁、连接占用久。注意 FOR UPDATE 必须走索引，否则锁全表。\n乐观锁：不加锁，提交时校验版本。\n影响行数 0 说明被人改过，重试或失败。适合读多写少。高并发下重试率会飙升——100 个线程抢同一行，99 个失败重试，反而放大压力。\n原子扣减（最常用）：\n一条 SQL 完成\"判断 + 扣减\"，没有\"先查后改\"的窗口，影响行数 0 就是库存不足。比乐观锁简单、比悲观锁高效。电商扣库存基本都是这个写法，再往上才是 Redis 预扣 + MQ 异步落库。\n这三种方案的共同前提是：扣减那一行必须能精确定位（走唯一索引），否则一把锁下去就是全表。\n八、MDL：DDL 卡住业务的正解\n回到开头的事故。三条规矩：\n1.大表 DDL 用工具：pt-online-schema-change（建影子表 + 触发器同步 + 原子 rename）或 gh-ost（读 binlog 同步 + 原子切换），全程不阻塞读写。\n2.必须直连时设短超时：SET SESSION lock_wait_timeout = 5;，拿不到 MDL 就失败重试，别排在队头堵住所有人。\n3.DDL 前确认没有长事务：长事务持有的 MDL 会让 DDL 一直等，而它还占着 undo。\n还有一个容易忽略的现场：SHOW PROCESSLIST 里出现一堆 Waiting for table metadata lock，第一反应应该是\"有 DDL 在排队\"，而不是\"表被锁了\"。查 performance_schema.metadata_locks 能看到持锁和等锁的线程，sys.schema_table_lock_waits 有现成视图。\n九、锁相关的四个参数\n1.innodb_lock_wait_timeout（默认 50 秒）：等锁超时。业务系统建议 5—10 秒，宁可快速失败让上层重试。\n2.innodb_deadlock_detect：死锁检测开关。高并发短事务保持开启；极高并发且死锁频繁时，关掉它、靠短超时兜底也是一种选择。\n3.innodb_print_all_deadlocks：把所有死锁写进 error log，排查必备。\n4.transaction_isolation：RC 能显著减少间隙锁，但要想清楚幻读怎么兜。\n结尾\n写这一篇的时候我回想了一下自己踩过的锁问题，几乎都出在同一件事上：以为自己在锁一行，实际锁了一片。",
+          "voteUpCount": 1,
+          "authorityLevel": "4",
+          "rankingScore": 1.8292767,
+          "query": "InnoDB 间隙锁 死锁 排查",
+          "rank": 1,
+          "retrievedAt": "2026-12-05T15:20:25.522Z"
+        }
+      ]
+    },
+    {
+      "scenarioId": "case-kafka-rebalance",
+      "act": "第二幕 / 技能树 N6 [阶段 Boss]",
+      "labTitle": "Kafka 消息积压 10 万条与 Rebalance 抖动治理",
+      "baguEssence": "单条消费耗时超过 max.poll.interval.ms 或盲目扩容超过 Partition 数会触发反复 Rebalance，导致消费能力腰斩与消息重复/积压。",
+      "verifierTarget": "Consumer Group Lag 清零，压测期 Rebalance 次数 = 0",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "-6931913033840041749",
+          "contentType": "Article",
+          "title": "别再乱排查了!Kafka 消息积压、重复、丢失,根源基本都是 Rebalance! - 知乎",
+          "author": "CRUD",
+          "url": "https://zhuanlan.zhihu.com/p/2063627552636269665",
+          "excerpt": "有次上线监控告警突然炸了，Kafka 订单 Topic 消息积压量突破 10 万条，下游支付服务拿不到数据，部分用户付款后一直显示处理中。\n紧急登录集群排查，发现消费者组明明有 3 个节点，却只有 1 个在正常消费，原来 10 分钟前触发了 Rebalance，另外两个节点还卡在分区重新分配的状态，导致消费能力直接砍半。\n所以我的经验是：Kafka出现消息积压、重复、丢失这类问题，直接看是否有Rebalance，能解决大部分问题。\n什么时候会触发 Rebalance？\nRebalance 本质是消费者组内分区与消费者的重新分配，只有当消费者、分区的对应关系被打破时才会触发，下边咱们看看几种比较常见的场景：\n1. 消费者数量变了（最频繁）\n扩容触发：业务高峰时加了消费者节点，比如 3 个分区原本 2 个消费者承担，新增 1 个后，需要重新分配成 1 个消费者对应 1 个分区；\n下线触发：消费者节点宕机、网络断连，或进程被误杀，比如 3 个消费者少了 1 个，剩下 2 个要接手它的分区，必然触发 Rebalance。\n之前我们的日志服务就踩过坑：K8s 节点资源不足，导致消费者 Pod 频繁重启，每重启一次就触发一次 Rebalance，消息积压越来越严重。\n2. Topic 分区数加了\nKafka 不支持减少分区，但新增分区时，已存在的消费者组不会自动感知新分区，必须通过 Rebalance，才能把新分区分配给组内消费者。\n比如给 order-topic 从 5 个分区扩到 8 个，原本的消费者组只会消费旧的 5 个分区，直到触发 Rebalance 后，才会接手新增的 3 个分区。\n3. 订阅的 Topic 变了\n消费者组通过 subscribe() 订阅 Topic 时，若修改订阅列表（比如从只订阅 order-topic，改成同时订阅 order-topic 和 pay-topic），会触发 Rebalance，重新分配所有订阅 Topic 的分区。\n4. 心跳或消费超时（隐性坑）\n消费者靠心跳向 Coordinator（协调者）证明自己活着，这两个超时参数设不好，很容易触发误判式 Rebalance：\n心跳超时：消费者每 3 秒（默认 heartbeat.interval.ms）发一次心跳，超过 45 秒（默认 session.timeout.ms）没发，就被判定死亡；\n消费超时：处理单批消息超过 5 分钟（默认 max.poll.interval.ms），哪怕心跳正常，也会被强制踢出组，触发 Rebalance。",
+          "voteUpCount": 6,
+          "authorityLevel": "4",
+          "rankingScore": 1.6231794,
+          "query": "Kafka 消息积压 Rebalance 排查",
+          "rank": 1,
+          "retrievedAt": "2026-12-05T15:20:26.953Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-270445223772902852",
+          "contentType": "Article",
+          "title": "生产环境Kafka消息疯狂积压,我排查了一整夜,总结出这套保命流程(建议收藏) - 知乎",
+          "author": "头像我女儿",
+          "url": "https://zhuanlan.zhihu.com/p/2083690038274139087",
+          "excerpt": "不要在没有预案的情况下上线消费者变更。 改了消费逻辑、调了并发数、换了反序列化方式，任何变更都要有回滚方案。我们现在的规矩是消费者变更必须灰度，先上一个实例跑几个小时没问题再全量。\n一些实用的小工具和脚本\n分享几个我日常用的东西，排查的时候能提高不少效率。\n快速查看所有Consumer Group的Lag：\n#!/bin/bash\n# 批量查看所有consumer group的lag\nfor group in $(kafka-consumer-groups.sh --bootstrap-server kafka01:9092 --list); do\n    echo \"========== $group ==========\"\n    kafka-consumer-groups.sh --bootstrap-server kafka01:9092 --describe --group $group 2>/dev/null | awk 'NR>1{sum+=$5}END{print \"Total Lag: \"sum}'\ndone\n消费速率监控脚本：\n#!/bin/bash\n# 每10秒采集一次Lag，计算消费速率\nGROUP=\"your-consumer-group\"\nBOOTSTRAP=\"kafka01:9092\"\n\nwhile true; do\n    LAG=$(kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --describe --group $GROUP 2>/dev/null | awk 'NR>1{sum+=$5}END{print sum}')\n    echo \"$(date '+%H:%M:%S') Total Lag: $LAG\"\n    sleep 10\ndone\n快速定位消息倾斜（Partition热点）：\nkafka-consumer-groups.sh --bootstrap-server kafka01:9092 --describe --group your-group | sort -t' ' -k5 -nr | head -10\n如果发现某几个Partition的Lag远高于其他，很可能是消息Key分布不均匀导致的数据倾斜。这种时候要去看生产端的Key设计是不是有问题。\n写在最后\nKafka消息积压这个问题，说难也不难，说简单也不简单。",
+          "voteUpCount": 1,
+          "authorityLevel": "4",
+          "rankingScore": 1.5444868,
+          "query": "Kafka 消息积压 Rebalance 排查",
+          "rank": 2,
+          "retrievedAt": "2026-12-05T15:20:26.953Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "529282118130500937",
+          "contentType": "Answer",
+          "title": "kafka消息丢失如何定位问题? - 知乎",
+          "author": "程序员小富",
+          "url": "https://www.zhihu.com/question/6405009558/answer/1982079086114387630",
+          "excerpt": "这个问题，我给大家提供一个排查思路，如果发现有消息丢失的情况，你就先去日志服务器上搜是否有 Rebalance 发生，从我遇到的业务丢消息bug基本都是这玩意的问题，kafka服务器丢消息，我还真没遇到过。\n下边是我之前写过的一篇文章，大家可以参考下\n有次上线监控告警突然炸了，Kafka 订单 Topic 消息积压量突破 10 万条，下游支付服务拿不到数据，部分用户付款后一直显示处理中。\n紧急登录集群排查，发现消费者组明明有 3 个节点，却只有 1 个在正常消费，原来 10 分钟前触发了 Rebalance，另外两个节点还卡在分区重新分配的状态，导致消费能力直接砍半。\n所以我的经验是：Kafka出现消息积压、重复、丢失这类问题，直接看是否有Rebalance，能解决大部分问题。\n什么时候会触发 Rebalance？\nRebalance 本质是消费者组内分区与消费者的重新分配，只有当消费者、分区的对应关系被打破时才会触发，下边咱们看看几种比较常见的场景：\n1. 消费者数量变了（最频繁）\n扩容触发：业务高峰时加了消费者节点，比如 3 个分区原本 2 个消费者承担，新增 1 个后，需要重新分配成 1 个消费者对应 1 个分区；\n下线触发：消费者节点宕机、网络断连，或进程被误杀，比如 3 个消费者少了 1 个，剩下 2 个要接手它的分区，必然触发 Rebalance。\n之前我们的日志服务就踩过坑：K8s 节点资源不足，导致消费者 Pod 频繁重启，每重启一次就触发一次 Rebalance，消息积压越来越严重。\n2. Topic 分区数加了\nKafka 不支持减少分区，但新增分区时，已存在的消费者组不会自动感知新分区，必须通过 Rebalance，才能把新分区分配给组内消费者。\n比如给 order-topic 从 5 个分区扩到 8 个，原本的消费者组只会消费旧的 5 个分区，直到触发 Rebalance 后，才会接手新增的 3 个分区。\n3. 订阅的 Topic 变了\n消费者组通过 subscribe() 订阅 Topic 时，若修改订阅列表（比如从只订阅 order-topic，改成同时订阅 order-topic 和 pay-topic），会触发 Rebalance，重新分配所有订阅 Topic 的分区。\n4. 心跳或消费超时（隐性坑）",
+          "voteUpCount": 16,
+          "authorityLevel": "4",
+          "rankingScore": 1.5360664,
+          "query": "Kafka 消息积压 Rebalance 排查",
+          "rank": 3,
+          "retrievedAt": "2026-12-05T15:20:26.953Z"
+        }
+      ]
+    },
+    {
+      "scenarioId": "case-linux-perf",
+      "act": "第二幕 / 技能树 N7",
+      "labTitle": "Linux 容器 OOMKill、负载飙升与连接排障",
+      "baguEssence": "排查线上变慢不能只看 free -m，需结合 cgroup 内存统计、iostat、ss -tan 与 perf/jstack 形成系统级证据链。",
+      "verifierTarget": "定位根因进程/句柄瓶颈，TIME_WAIT 与容器 RSS 恢复健康区间",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "-6309767761593402670",
+          "contentType": "Article",
+          "title": "线上服务器突然变慢,我花了2小时才定位到一个定时任务——聊聊Linux系统排障那些事 - 知乎",
+          "author": "头像我女儿",
+          "url": "https://zhuanlan.zhihu.com/p/2080397317438444859",
+          "excerpt": "#!/bin/bash\n# quick-check.sh - 服务器快速体检\n\nRED='\\033[0;31m'\nYELLOW='\\033[1;33m'\nGREEN='\\033[0;32m'\nNC='\\033[0m'\n\necho \"========== 系统负载 ==========\"\nload=$(uptime | awk -F'load average:' '{print $2}' | awk -F, '{print $1}' | tr -d ' ')\ncores=$(nproc)\necho \"Load(1min): $load / CPU cores: $cores\"\nif (( $(echo \"$load > $cores * 2\" | bc -l) )); then\n    echo -e \"${RED}[WARNING] 系统过载！${NC}\"\nfi\n\necho -e \"\\n========== CPU使用 ==========\"\ntop -bn1 | head -5\n\necho -e \"\\n========== 内存使用 ==========\"\nfree -h\nswap_used=$(free | awk '/Swap/ {print $3}')\nif [ \"$swap_used\" -gt 0 ]; then\n    echo -e \"${YELLOW}[NOTICE] Swap正在使用，物理内存可能不足${NC}\"\nfi\n\necho -e \"\\n========== 磁盘空间 ==========\"\ndf -h | grep -v tmpfs | awk '{if(NR>1 && int($5)>85) print \"\\033[0;31m\"$0\"\\033[0m\"; else print $0}'\n\necho -e \"\\n========== 磁盘IO ==========\"\nwhich iostat &>/dev/null && iostat -xz 1 2 | tail -10 || echo \"iostat未安装，yum install sysstat\"\n\necho -e \"\\n========== CPU TOP10 ==========\"\nps aux --sort=-%cpu | head -11\n\necho -e \"\\n========== 内存 TOP10 ==========\"",
+          "voteUpCount": 7,
+          "authorityLevel": "4",
+          "rankingScore": 1.126852,
+          "query": "Linux 容器 OOM TIME_WAIT 排查",
+          "rank": 1,
+          "retrievedAt": "2026-12-05T15:20:28.416Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-9207261876982429552",
+          "contentType": "Article",
+          "title": "Linux系统性能排查实战指南:从定位到解决 - 知乎",
+          "author": "花宝宝",
+          "url": "https://zhuanlan.zhihu.com/p/1979206485977342634",
+          "excerpt": "# 跟踪进程的系统调用\n<!--MATH_PH_4--> perf record -p <PID> -g -- sleep 30\n\n# 查看结果\n<!--MATH_PH_5--> jstack <PID>\n\n# 通用方法\n<!--MATH_PH_6--> free -h\n              total        used        free      shared  buff/cache   available\nMem:          7.6Gi       5.8Gi       234Mi       123Mi       1.6Gi       1.4Gi\nSwap:         2.0Gi       1.0Gi       1.0Gi\n重点指标：\n・available：真正可用的内存（比free更准确）\n・Swap used：如果不为0，说明物理内存不够了\n4.2 找到内存大户\n# 按内存排序\n<!--MATH_PH_7--> top\n# 然后按 M\n4.3 分析内存去哪了\n系统层面：\n# 查看内存详细分布\n<!--MATH_PH_8--> cat /proc/<PID>/status | grep -E \"VmRSS|VmSize\"\nVmSize:  4523412 kB  # 虚拟内存（不重要）\nVmRSS:   3321456 kB  # 实际物理内存（重要）\n\n# 查看进程内存映射\n<!--MATH_PH_9--> while true; do\n    echo \"<!--MATH_PH_10-->(ps -p <PID> -o rss=)\" >> /tmp/mem.log\n    sleep 60\ndone\n\n# 一段时间后分析增长曲线\nJava进程：\n# 查看堆内存\n<!--MATH_PH_11--> jmap -dump:format=b,file=heap.bin <PID>\n# 用MAT或VisualVM分析\n4.5 OOM Killer\n如果内存真的不够，Linux会启动OOM Killer杀进程：\n# 查看被OOM杀掉的进程\n<!--MATH_PH_12--> dmesg | grep -i \"killed process\"\n五、磁盘IO问题排查\n5.1 判断是否IO瓶颈\n<!--MATH_PH_13--> iostat -xz 2",
+          "voteUpCount": 12,
+          "authorityLevel": "4",
+          "rankingScore": 1.0491129,
+          "query": "Linux 容器 OOM TIME_WAIT 排查",
+          "rank": 2,
+          "retrievedAt": "2026-12-05T15:20:28.416Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "5497509687103122317",
+          "contentType": "Article",
+          "title": "Linux性能排查必备命令速查表:从CPU到网络的完整诊断指南 - 知乎",
+          "author": "Docker中文社区",
+          "url": "https://zhuanlan.zhihu.com/p/1967891604326060951",
+          "excerpt": "3. 磁盘I/O性能\n磁盘I/O统计\n# 每2秒刷新扩展统计 iostat -xz 2 # 关键指标解读： # %util: 设备利用率（>80%表示饱和） # await: 平均I/O响应时间（HDD正常<10ms，SSD<1ms） # r/s + w/s: IOPS（每秒I/O操作数） # rrqm/s: 读请求合并率（越高越好）\n进程级I/O监控\n# 显示哪个进程在进行I/O（按I/O排序） sudoiotop -o # 输出：显示各进程的读写速度（KB/s）与I/O百分比\n磁盘基准测试\n# 安装fio sudoapt install fio -y # 顺序写测试（在/tmp/lab测试，避免破坏生产） sudomkdir-p /tmp/lab sudofio --name=seqwrite --rw=write --bs=128k --size=1G \\  --numjobs=1 --runtime=60 --directory=/tmp/lab # 测试后清理 sudorm-rf /tmp/lab\n性能基线：\n・• SSD随机读：>100k IOPS，延迟<1ms\n・• HDD顺序读：>500 IOPS，延迟<10ms\n・• %util持续>80%：需扩容或优化\n4. 网络性能排查\n网络连接状态\n# 统计各状态TCP连接数 ss -tan | awk'{print $1}'|sort|uniq-c # 输出示例： #  45 ESTAB（已建立连接） #  12 TIME-WAIT（等待关闭） #  3 LISTEN（监听状态） # 告警条件：TIME-WAIT > 1000或CLOSE-WAIT过多\n网络流量监控\n# 安装iftop sudoapt install iftop -y # 实时监控eth0网卡流量 sudoiftop -i eth0 # 显示每个连接的带宽占用（发送/接收速率）\n抓包分析\n# 抓取80端口流量（保存为pcap文件） sudotcpdump -i eth0 port 80 -w /tmp/http.pcap -c 1000 # 读取并查看 tcpdump -r /tmp/http.pcap -nn |head-50 # 高级过滤：抓取特定IP的SYN包 sudotcpdump -i eth0'tcp[tcpflags] & tcp-syn != 0 and src host 192.168.1.100'",
+          "voteUpCount": 5,
+          "authorityLevel": "4",
+          "rankingScore": 0.91670966,
+          "query": "Linux 容器 OOM TIME_WAIT 排查",
+          "rank": 3,
+          "retrievedAt": "2026-12-05T15:20:28.416Z"
+        }
+      ]
+    }
+  ]
+}

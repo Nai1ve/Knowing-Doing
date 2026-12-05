@@ -1417,16 +1417,25 @@
     // ==================== 2. SCENARIO A DATA, STARTER CODE & HINT ASSETS ====================
     const ZHIHU_SOURCES = [
       {
-        id: "zh-1",
-        tag: "zhihu_search · 2.4k 赞同",
-        title: "高并发下热点缓存过期瞬间，为什么加了 Redis 还是把 MySQL 打挂了？",
-        summary: "讨论核心：大量请求在缓存重建前同时穿透，仅靠普通 if/get/set 无法阻挡并发击穿。"
+        id: "-2037716772018195060",
+        tag: "zhihu_search · H.念拾忆 · 真实接口抓取",
+        title: "高并发读:本地缓存 - 知乎",
+        url: "https://zhuanlan.zhihu.com/p/2049436855276409721",
+        summary: "缓存击穿与 SingleFlight：假设服务同时收到 100 个访问同一热门数据的请求且未命中缓存，会向下游发起 100 次 DB 查询，需用 SingleFlight 合并回源。"
       },
       {
-        id: "zh-2",
-        tag: "zhihu_search · 1.8k 赞同",
-        title: "Go singleflight 与并发请求合并的设计本质是什么？适合哪些边界场景？",
-        summary: "讨论核心：同一 key 的并发回源共享同一个 Future/Promise；注意超时与错误清理避免雪崩。"
+        id: "2148423957963029027",
+        tag: "zhihu_search · DonaldCen · 真实接口抓取",
+        title: "Redis 进阶:缓存不一致、过期淘汰,和那三个绕不过的坑 - 知乎",
+        url: "https://zhuanlan.zhihu.com/p/2110678010617713971",
+        summary: "秒杀单热点 Key 扛几万 QPS，一过期所有请求同时 Miss 查库打穿 DB；对比互斥锁、物理不过期与逻辑过期三种解法。"
+      },
+      {
+        id: "5742506133366596094",
+        tag: "global_search · geekmo · 真实接口抓取",
+        title: "singleflight凭什么这么快?源码告诉你答案 - 知乎",
+        url: "https://zhuanlan.zhihu.com/p/2014312785970999453",
+        summary: "解析 doCall 源码：调用完成后必须在 defer/finally 中删除 map 占位并妥善处理 panic/错误，防止后续并发请求永久阻塞。"
       }
     ];
 
@@ -1502,8 +1511,9 @@
     const OTHER_LAB_TELEMETRY = {
       "redis-bigkey": {
         blueprintHtml: `
-          <strong>✓ zhihu_search 抓取完成 → Env Builder 已提取 5 组件 LabBlueprint（Redis 大 Key 阻塞）：</strong><br />
-          1. <strong>压测器</strong>：500 QPS 小 key 正常读 + 1 个 8MB Hash 大 Key 触发事件循环阻塞<br />
+          <strong>✓ zhihu_search 真实文章抓取完成 → Env Builder 已提取 5 组件 LabBlueprint：</strong><br />
+          <div style="margin:4px 0 6px;font-size:12px;">来源：<a href="https://zhuanlan.zhihu.com/p/2104512324254037349" target="_blank" rel="noreferrer" style="color:var(--blue);font-weight:600;">《Redis 大key怎么排查和删除?--bigkeys 每类只报一个,DEL 百万字段的 Hash 卡 0.3 秒(Redis 7.2 实测) - 知乎》</a>（作者：AIKS）</div>
+          1. <strong>压测器</strong>：500 QPS 小 key 正常读 + 1 个百万字段 Hash 大 Key 触发事件循环阻塞<br />
           2. <strong>缺陷预设</strong>：同步执行 <code>DEL bigkey</code> / <code>HGETALL</code> 拖垮整个分片<br />
           3. <strong>任务拆解</strong>：观测阻塞毛刺 → 改用 <code>UNLINK</code> 异步释放 + Hash 分片改造<br />
           4. <strong>Verifier 断言</strong>：单条命令 &lt; 2ms，P99 &lt; 15ms，主线程阻塞归零<br />
@@ -1559,7 +1569,8 @@
       },
       "mysql-index": {
         blueprintHtml: `
-          <strong>✓ zhihu_search 抓取完成 → Env Builder 已提取 5 组件 LabBlueprint（MySQL 索引回表）：</strong><br />
+          <strong>✓ zhihu_search 真实文章抓取完成 → Env Builder 已提取 5 组件 LabBlueprint：</strong><br />
+          <div style="margin:4px 0 6px;font-size:12px;">来源：<a href="https://zhuanlan.zhihu.com/p/2091550341296927755" target="_blank" rel="noreferrer" style="color:var(--blue);font-weight:600;">《MySQL 索引底层原理:从 B + 树到索引失效,吃透数据库查询优化 - 知乎》</a>（作者：小看山）</div>
           1. <strong>压测器</strong>：100 万行模拟 <code>orders</code> 表 + <code>EXPLAIN ANALYZE</code> 采样器<br />
           2. <strong>缺陷预设</strong>：<code>WHERE YEAR(created_at)=2026</code> 破坏最左前缀引发全表扫<br />
           3. <strong>任务拆解</strong>：识别 <code>type=ALL</code> → 改写范围查询 + 联合覆盖索引<br />
@@ -2112,7 +2123,7 @@
       box.innerHTML = ZHIHU_SOURCES.map((s) => `
         <div class="source-card">
           <span class="source-tag">${escapeHtml(s.tag)}</span>
-          <h4>${escapeHtml(s.title)}</h4>
+          <h4><a href="${escapeHtml(s.url)}" target="_blank" rel="noreferrer" style="color:var(--ink);text-decoration:none;">${escapeHtml(s.title)} ↗</a></h4>
           <p>${escapeHtml(s.summary)}</p>
         </div>
       `).join("");
@@ -2208,7 +2219,7 @@
         </div>
       `).join("") + `
         <div class="evidence-card" id="ev-card-zhihu">
-          <strong>[知乎参考源] ${escapeHtml(ZHIHU_SOURCES[0].title)}</strong>
+          <strong>[知乎真实参考源] <a href="${escapeHtml(ZHIHU_SOURCES[0].url)}" target="_blank" rel="noreferrer" style="color:var(--blue);">${escapeHtml(ZHIHU_SOURCES[0].title)} ↗</a></strong>
           <div style="color:var(--muted);margin-top:3px;">${escapeHtml(ZHIHU_SOURCES[0].summary)}</div>
         </div>
       `;
