@@ -1,17 +1,18 @@
 import { defineStore } from 'pinia'
 import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
-import { confirmPlanningRequirementBrief, createAgentPlanningSession, createAgentPlanningSessionDraft, createAgentRoadmap, createPlanningAssessment, finalizePlanningAssessment, getAgentPlanningSession, getAgentPlanningState, getAgentRoadmapGeneration, getPlanningAssessment, getPlanningAssessmentReview, getPlanningResume, retryAgentInvocation, retryAgentRoadmap, savePlanningAssessmentAnswers, sendAgentPlanningMessage, sendPlanningRequirementsMessage, updatePlanningRequirementBrief, uploadPlanningResume } from '@/api/planningService'
+import { confirmPlanningRequirementBrief, createAgentPlanningSession, createAgentPlanningSessionDraft, createAgentRoadmap, createPlanningAssessment, finalizePlanningAssessment, getAgentPlanningSession, getAgentPlanningState, getAgentRoadmapGeneration, getPlanningAssessment, getPlanningAssessmentReview, getPlanningResume, retryAgentInvocation, retryAgentRoadmap, savePlanningAssessmentAnswers, sendAgentPlanningMessage, sendPlanningRequirementsMessage, streamAgentRoadmapGeneration, updatePlanningRequirementBrief, uploadPlanningResume } from '@/api/planningService'
 import type { AgentPlanningSession, AgentPlanningState, AgentRoadmapGeneration, PlanningAssessment, PlanningAssessmentAnswer, PlanningAssessmentReview, PlanningReadiness, PlanningRequirementBrief, PlanningStreamEvent } from '@/types/product'
 import { createClientId } from '@/utils/client-id'
 import { hasApiErrorCode } from '@/api/client'
 
 export const usePlanningAgentStore = defineStore('planningAgent', () => {
   const session = ref<AgentPlanningSession | null>(null); const state = ref<AgentPlanningState | null>(null); const stateLoading = ref(false); const streaming = ref(false); const generating = ref(false); const generation = ref<AgentRoadmapGeneration | null>(null); const streamingAssistant = ref(''); const question = ref(''); const canGenerateRoadmap = ref(false); const error = ref<string | null>(null); const loadError = ref<string | null>(null); const resumeNotice = ref<string | null>(null); const failedInvocationId = ref<string | null>(null)
-  const assessment = ref<PlanningAssessment | null>(null); const assessmentLoading = ref(false); const assessmentSaving = ref(false); const assessmentError = ref<string | null>(null); const assessmentRecoveryNotice = ref<string | null>(null); const assessmentReview = ref<PlanningAssessmentReview | null>(null); const reviewLoading = ref(false); const requirementSaving = ref(false)
+  const assessment = ref<PlanningAssessment | null>(null); const assessmentMode = ref<'quick' | 'deep'>('quick'); const assessmentLoading = ref(false); const assessmentSaving = ref(false); const assessmentError = ref<string | null>(null); const assessmentRecoveryNotice = ref<string | null>(null); const assessmentReview = ref<PlanningAssessmentReview | null>(null); const reviewLoading = ref(false); const requirementSaving = ref(false)
   const resumeParsing = ref(false); const resumePollExhausted = ref(false); const resumePollError = ref<string | null>(null)
   const assessmentRequestIds = new Map<string, string>()
   let pollingToken = 0
   let pollingPromise: Promise<void> | null = null
+  let roadmapStreamController: AbortController | null = null
   let assessmentPollingToken = 0
   let assessmentPollingPromise: Promise<void> | null = null
   let resumePollingToken = 0
@@ -20,7 +21,7 @@ export const usePlanningAgentStore = defineStore('planningAgent', () => {
   const resumePendingStatuses = new Set(['pending', 'processing'])
   const resumePollMaximum = 8
   const sleep = (milliseconds: number) => new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds))
-  function stopPolling() { pollingToken += 1; pollingPromise = null; generating.value = false; assessmentPollingToken += 1; assessmentPollingPromise = null; assessmentLoading.value = false; assessmentRecoveryNotice.value = null; resumePollingToken += 1; resumePollingPromise = null; resumeParsing.value = false }
+  function stopPolling() { pollingToken += 1; pollingPromise = null; roadmapStreamController?.abort(); roadmapStreamController = null; generating.value = false; assessmentPollingToken += 1; assessmentPollingPromise = null; assessmentLoading.value = false; assessmentRecoveryNotice.value = null; resumePollingToken += 1; resumePollingPromise = null; resumeParsing.value = false }
   function applyReadiness(value: PlanningReadiness | null | undefined) { if (!value) return; if (session.value) session.value.readiness = value; canGenerateRoadmap.value = value.canGenerateRoadmap }
   function applySession(value: AgentPlanningSession) { session.value = value; if (!value.resume || !resumePendingStatuses.has(value.resume.parseStatus)) { resumePollExhausted.value = false; resumePollError.value = null }; applyReadiness(value.readiness); question.value = value.readiness?.nextAction ?? question.value; if (value.assessment) { applyAssessment(value.assessment); resumeAssessmentPolling(value.assessment) } }
   function safeAssessmentMessage(message: string | null | undefined): string | null {
@@ -53,6 +54,7 @@ export const usePlanningAgentStore = defineStore('planningAgent', () => {
   function applyAssessment(value: PlanningAssessment | null | undefined) {
     if (!value) return
     assessment.value = value
+    if (value.mode === 'quick' || value.mode === 'deep') assessmentMode.value = value.mode
     assessmentError.value = value.status === 'failed' ? safeAssessmentMessage(value.error) ?? '评估题目暂时没有准备好，但已保存的对话和画像仍然保留，可以安全重试。' : safeAssessmentMessage(value.error)
     if (value.recoveredFromFailure && value.status !== 'failed') assessmentRecoveryNotice.value = '已使用稳定生成协议重新准备测评，之前的对话和画像都保留。'
     if (value.status !== 'preparing' && value.status !== 'failed' && session.value?.id === value.planningSessionId) clearAssessmentRequestId(value.planningSessionId)
@@ -123,6 +125,38 @@ export const usePlanningAgentStore = defineStore('planningAgent', () => {
     pollingPromise = (async () => {
       let delay = 700
       try {
+        if (typeof streamAgentRoadmapGeneration === 'function' && typeof window !== 'undefined' && typeof fetch === 'function') {
+          roadmapStreamController?.abort()
+          roadmapStreamController = new AbortController()
+          try {
+            await streamAgentRoadmapGeneration(
+              id,
+              (envelope) => {
+                if (token !== pollingToken || !generation.value) return
+                if (envelope.event === 'phase' && typeof envelope.payload.phase === 'string') {
+                  const p = envelope.payload.phase as AgentRoadmapGeneration['phase']
+                  generation.value = { ...generation.value, status: 'running', phase: p, updatedAt: new Date().toISOString() }
+                } else if (envelope.event === 'completed') {
+                  const roadmapId = typeof envelope.payload.roadmapId === 'string' ? envelope.payload.roadmapId : generation.value.roadmapId
+                  hydrateGeneration({ ...generation.value, status: 'succeeded', phase: 'completed', roadmapId, updatedAt: new Date().toISOString() })
+                } else if (envelope.event === 'failed') {
+                  hydrateGeneration({
+                    ...generation.value,
+                    status: 'failed',
+                    phase: 'failed',
+                    failureCode: typeof envelope.payload.code === 'string' ? envelope.payload.code : 'roadmap_generation_failed',
+                    failureMessage: typeof envelope.payload.message === 'string' ? envelope.payload.message : '路线生成失败',
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+              },
+              roadmapStreamController.signal,
+            )
+            if (token === pollingToken && generation.value && terminalStatuses.has(generation.value.status)) return
+          } catch {
+            // Fall through to resilient polling fallback
+          }
+        }
         while (token === pollingToken) {
           try {
             const next = await getAgentRoadmapGeneration(id)
@@ -140,6 +174,7 @@ export const usePlanningAgentStore = defineStore('planningAgent', () => {
       } finally {
         if (token === pollingToken) {
           pollingPromise = null
+          roadmapStreamController = null
           generating.value = false
         }
       }
@@ -215,14 +250,21 @@ export const usePlanningAgentStore = defineStore('planningAgent', () => {
     }
     const requestId = createClientId(); await run((onEvent) => sendAgentPlanningMessage(currentSession.id, message, requestId, onEvent)); return session.value
   }
-  async function ensureAssessment(force = false) {
+  async function ensureAssessment(force = false, mode: 'quick' | 'deep' = assessmentMode.value) {
     if (!session.value || assessmentLoading.value) return assessment.value
     if (assessment.value?.planningSessionId === session.value.id && assessment.value.status === 'failed' && !force) return assessment.value
-    if (assessment.value?.planningSessionId === session.value.id && !['failed', 'preparing'].includes(assessment.value.status)) return assessment.value
+    if (assessment.value?.planningSessionId === session.value.id && !['failed', 'preparing'].includes(assessment.value.status) && !force) return assessment.value
+    assessmentMode.value = mode
     assessmentLoading.value = true; assessmentError.value = null
-    try { const created = await createPlanningAssessment(session.value.id, requestIdForAssessment(session.value.id)); applyAssessment(created); resumeAssessmentPolling(created); return created }
+    try { const created = await createPlanningAssessment(session.value.id, requestIdForAssessment(session.value.id, force), mode); applyAssessment(created); resumeAssessmentPolling(created); return created }
     catch (cause) { assessmentError.value = assessmentErrorMessage(cause, '评估暂时没有准备好，但已保存的对话和画像仍然保留，可以安全重试。'); throw cause }
     finally { if (!assessmentPollingPromise) assessmentLoading.value = false }
+  }
+  async function switchAssessmentMode(mode: 'quick' | 'deep') {
+    assessmentMode.value = mode
+    if (!session.value) return null
+    clearAssessmentRequestId(session.value.id)
+    return ensureAssessment(true, mode)
   }
   async function loadAssessment(id = assessment.value?.id ?? session.value?.assessment?.id) {
     if (!id) return null
@@ -276,5 +318,5 @@ export const usePlanningAgentStore = defineStore('planningAgent', () => {
   async function generate() { if (!session.value) throw new Error('规划会话尚未加载'); if (!session.value.readiness?.canGenerateRoadmap) throw new Error(session.value.readiness?.blockers?.join('；') || session.value.readiness?.nextAction || '当前信息还不足以生成路线'); if (generating.value && generation.value) return generation.value; stopPolling(); error.value = null; generating.value = true; session.value.stage = 'generating'; try { const created = await createAgentRoadmap(session.value.id, createClientId()); hydrateGeneration(created); if (!terminalStatuses.has(created.status)) await pollGeneration(created.id); if (generation.value?.status === 'failed' || generation.value?.status === 'interrupted') throw new Error(generation.value.failureMessage ?? '路线生成失败'); return generation.value } catch (cause) { error.value = cause instanceof Error ? cause.message : '路线生成失败'; throw cause } finally { if (!pollingPromise) generating.value = false } }
   async function retryGeneration() { if (!generation.value || !['failed', 'interrupted'].includes(generation.value.status)) return generation.value; stopPolling(); error.value = null; generating.value = true; try { const retried = await retryAgentRoadmap(generation.value.id); hydrateGeneration(retried); if (!terminalStatuses.has(retried.status)) await pollGeneration(retried.id); if (generation.value?.status === 'failed' || generation.value?.status === 'interrupted') throw new Error(generation.value.failureMessage ?? '路线生成失败'); return generation.value } catch (cause) { error.value = cause instanceof Error ? cause.message : '路线生成失败'; throw cause } finally { if (!pollingPromise) generating.value = false } }
   if (getCurrentInstance()) onBeforeUnmount(stopPolling)
-  return { session, state, stateLoading, streaming, generating, generation, streamingAssistant, question, canGenerateRoadmap, error, loadError, resumeNotice, failedInvocationId, assessment, assessmentLoading, assessmentSaving, assessmentError, assessmentRecoveryNotice, assessmentReview, reviewLoading, requirementSaving, resumeParsing, resumePollExhausted, resumePollError, start, load, loadState, send, retry, ensureAssessment, loadAssessment, retryAssessment, saveAssessmentAnswers, finalizeAssessment, loadAssessmentReview, confirmRequirementBrief, updateRequirementBrief, generate, retryGeneration, clearResumeNotice, pollResumeStatus, stopPolling }
+  return { session, state, stateLoading, streaming, generating, generation, streamingAssistant, question, canGenerateRoadmap, error, loadError, resumeNotice, failedInvocationId, assessment, assessmentMode, assessmentLoading, assessmentSaving, assessmentError, assessmentRecoveryNotice, assessmentReview, reviewLoading, requirementSaving, resumeParsing, resumePollExhausted, resumePollError, start, load, loadState, send, retry, ensureAssessment, switchAssessmentMode, loadAssessment, retryAssessment, saveAssessmentAnswers, finalizeAssessment, loadAssessmentReview, confirmRequirementBrief, updateRequirementBrief, generate, retryGeneration, clearResumeNotice, pollResumeStatus, stopPolling }
 })

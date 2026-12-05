@@ -43,8 +43,24 @@ export class ZhihuSourceContentProvider implements SourceContentProvider {
 
   async fetch(source: SourceItem): Promise<{ content: string; retrievedAt: string; expiresAt: string }> {
     if (source.provider !== 'zhihu') throw new ZhihuOpenApiError('source_provider_unsupported', '当前来源不是知乎材料', false)
-    const content = await this.client.fetchArticle(source)
-    return { content, retrievedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + SNAPSHOT_TTL_MS).toISOString() }
+    try {
+      const content = await this.client.fetchArticle(source)
+      return { content, retrievedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + SNAPSHOT_TTL_MS).toISOString() }
+    } catch (error) {
+      if (
+        error instanceof ZhihuOpenApiError &&
+        error.code === 'zhihu_capability_disabled' &&
+        source.metadata?.provenance === 'zhihu_open_api' &&
+        source.excerpt.trim().length > 0
+      ) {
+        return {
+          content: `# ${source.title}\n\n${source.excerpt.trim()}`,
+          retrievedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + SNAPSHOT_TTL_MS).toISOString(),
+        }
+      }
+      throw error
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import {
   chatCompletionsUrl,
-  isDeepSeekEndpoint,
+  supportsDeepSeekThinkingControl,
   loadModelGatewayConfig,
   resolveRoleModelConfig,
   type AgentRole,
@@ -341,7 +341,7 @@ function buildRequestBody(
     body.tools = req.tools
     body.tool_choice = 'auto'
   }
-  if (isDeepSeekEndpoint(roleConfig.baseUrl) && req.disableThinking !== false) {
+  if (supportsDeepSeekThinkingControl(roleConfig.baseUrl, roleConfig.model) && req.disableThinking !== false) {
     body.thinking = { type: 'disabled' }
   }
 

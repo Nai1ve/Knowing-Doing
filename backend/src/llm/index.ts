@@ -2,6 +2,7 @@ export {
   AGENT_ROLES,
   chatCompletionsUrl,
   isDeepSeekEndpoint,
+  supportsDeepSeekThinkingControl,
   loadModelGatewayConfig,
   normalizeBaseUrl,
   resolveRoleModelConfig,

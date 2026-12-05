@@ -15,6 +15,8 @@ import { MySqlDynamicCaseService } from './mysql-dynamic-case-service.js'
 import { EnvironmentBuildOrchestrator } from './gym-build-service.js'
 import { IdentityService } from './identity-service.js'
 import { ZhihuGateway } from './zhihu-gateway.js'
+import { ZhihuOpenApiError, type ZhihuOpenApiClient } from './zhihu-openapi.js'
+import type { ProductRepository } from './product-repository.js'
 import { MixedGymService } from './mixed-gym-service.js'
 import { registerIdentityRoutes } from './routes/auth.js'
 import { sessionCookie, sessionCookieHeader } from './routes/helpers.js'
@@ -27,6 +29,7 @@ import {
   registerPracticeCardRoutes,
 } from './routes/workspace.js'
 import { registerWritingRoutes } from './routes/writing.js'
+import { registerZhihuProductRoutes } from './routes/zhihu.js'
 
 export interface AppDependencies {
   config: LabConfig
@@ -40,6 +43,8 @@ export interface AppDependencies {
   gymBuildServiceFactory?: (workspace: CaseWorkspaceService, mysql: MySqlDynamicCaseService) => EnvironmentBuildOrchestrator
   identityService?: IdentityService
   zhihuGateway?: ZhihuGateway
+  zhihuOpenApi?: ZhihuOpenApiClient
+  productRepository?: ProductRepository
   mixedGymServiceFactory?: (build: EnvironmentBuildOrchestrator) => MixedGymService
   runtimeStatus?: () => Promise<Record<string, unknown>>
 }
@@ -96,13 +101,14 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
   })
 
   void app.register(multipart, { limits: { files: 1, fields: 0, fileSize: dependencies.config.resumeMaxBytes } })
-  void app.register(cors, { origin: dependencies.config.corsOrigin, credentials: true, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] })
+  void app.register(cors, { origin: [...new Set([dependencies.config.corsOrigin, dependencies.config.publicOrigin].filter(Boolean))], credentials: true, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] })
   app.setErrorHandler((error, _request, reply) => {
     if (process.env.NODE_ENV !== 'production') console.error('[zhixing-api]', error instanceof Error ? `${error.name}: ${error.message}` : error)
     if (error instanceof ProductNotFoundError || error instanceof WritingNotFoundError) return reply.code(404).send({ error: { code: 'not_found', message: error.message, retryable: false } })
     if (error instanceof WritingConflictError) return reply.code(409).send({ error: { code: 'writing_conflict', message: error.message, retryable: false } })
     if (error instanceof TutorProviderError) return reply.code(error.statusCode ?? 503).send({ error: { code: error.code, message: error.message, retryable: error.retryable } })
     if (error instanceof PlanningAgentError) return reply.code(error.retryable ? 503 : 503).send({ error: { code: error.code, message: error.message, retryable: error.retryable } })
+    if (error instanceof ZhihuOpenApiError) return reply.code(error.code === 'zhihu_rate_limited' ? 429 : error.code === 'zhihu_not_configured' ? 503 : 502).send({ error: { code: error.code, message: error.message, retryable: error.retryable } })
     if (error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(422).send({ error: { code: 'resume_too_large', message: `简历不能超过 ${Math.floor(dependencies.config.resumeMaxBytes / 1024 / 1024)} MB`, retryable: false } })
     if (error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'FST_ERR_CTP_EMPTY_JSON_BODY') return reply.code(400).send({ error: { code: 'invalid_request', message: '请求体不能为空', retryable: false } })
     const response = errorResponse(error)
@@ -137,6 +143,7 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
     }
     void gymBuildService.resume().catch((error) => console.error('[zhixing-gym] resume_unhandled', { error: error instanceof Error ? error.message : String(error) }))
   }
+  if (dependencies.zhihuOpenApi) registerZhihuProductRoutes(app, dependencies.zhihuOpenApi, dependencies.productRepository, dependencies.config.zhihuPdfParseEnabled)
   if (dependencies.identityService && dependencies.config.signedDeviceSessionEnabled) registerIdentityRoutes(
     app, dependencies.identityService, dependencies.config.publicOrigin, dependencies.zhihuGateway,
     dependencies.config.zhihuOauthEnabled, dependencies.config.zhihuLoginRequired, dependencies.config.zhihuSourceSyncEnabled,

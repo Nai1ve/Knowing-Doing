@@ -8,7 +8,7 @@ import type { LearningPlan } from './product-types.js'
 import { PlanningContextCompiler, type PlanningContextPacket } from './planning-context.js'
 import { ZhihuOpenApiClient } from './zhihu-openapi.js'
 import { PracticeEnvironmentCatalog, type AgentPracticeEnvironment } from './practice-environment-catalog.js'
-import { HttpModelClient, ModelClientError, parseJsonCandidate, type ModelClient } from './llm/index.js'
+import { HttpModelClient, loadModelGatewayConfig, ModelClientError, parseJsonCandidate, type ModelClient } from './llm/index.js'
 import {
   AssessmentEvaluationSchema,
   buildAssessmentSchema,
@@ -127,6 +127,7 @@ export class DeepSeekPlanningAgent implements PlanningProvider {
   ) {
     this.modelName = config.modelName
     this.unitConcurrency = Math.max(1, options?.unitConcurrency ?? DEFAULT_UNIT_CONCURRENCY)
+    const envGateway = loadModelGatewayConfig()
     this.modelClient =
       options?.modelClient ??
       new HttpModelClient({
@@ -137,6 +138,7 @@ export class DeepSeekPlanningAgent implements PlanningProvider {
             model: config.modelName,
             timeoutMs: config.modelTimeoutMs,
           },
+          ...(envGateway.roles ? { roles: envGateway.roles } : {}),
         },
         // Defer globalThis.fetch lookup per call so test stubs (`vi.stubGlobal('fetch', ...)`) work cleanly.
         fetchImpl: (...args) => globalThis.fetch(...args),
@@ -1236,22 +1238,45 @@ export class AgentPlanningService {
     if (existing) return this.routeFrom(existing)
     if (!this.zhihu?.configured) throw new LabError('zhihu_not_configured', '知乎知识路径尚未配置', 503, true)
     const research = await this.zhihu.research({ goal: text(node, 'goal'), profileSummary, nodeTitle: text(node, 'title') })
-    const queries = research
+    const intent = json<{ topicKeywords?: string[] }>(node.experiment_intent_json, {})
+    const intentQuery = Array.isArray(intent.topicKeywords) && intent.topicKeywords.length > 0
+      ? intent.topicKeywords.slice(0, 3).join(' ')
+      : ''
+    const researchQueries = research
       .split(/[\n。；;]/)
-      .map((item) => item.replace(/^[-*\d.、\s]+/, '').trim())
-      .filter((item) => item.length > 4)
-      .slice(0, 3)
-    const candidates = (await Promise.all((queries.length > 0 ? queries : [text(node, 'title')]).map((query) => this.zhihu!.search(query, 5)))).flat()
+      .map((item) => item.replace(/^[-*\d.、#\s]+/, '').trim())
+      .filter((item) => item.length > 4 && !/^(知识地形|典型问题|公开搜索意图|搜索意图|学习路径)[:：]?$/.test(item))
+      .slice(0, 2)
+    const searchQueries = [...new Set([text(node, 'title'), intentQuery, ...researchQueries].filter((item) => item.length > 2))].slice(0, 3)
+    const candidates: Awaited<ReturnType<ZhihuOpenApiClient['search']>> = []
+    for (let i = 0; i < searchQueries.length; i += 1) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 450))
+      try {
+        const items = await this.zhihu!.search(searchQueries[i]!, 5)
+        candidates.push(...items)
+        if (new Set(candidates.map((item) => item.url)).size >= 3) break
+      } catch (error) {
+        if (candidates.length === 0 && i === searchQueries.length - 1) throw error
+      }
+    }
     const unique = [...new Map(candidates.map((item) => [item.url, item])).values()].slice(0, 3)
     if (unique.length === 0) throw new LabError('zhihu_empty_result', '知乎没有返回可用材料', 503, true)
     const setId = randomUUID()
     const now = new Date().toISOString()
     const tx = this.db.transaction(() => {
+      const oldSets = this.db
+        .prepare('SELECT id FROM knowledge_route_sets WHERE learner_id = ? AND roadmap_node_id = ? AND query_fingerprint = ?')
+        .all(learnerId, nodeId, queryFingerprint) as Array<{ id: string }>
+      for (const old of oldSets) {
+        this.db.prepare('DELETE FROM knowledge_route_feedback WHERE route_set_id = ?').run(old.id)
+        this.db.prepare('DELETE FROM knowledge_route_items WHERE route_set_id = ?').run(old.id)
+        this.db.prepare('DELETE FROM knowledge_route_sets WHERE id = ?').run(old.id)
+      }
       this.db
         .prepare(
           "INSERT INTO knowledge_route_sets(id, learner_id, roadmap_node_id, profile_snapshot_id, query_fingerprint, status, research_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'ready', ?, ?, ?)",
         )
-        .run(setId, learnerId, nodeId, profileId ?? null, queryFingerprint, JSON.stringify({ research, queries }), now, now)
+        .run(setId, learnerId, nodeId, profileId ?? null, queryFingerprint, JSON.stringify({ research, queries: searchQueries }), now, now)
       const insert = this.db.prepare(
         'INSERT INTO knowledge_route_items(id, route_set_id, source_item_id, position, role, reason, learning_question) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )

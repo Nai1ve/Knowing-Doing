@@ -77,6 +77,10 @@ export function isDeepSeekEndpoint(baseUrl: string): boolean {
   }
 }
 
+export function supportsDeepSeekThinkingControl(baseUrl: string, model: string): boolean {
+  return isDeepSeekEndpoint(baseUrl) || /deepseek/i.test(model)
+}
+
 /**
  * Loads unified v2 model configuration from environment variables.
  * Resolution priority:

@@ -40,9 +40,9 @@ if (config.zhihuSourceSyncEnabled) zhihuGateway.resume()
 // Completion plan P4.2: the research pipeline is server-triggered (never by
 // the Planner model) and is only constructed behind ZHIHU_RESEARCH_ENABLED,
 // which itself requires OAuth and source sync in loadConfig().
-const researchService = config.zhihuResearchEnabled ? new ResearchService(productRepository, zhihuOpenApi, { cacheTtlMs: config.retrievalCacheTtlMs }) : undefined
+const researchService = (config.zhihuResearchEnabled || config.practiceCardV2Enabled) && zhihuOpenApi.configured ? new ResearchService(productRepository, zhihuOpenApi, { cacheTtlMs: config.retrievalCacheTtlMs }) : undefined
 productRepository.markRunningTutorInvocationsInterrupted()
-const retrieval = new RetrievalService(productRepository, new ZhihuCliProvider(config), config.retrievalCacheTtlMs)
+const retrieval = new RetrievalService(productRepository, zhihuOpenApi.configured ? zhihuOpenApi : new ZhihuCliProvider(config), config.retrievalCacheTtlMs)
 const curation = new CurationService(productRepository, new ModelCurationSummarizer(config))
 curation.resume()
 const writingService = new WritingService(productRepository, curation, new DeepSeekWritingAgent(config))
@@ -95,6 +95,8 @@ const { app, scheduler } = buildApp({
   }),
   identityService: config.signedDeviceSessionEnabled ? identityService : undefined,
   zhihuGateway: config.signedDeviceSessionEnabled ? zhihuGateway : undefined,
+  zhihuOpenApi,
+  productRepository,
   mixedGymServiceFactory: (build) => new MixedGymService(productRepository, build, new DeepSeekPracticeCardGenerator(config), zhihuOpenApi, researchService),
   runtimeStatus: async () => ({ model: { configured: Boolean(config.modelBaseUrl && config.modelApiKey), name: config.modelName }, caseBuilder: { enabled: config.caseBuilderEnabled, endpointConfigured: Boolean(config.caseBuilderUrl), model: config.caseBuilderLlmModel }, zhihu: { configured: Boolean(config.zhihuAccessSecret), executable: Boolean(config.zhihuAccessSecret), lastRetrieval: null } }),
 })

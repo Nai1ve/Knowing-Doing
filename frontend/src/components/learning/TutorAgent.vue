@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { BookOpen, ExternalLink, LoaderCircle, Pin, RotateCcw, Send, Sparkles } from 'lucide-vue-next'
 import MarkdownContent from './MarkdownContent.vue'
+import { streamZhidaAnswer } from '@/api/zhihuService'
 import type { ProductPracticePin, ProductTutorMessage, ProductTutorSource } from '@/types/product'
 
 const props = withDefaults(defineProps<{
@@ -33,8 +34,27 @@ const emit = defineEmits<{
 }>()
 const draft = ref('')
 const transcript = ref<HTMLElement | null>(null)
+const zhidaOpen = ref(false)
+const zhidaQuery = ref('')
+const zhidaAnswer = ref('')
+const zhidaLoading = ref(false)
+const zhidaError = ref<string | null>(null)
 const pinned = computed(() => new Set(props.pinnedIds ?? []))
 const canSend = computed(() => Boolean(draft.value.trim()) && !props.loading && !props.disabled)
+async function askZhida() {
+  const q = zhidaQuery.value.trim()
+  if (!q || zhidaLoading.value) return
+  zhidaLoading.value = true
+  zhidaAnswer.value = ''
+  zhidaError.value = null
+  try {
+    await streamZhidaAnswer(q, props.currentGap || props.currentQuestion, (delta) => { zhidaAnswer.value += delta })
+  } catch (cause) {
+    zhidaError.value = cause instanceof Error ? cause.message : '知乎直答暂时不可用'
+  } finally {
+    zhidaLoading.value = false
+  }
+}
 function submit() {
   const message = draft.value.trim()
   if (!message || props.loading || props.disabled) return
@@ -105,7 +125,15 @@ watch(() => props.messages[props.messages.length - 1]?.content, scrollToLatest)
     <form class="tutor-composer" @submit.prevent="submit">
       <label class="sr-only" for="tutor-input">向 Tutor 提问</label>
       <textarea id="tutor-input" v-model="draft" rows="3" :placeholder="disabled ? '本次实践已完成，可进入复盘与写作。' : props.placeholder" :disabled="loading || disabled" @keydown="onKeydown" />
-      <div class="composer-footer"><span>Enter 发送 · Shift + Enter 换行</span><button class="primary-button" type="submit" :disabled="!canSend"><Send :size="13" aria-hidden="true" />发送</button></div>
+      <div class="composer-footer"><span>Enter 发送 · Shift + Enter 换行</span><div style="display:flex;align-items:center;gap:6px;"><button type="button" class="secondary-button" @click="zhidaOpen = !zhidaOpen">{{ zhidaOpen ? '收起知乎直答' : '知乎直答查原理' }}</button><button class="primary-button" type="submit" :disabled="!canSend"><Send :size="13" aria-hidden="true" />发送</button></div></div>
+      <div v-if="zhidaOpen" class="zhida-drawer">
+        <div class="zhida-drawer-row">
+          <input v-model="zhidaQuery" type="text" placeholder="不剧透代码，向知乎直答追问工程原理…" :disabled="zhidaLoading" @keydown.enter.prevent="askZhida" />
+          <button type="button" class="secondary-button" :disabled="zhidaLoading || !zhidaQuery.trim()" @click="askZhida">{{ zhidaLoading ? '流式生成…' : '直答' }}</button>
+        </div>
+        <p v-if="zhidaError" class="zhida-error">{{ zhidaError }}</p>
+        <div v-if="zhidaAnswer" class="zhida-reply">{{ zhidaAnswer }}</div>
+      </div>
     </form>
   </section>
 </template>
@@ -121,7 +149,7 @@ watch(() => props.messages[props.messages.length - 1]?.content, scrollToLatest)
 .message-body { min-width: 0; margin-top: 6px; overflow: hidden; padding: 11px 12px; border-left: 2px solid var(--blue); background: #f5f6fc; color: #44504c; }.message.user .message-body { border-left: 0; border-right: 2px solid var(--orange); background: #f5eee7; color: #62544b; }.plain-text { white-space: pre-wrap; font-size: 11px; line-height: 1.6; }.message-source { display: block; margin-top: 5px; color: #89928d; font: 8px var(--mono); }.message :deep(.markdown-content) { font-size: 11px; line-height: 1.65; }.message :deep(.markdown-content h1) { font-size: 17px; }.message :deep(.markdown-content h2) { font-size: 15px; }.message :deep(.markdown-content h3) { font-size: 13px; }.message :deep(.markdown-content pre) { margin: 8px 0; padding: 9px; font-size: 10px; }.message :deep(.markdown-content p) { margin: 5px 0; }
 .tutor-failure { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 6px; padding: 11px 12px; border-left: 2px solid var(--red); background: var(--red-soft); color: var(--red); }.tutor-failure strong { font-size: 10px; }.tutor-failure p { margin: 4px 0; color: #714841; font-size: 10px; line-height: 1.5; }.tutor-failure small { font: 8px var(--mono); }
 .source-tray { max-height: 210px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 12px 17px; border-top: 1px solid var(--line); background: var(--paper-muted); }.source-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #4c5651; font: 10px var(--mono); }.source-heading span { display: inline-flex; align-items: center; gap: 6px; }.source-heading small { color: var(--muted); font-size: 8px; }.source-list { display: grid; gap: 7px; margin-top: 8px; }.source-card { display: flex; justify-content: space-between; gap: 8px; padding: 8px 9px; border: 1px solid var(--line); background: #fff; }.source-card-copy { min-width: 0; }.source-card-copy strong { display: block; overflow: hidden; color: var(--ink); font-size: 10px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }.source-card-copy p { display: -webkit-box; margin: 4px 0; overflow: hidden; color: var(--muted); font-size: 9px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }.source-card-copy small { color: #a45836; font: 8px var(--mono); }.source-card-actions { display: flex; gap: 2px; align-items: flex-start; flex: 0 0 auto; }.source-card-actions a, .source-card-actions button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--blue); text-decoration: none; }.source-card-actions a:hover, .source-card-actions button:hover, .source-card-actions button.pinned { background: var(--blue-soft); color: var(--blue-deep); }
-.tutor-composer { padding: 12px 17px 14px; border-top: 1px solid var(--line); background: var(--paper-deep); }.tutor-composer textarea { display: block; width: 100%; resize: none; padding: 9px 10px; border: 1px solid #c7cbc3; background: #fff; color: var(--ink); font: 11px/1.55 var(--sans); }.tutor-composer textarea:focus { border-color: var(--blue); outline: 2px solid #dce0fb; }.composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--muted); font: 8px var(--mono); }.composer-footer button { display: inline-flex; align-items: center; gap: 5px; }.spin { animation: spin 1s linear infinite; }@keyframes spin { to { transform: rotate(360deg); } }
+.tutor-composer { padding: 12px 17px 14px; border-top: 1px solid var(--line); background: var(--paper-deep); }.tutor-composer textarea { display: block; width: 100%; resize: none; padding: 9px 10px; border: 1px solid #c7cbc3; background: #fff; color: var(--ink); font: 11px/1.55 var(--sans); }.tutor-composer textarea:focus { border-color: var(--blue); outline: 2px solid #dce0fb; }.composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--muted); font: 8px var(--mono); }.composer-footer button { display: inline-flex; align-items: center; gap: 5px; }.zhida-drawer { display: grid; gap: 7px; margin-top: 9px; padding: 9px; border: 1px solid var(--line); background: var(--paper); }.zhida-drawer-row { display: flex; gap: 6px; }.zhida-drawer-row input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line); background: #fff; font-size: 10px; }.zhida-error { margin: 0; color: var(--red); font-size: 10px; }.zhida-reply { white-space: pre-wrap; max-height: 160px; overflow: auto; padding: 7px 9px; border-left: 2px solid var(--blue); background: #fff; color: var(--ink); font-size: 10.5px; line-height: 1.55; }.spin { animation: spin 1s linear infinite; }@keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 1279px) { .tutor-agent { height: clamp(560px, calc(100dvh - 120px), 760px); } }
 @media (max-width: 600px) { .tutor-agent { height: 620px; }.tutor-header, .tutor-context, .tutor-transcript, .source-tray, .tutor-composer { padding-inline: 13px; } }
 </style>

@@ -193,6 +193,93 @@ export class ZhihuOpenApiClient {
     return result.replace(/<think(?:ing)?>([\s\S]*?)<\/(?:think|thinking)>/gi, '').trim()
   }
 
+  async streamZhida(
+    input: { query: string; context?: string },
+    onDelta: (delta: string) => Promise<void> | void,
+  ): Promise<{ content: string }> {
+    if (!this.config.accessSecret) throw new ZhihuOpenApiError('zhihu_not_configured', '知乎开放 API 尚未配置', false)
+    const query = input.query.trim()
+    if (!query) throw new ZhihuOpenApiError('zhihu_invalid_query', '查询内容不能为空', false)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), Math.max(this.config.timeoutMs, 30_000))
+    try {
+      const messages = [
+        {
+          role: 'system',
+          content: '你是知乎直答工程原理解析助手。请结合知乎社区共识与工程实践，简洁清晰地解释底层原理、常见误区和方案取舍；不直接剧透练习题的完整补丁代码，不输出思维过程。',
+        },
+        ...(input.context?.trim() ? [{ role: 'user', content: `当前学习上下文：${input.context.trim().slice(0, 1200)}` }] : []),
+        { role: 'user', content: query },
+      ]
+      const response = await this.fetchImpl(`${this.config.baseUrl.replace(/\/$/, '')}/v1/chat/completions`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          Accept: 'text/event-stream, application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.config.accessSecret}`,
+          'X-Request-Timestamp': String(Math.floor(Date.now() / 1000)),
+        },
+        body: JSON.stringify({ model: 'zhida-agent', stream: true, messages }),
+      })
+      if (response.status === 429) throw new ZhihuOpenApiError('zhihu_rate_limited', '知乎开放 API 请求过于频繁')
+      if (response.status >= 500) throw new ZhihuOpenApiError('zhihu_upstream_unavailable', '知乎开放 API 服务暂时不可用')
+      if (!response.ok) throw new ZhihuOpenApiError('zhihu_http_error', `知乎开放 API 返回 HTTP ${response.status}`, false)
+
+      const contentType = response.headers.get('content-type') ?? ''
+      if (!response.body || !/text\/event-stream/i.test(contentType)) {
+        const raw = await response.text()
+        const payload = JSON.parse(raw) as { choices?: Array<{ message?: { content?: unknown } }> }
+        const content = String(payload.choices?.[0]?.message?.content ?? '').replace(/<think(?:ing)?>([\s\S]*?)<\/(?:think|thinking)>/gi, '').trim()
+        if (!content) throw new ZhihuOpenApiError('zhihu_empty_research', '知乎直答没有返回内容')
+        await onDelta(content)
+        return { content }
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let full = ''
+
+      const processLine = async (line: string) => {
+        const trimmed = line.trim()
+        if (!trimmed.startsWith('data:')) return
+        const data = trimmed.slice(5).trim()
+        if (!data || data === '[DONE]') return
+        try {
+          const parsed = JSON.parse(data) as { choices?: Array<{ delta?: { content?: unknown }; message?: { content?: unknown } }> }
+          const piece = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content
+          if (typeof piece === 'string' && piece.length > 0) {
+            full += piece
+            await onDelta(piece)
+          }
+        } catch {
+          // Ignore malformed keepalive chunks
+        }
+      }
+
+      while (true) {
+        const chunk = await reader.read()
+        if (chunk.done) break
+        buffer += decoder.decode(chunk.value, { stream: true })
+        const lines = buffer.split(/\r?\n/)
+        buffer = lines.pop() ?? ''
+        for (const line of lines) await processLine(line)
+      }
+      if (buffer.trim()) await processLine(buffer)
+
+      const cleaned = full.replace(/<think(?:ing)?>([\s\S]*?)<\/(?:think|thinking)>/gi, '').trim()
+      if (!cleaned) throw new ZhihuOpenApiError('zhihu_empty_research', '知乎直答没有返回内容')
+      return { content: cleaned }
+    } catch (error) {
+      if (error instanceof ZhihuOpenApiError) throw error
+      if (error instanceof Error && error.name === 'AbortError') throw new ZhihuOpenApiError('zhihu_timeout', '知乎直答请求超时')
+      throw new ZhihuOpenApiError('zhihu_request_failed', '知乎直答请求失败')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
 }
 
 function findContent(value: unknown): string | null {

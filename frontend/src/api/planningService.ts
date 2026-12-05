@@ -45,9 +45,46 @@ export async function getPlanningResume(sessionId: string): Promise<ProductResum
 export function getAgentPlanningState(): Promise<AgentPlanningState> { return request<AgentPlanningState>('/product/planning/state') }
 export function createAgentRoadmap(sessionId: string, clientRequestId: string): Promise<AgentRoadmapGeneration> { return request<AgentRoadmapGeneration>(`/product/planning-sessions/${sessionId}/roadmap-generations`, { method: 'POST', body: JSON.stringify({ clientRequestId }) }) }
 export function getAgentRoadmapGeneration(id: string): Promise<AgentRoadmapGeneration> { return request<AgentRoadmapGeneration>(`/product/roadmap-generation-runs/${id}`) }
+export async function streamAgentRoadmapGeneration(
+  id: string,
+  onEvent: (envelope: { event: string; payload: Record<string, unknown> }) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? '/api'}/product/roadmap-generation-runs/${id}/stream`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'text/event-stream', 'X-Learner-Id': learnerId() },
+    signal,
+  })
+  if (!response.ok || !response.body) throw new Error(`路线流式进度连接失败：${response.status}`)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const consume = (chunk: string) => {
+    buffer += chunk
+    const parts = buffer.split(/\r?\n\r?\n/)
+    buffer = parts.pop() ?? ''
+    for (const part of parts) {
+      const data = part.split(/\r?\n/).find((line) => line.startsWith('data:'))?.slice(5).trim()
+      if (!data) continue
+      try {
+        const parsed = JSON.parse(data) as { event?: string; payload?: Record<string, unknown> }
+        if (parsed.event && parsed.payload) onEvent({ event: parsed.event, payload: parsed.payload })
+      } catch {
+        // ignore non-JSON keepalive frames
+      }
+    }
+  }
+  while (true) {
+    const result = await reader.read()
+    if (result.done) break
+    consume(decoder.decode(result.value, { stream: true }))
+  }
+  if (buffer.trim()) consume('\n\n')
+}
 export function retryAgentRoadmap(id: string): Promise<AgentRoadmapGeneration> { return request<AgentRoadmapGeneration>(`/product/roadmap-generation-runs/${id}/retry`, { method: 'POST' }) }
 export function retryAgentInvocation(id: string, onEvent: (event: PlanningStreamEvent) => void): Promise<void> { return streamRequest(`/product/planning-invocations/${id}/retry`, {}, onEvent) }
-export function createPlanningAssessment(sessionId: string, clientRequestId = createClientId()): Promise<PlanningAssessment> { return request<PlanningAssessment>(`/product/planning-sessions/${sessionId}/assessments`, { method: 'POST', headers: { 'X-Client-Request-Id': clientRequestId }, body: JSON.stringify({ clientRequestId }) }) }
+export function createPlanningAssessment(sessionId: string, clientRequestId = createClientId(), mode: 'quick' | 'deep' = 'quick'): Promise<PlanningAssessment> { return request<PlanningAssessment>(`/product/planning-sessions/${sessionId}/assessments`, { method: 'POST', headers: { 'X-Client-Request-Id': clientRequestId }, body: JSON.stringify({ clientRequestId, mode }) }) }
 export function getPlanningAssessment(id: string): Promise<PlanningAssessment> { return request<PlanningAssessment>(`/product/planning-assessments/${id}`) }
 export function savePlanningAssessmentAnswers(id: string, answers: Record<string, PlanningAssessmentAnswer>, skipped: string[], clientRequestId = createClientId()): Promise<PlanningAssessment> { return request<PlanningAssessment>(`/product/planning-assessments/${id}/answers`, { method: 'PUT', headers: { 'X-Client-Request-Id': clientRequestId }, body: JSON.stringify({ answers, skipped, clientRequestId }) }) }
 export function finalizePlanningAssessment(id: string, mode: 'complete' | 'abandon', clientRequestId = createClientId()): Promise<PlanningAssessment> { return request<PlanningAssessment>(`/product/planning-assessments/${id}/finalize`, { method: 'POST', headers: { 'X-Client-Request-Id': clientRequestId }, body: JSON.stringify({ mode, clientRequestId }) }) }
