@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import type { AgentPlanningService, PlanningStreamEvent } from '../agent-planning.js'
+import type { AgentPlanningService, AssessmentMode, PlanningStreamEvent } from '../agent-planning.js'
 import { LabError } from '../errors.js'
+import { createFastifySseWriter } from '../llm/sse.js'
 import type { PlanningService } from '../planning.js'
 import { learnerId, numberField, optionalString, productBody, stringField } from './helpers.js'
 
@@ -78,7 +79,18 @@ function registerAgentPlanningRoutes(app: FastifyInstance, service: AgentPlannin
     reply.hijack(); reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); reply.raw.write(`event: stage_changed\ndata: ${JSON.stringify({ type: 'stage_changed', invocationId: 'snapshot', sessionId, stage: status.stage, readiness: status.readiness })}\n\n`); if (status.assessment) reply.raw.write(`event: assessment_status\ndata: ${JSON.stringify({ type: 'assessment_status', invocationId: 'snapshot', assessment: status.assessment, status: status.assessment.status, progress: status.assessment.progress, summary: status.assessment.summary })}\n\n`); reply.raw.write(`event: requirements_brief_updated\ndata: ${JSON.stringify({ type: 'requirements_brief_updated', invocationId: 'snapshot', requirementBrief: status.requirementBrief })}\n\n`); reply.raw.write(`event: readiness_changed\ndata: ${JSON.stringify({ type: 'readiness_changed', invocationId: 'snapshot', readiness: status.readiness })}\n\n`); reply.raw.end()
   })
   app.post('/api/product/planning-sessions/:sessionId/assessments', async (request, reply) => {
-    const body = productBody(request); const sessionId = String((request.params as { sessionId: string }).sessionId); reply.code(202).send(await service.prepareAssessment(learnerId(request), sessionId, optionalString(body, 'clientRequestId') ?? randomUUID()))
+    const body = productBody(request)
+    const sessionId = String((request.params as { sessionId: string }).sessionId)
+    const rawMode = optionalString(body, 'mode')
+    const mode: AssessmentMode =
+      rawMode == null
+        ? 'quick'
+        : rawMode === 'quick' || rawMode === 'deep'
+          ? rawMode
+          : (() => {
+              throw new LabError('invalid_request', 'mode 必须是 quick 或 deep', 400)
+            })()
+    reply.code(202).send(await service.prepareAssessment(learnerId(request), sessionId, optionalString(body, 'clientRequestId') ?? randomUUID(), mode))
   })
   app.post('/api/product/planning-sessions/:sessionId/assessments/:assessmentId/answers', async (request, reply) => {
     const body = productBody(request); const answers = body.answers; if (!Array.isArray(answers)) throw new LabError('invalid_request', 'answers 必须是数组', 400); reply.send(service.submitAssessmentAnswers(learnerId(request), String((request.params as { sessionId: string }).sessionId), String((request.params as { assessmentId: string }).assessmentId), answers as Array<{ questionId: string; value: unknown }>, optionalString(body, 'clientRequestId') ?? randomUUID()))
@@ -124,6 +136,56 @@ function registerAgentPlanningRoutes(app: FastifyInstance, service: AgentPlannin
   app.post('/api/product/planning-invocations/:invocationId/retry', async (request, reply) => { const invocationId = String((request.params as { invocationId: string }).invocationId); await stream(request, reply, (send) => service.retryInvocation(learnerId(request), invocationId, send)) })
   app.post('/api/product/planning-sessions/:sessionId/roadmap-generations', async (request, reply) => { const body = productBody(request); const result = await service.generateRoadmap(learnerId(request), String((request.params as { sessionId: string }).sessionId), optionalString(body, 'clientRequestId') ?? randomUUID(), false, true); reply.code(202).send(result) })
   app.get('/api/product/roadmap-generation-runs/:id', async (request, reply) => reply.send(service.getRoadmapGeneration(learnerId(request), String((request.params as { id: string }).id))))
+  app.get('/api/product/roadmap-generation-runs/:id/stream', async (request, reply) => {
+    const id = String((request.params as { id: string }).id)
+    const learner = learnerId(request)
+    // Verify ownership before hijacking SSE response
+    const initial = service.getRoadmapGeneration(learner, id)
+    const writer = createFastifySseWriter(reply)
+    await new Promise<void>((resolve) => {
+      let settled = false
+      let unsubscribe: () => void = () => undefined
+      const finish = () => {
+        if (settled) return
+        settled = true
+        unsubscribe()
+        writer.close()
+        resolve()
+      }
+
+      const sub = service.subscribeRoadmapGeneration(learner, id, (msg) => {
+        writer.send(msg.event, msg.payload)
+        if (msg.event === 'completed' || msg.event === 'failed') finish()
+      })
+      unsubscribe = sub.unsubscribe
+      request.raw.once('close', finish)
+
+      for (const msg of sub.replay) {
+        writer.send(msg.event, msg.payload)
+      }
+      if (sub.isTerminal) {
+        finish()
+        return
+      }
+      if (sub.replay.length === 0) {
+        if (initial.status === 'succeeded') {
+          writer.completed({ generationId: initial.id, roadmapId: initial.roadmapId })
+          finish()
+          return
+        }
+        if (initial.status === 'failed' || initial.status === 'interrupted') {
+          writer.failed({
+            code: initial.failureCode ?? 'roadmap_generation_failed',
+            message: initial.failureMessage ?? '路线生成失败',
+            retryable: true,
+          })
+          finish()
+          return
+        }
+        writer.phase({ phase: initial.phase, label: '等待路线生成开始', progress: 0.05 })
+      }
+    })
+  })
   app.post('/api/product/roadmap-generation-runs/:id/retry', async (request, reply) => { const id = String((request.params as { id: string }).id); reply.code(202).send(await service.retryRoadmap(learnerId(request), id)) })
   app.post('/api/product/plans/:planId/adjustments', async (request, reply) => { const body = productBody(request); const params = request.params as { planId: string }; reply.code(201).send(await service.createPlanAdjustment(learnerId(request), params.planId, stringField(body, 'request'), optionalString(body, 'clientRequestId') ?? randomUUID())) })
   app.get('/api/product/plan-adjustments/:id', async (request, reply) => reply.send(service.getPlanAdjustment(learnerId(request), String((request.params as { id: string }).id))))
