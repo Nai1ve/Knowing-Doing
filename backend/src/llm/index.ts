@@ -1,0 +1,45 @@
+export {
+  AGENT_ROLES,
+  chatCompletionsUrl,
+  isDeepSeekEndpoint,
+  loadModelGatewayConfig,
+  normalizeBaseUrl,
+  resolveRoleModelConfig,
+  type AgentRole,
+  type ModelEndpointOverride,
+  type ModelGatewayConfig,
+  type RoleModelConfig,
+} from './config.js'
+
+export {
+  createModelClient,
+  HttpModelClient,
+  ModelClientError,
+  parseJsonCandidate,
+  stripThinkingAndFences,
+  type ChatMessage,
+  type ChatToolCall,
+  type HttpModelClientOptions,
+  type ModelCallLogEntry,
+  type ModelClient,
+  type ModelRequestOptions,
+  type ModelUsage,
+  type StructuredRequestOptions,
+} from './model-client.js'
+
+export {
+  createFastifySseWriter,
+  formatApiErrorBody,
+  formatUnifiedSseFrame,
+  UNIFIED_SSE_HEADERS,
+  UnifiedSseWriter,
+  type ApiErrorBody,
+  type ArtifactPayload,
+  type DeltaPayload,
+  type FailedPayload,
+  type PhasePayload,
+  type SseWritableSink,
+  type ToolPayload,
+  type UnifiedStreamEnvelope,
+  type UnifiedStreamEventType,
+} from './sse.js'
