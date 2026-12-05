@@ -15,6 +15,16 @@ import { getEnvironmentInterpreter } from './environment-interpreters.js'
 import { MAX_SOURCE_INJECT_CHARS, SourceSnapshotService } from './case-source-snapshot.js'
 import type { EnvironmentRuntimeReferenceProvider } from './environment-runtime-reference.js'
 import type { EnvironmentBuildManifest } from './environment-build.js'
+import { structuredPatch, formatPatch } from 'diff'
+
+export interface TerminalCommandEvidence {
+  command: string
+  cwd: string
+  exitCode: number
+  stdoutTail: string
+  stderrTail: string
+  durationMs: number
+}
 
 type Row = Record<string, unknown>
 type GymBuildLink = { gymBuildJobId: string; planId: string; planUnitId: string }
@@ -478,6 +488,33 @@ export class CaseWorkspaceService {
 
   getWorkspace(learnerId: string, workspaceId: string): WorkspaceSummary { return this.summaryFrom(this.workspaceRow(learnerId, workspaceId)) }
 
+  terminalWorkspace(learnerId: string, workspaceId: string) {
+    const workspace = workspaceRunFrom(this.workspaceRow(learnerId, workspaceId))
+    if (workspace.status !== 'active' || !workspace.runnerRunId) throw new LabError('workspace_not_active', '当前工作区不可打开终端', 409)
+    return workspace
+  }
+
+  openTerminal(learnerId: string, workspaceId: string) {
+    const workspace = this.terminalWorkspace(learnerId, workspaceId)
+    if (!this.runner.openTerminal) throw new LabError('terminal_unavailable', '工作区 Runner 未开启交互终端', 503)
+    return this.runner.openTerminal(workspace.runnerRunId!)
+  }
+
+  recordTerminalCommand(learnerId: string, workspaceId: string, evidence: TerminalCommandEvidence) {
+    const workspace = workspaceRunFrom(this.workspaceRow(learnerId, workspaceId))
+    return this.db.transaction(() => {
+      const artifact = this.repository.createArtifact({
+        learnerId, practiceRunId: workspace.practiceRunId, kind: 'terminal_command',
+        sourceKind: 'workspace', verificationStatus: 'not_applicable', content: evidence.command, metadata: { ...evidence },
+      })
+      this.repository.appendEvent({
+        learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'terminal_command_recorded',
+        stage: 'attempt', payload: { ...evidence, source: 'terminal' }, artifactRefs: [artifact.id], clientRequestId: `terminal:${artifact.id}`,
+      })
+      return artifact.id
+    })()
+  }
+
   getCompletion(learnerId: string, workspaceId: string): WorkspaceCompletion | null {
     this.workspaceRow(learnerId, workspaceId)
     return this.completionService?.completionForWorkspace(learnerId, workspaceId) ?? null
@@ -524,8 +561,23 @@ export class CaseWorkspaceService {
         this.db.prepare("UPDATE workspace_runs SET status = 'failed', ended_reason = 'needs_reconcile', ended_at = ?, updated_at = ? WHERE id = ? AND status = 'active'").run(now, now, workspaceId)
         throw new LabError('file_revision_conflict', '文件已被其他请求更新，请刷新后重试', 409)
       }
-      this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_file_saved', stage: 'attempt', payload: { path, revision: expectedRevision + 1 }, artifactRefs: [], clientRequestId: `file:${workspaceId}:${path}:${expectedRevision + 1}` })
-      this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'workspace_file', sourceKind: 'workspace', verificationStatus: 'not_applicable', content, metadata: { path, revision: expectedRevision + 1 } })
+      this.db.transaction(() => {
+        const file = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'workspace_file', sourceKind: 'workspace', verificationStatus: 'not_applicable', content, metadata: { path, revision: expectedRevision + 1 } })
+        const refs = [file.id]
+        const patch = structuredPatch(path, path, text(current, 'content'), content)
+        if (patch.hunks.length) {
+          const lines = patch.hunks.flatMap((hunk) => hunk.lines)
+          const unifiedDiff = formatPatch(patch)
+          const metadata = {
+            path, unifiedDiff, revision: expectedRevision + 1,
+            linesAdded: lines.filter((line) => line.startsWith('+')).length,
+            linesRemoved: lines.filter((line) => line.startsWith('-')).length,
+          }
+          const diff = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'file_diff', sourceKind: 'workspace', verificationStatus: 'not_applicable', content: unifiedDiff, metadata })
+          refs.push(diff.id)
+        }
+        this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_file_saved', stage: 'attempt', payload: { path, revision: expectedRevision + 1 }, artifactRefs: refs, clientRequestId: `file:${workspaceId}:${path}:${expectedRevision + 1}` })
+      })()
       return this.getWorkspace(learnerId, workspaceId)
     })
   }
@@ -560,7 +612,21 @@ export class CaseWorkspaceService {
         const execution = executionFrom(this.db.prepare('SELECT * FROM workspace_executions WHERE id = ?').get(executionId) as Row); const artifactKind = execution.status === 'succeeded' ? 'workspace_output' : 'workspace_error'
         const commandArtifact = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'workspace_command', sourceKind: 'workspace', verificationStatus: 'not_applicable', content: command, metadata: { executionId } })
         const outputArtifact = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: artifactKind, sourceKind: 'workspace', verificationStatus: 'not_applicable', content: `${execution.stdout}${execution.stderr ? `\n${execution.stderr}` : ''}`, metadata: { executionId, status: execution.status, exitCode: execution.exitCode, durationMs: execution.durationMs } })
-        this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_execution_finished', stage: 'verify', payload: { executionId, command, status: execution.status, exitCode: execution.exitCode }, artifactRefs: [commandArtifact.id, outputArtifact.id], clientRequestId: `execution-finished:${executionId}` })
+        const artifactRefs = [commandArtifact.id, outputArtifact.id]
+        if (item.spec.verification.commands.includes(command)) {
+          const output = `${execution.stdout}\n${execution.stderr}`.toLowerCase()
+          const checks = [
+            { id: 'exit_code', label: '验证命令成功退出', passed: execution.exitCode === 0, actual: execution.exitCode },
+            ...item.spec.verification.successSignals.map((signal, index) => {
+              const found = output.includes(signal.toLowerCase())
+              return { id: `signal-${index + 1}`, label: `验证信号 ${index + 1}`, passed: found, actual: found }
+            }),
+          ]
+          const passed = checks.every((check) => check.passed)
+          const verification = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'verifier_result', sourceKind: 'workspace', verificationStatus: 'not_applicable', content: passed ? '验证通过' : '验证未通过', metadata: { passed, checks, executionId } })
+          artifactRefs.push(verification.id)
+        }
+        this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_execution_finished', stage: 'verify', payload: { executionId, command, status: execution.status, exitCode: execution.exitCode }, artifactRefs, clientRequestId: `execution-finished:${executionId}` })
         try { this.completionService?.evaluateExecution(learnerId, workspaceId, execution.id) } catch (error) { console.error('[zhixing-workspace] completion_evaluation_failed', { workspaceRunId: workspaceId, executionId: execution.id, error: error instanceof Error ? error.message : String(error) }) }
         return { execution, workspace: this.getWorkspace(learnerId, workspaceId) }
       } catch (error) {
