@@ -14,6 +14,7 @@ const maxEnvironmentImageBytes = Number(process.env.WORKSPACE_RUNNER_MAX_ENVIRON
 const images: Record<string, string> = {
   'python-pytest-v1': process.env.WORKSPACE_PYTHON_IMAGE ?? 'zhixing-python-pytest-v1:local',
   'go-test-v1': process.env.WORKSPACE_GO_IMAGE ?? 'zhixing-go-test-v1:local',
+  'linux-shell-v1': process.env.WORKSPACE_LINUX_IMAGE ?? 'zhixing-linux-shell-v1:local',
 }
 const maxOutputBytes = 1024 * 1024
 const leaseMs = 30 * 60_000

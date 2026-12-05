@@ -49,7 +49,7 @@ export class RegisteredEnvironmentInterpreter implements EnvironmentInterpreter 
   }
 
   protected resolveExecutableCommand(command: string): boolean {
-    return this.template.commandPolicy.allowedCommandKeys.includes(command)
+    return this.template.commandPolicy.allowedCommandKeys.some((key) => resolveEnvironmentCommand(this.environmentKey, this.environmentVersion, key) === command)
   }
 
   canExecute(command: string): boolean {

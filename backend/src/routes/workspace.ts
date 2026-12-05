@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify'
 import type { CaseWorkspaceService, TerminalCommandEvidence } from '../case-workspace-service.js'
 import { WebSocket } from 'ws'
 import { LabError } from '../errors.js'
+import { TemplateBuildService } from '../env-builder/template-build-service.js'
+import { createFastifySseWriter } from '../llm/sse.js'
 import type { EnvironmentBuildOrchestrator } from '../gym-build-service.js'
 import type { MixedGymService } from '../mixed-gym-service.js'
 import {
@@ -34,6 +36,15 @@ export function registerMixedGymSessionRoutes(app: FastifyInstance, service: Mix
 }
 
 export function registerCaseWorkspaceRoutes(app: FastifyInstance, service: CaseWorkspaceService): void {
+  const templateBuilds = new TemplateBuildService(service)
+  app.post('/api/product/env-builds', async (request, reply) => {
+    reply.code(202).send(templateBuilds.create(learnerId(request), request.body))
+  })
+  app.get('/api/product/env-builds/:buildJobId/stream', async (request, reply) => {
+    const build = templateBuilds.get(learnerId(request), (request.params as { buildJobId: string }).buildJobId)
+    await templateBuilds.stream(build, createFastifySseWriter(reply))
+  })
+
   app.get('/api/product/workspaces/:workspaceRunId/terminal', {
     websocket: true,
     preValidation: async (request) => { service.terminalWorkspace(learnerId(request), workspaceId(request)) },
