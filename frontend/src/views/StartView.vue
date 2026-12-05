@@ -5,6 +5,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import PageHeader from '@/components/shared/PageHeader.vue'
 import GoalCaptureForm from '@/components/onboarding/GoalCaptureForm.vue'
+import ZhihuCaseShowcase from '@/components/zhihu/ZhihuCaseShowcase.vue'
 import { usePlanningAgentStore } from '@/stores/planningAgent'
 
 const router = useRouter(); const planning = usePlanningAgentStore()
@@ -30,6 +31,7 @@ async function regenerate() { const session = await planning.start(state.value?.
     <section v-else-if="state?.session" class="resume-state"><FileCheck2 :size="18" aria-hidden="true" /><div><strong>{{ agentResumeLabel }}</strong><p>{{ agentGeneration?.status === 'failed' || agentGeneration?.status === 'interrupted' ? (agentGeneration.failureMessage || '对话和已确认信息仍然保留，可以重新生成路线。') : '历史消息和已整理的信息已经保存，可以从上次位置继续。' }}</p></div><RouterLink v-if="agentGeneration?.status === 'succeeded' && agentGeneration.roadmapId" class="ghost-button" :to="{ name: 'roadmap-preview', params: { roadmapId: agentGeneration.roadmapId } }">查看路线草案 <ArrowRight :size="13" aria-hidden="true" /></RouterLink><RouterLink v-else class="ghost-button" :to="{ name: 'planning', params: { sessionId: state.session.id } }">{{ agentGeneration?.status === 'failed' || agentGeneration?.status === 'interrupted' ? '继续处理' : agentGeneration?.status === 'running' || agentGeneration?.status === 'queued' ? '查看进度' : '继续对话' }} <ArrowRight :size="13" aria-hidden="true" /></RouterLink></section>
     <GoalCaptureForm v-else :submitting="pageLoading" :error="pageError" @submit="start" />
     <div class="start-note"><span>目标</span><span>规划对话</span><span>路线草案</span><span>确认后才会进入学习</span></div>
+    <ZhihuCaseShowcase compact />
     </template></AsyncState></div>
 </template>
 

@@ -8,6 +8,7 @@ import AsyncState from '@/components/shared/AsyncState.vue'
 import SectionHeading from '@/components/shared/SectionHeading.vue'
 import ProgressSummary from '@/components/overview/ProgressSummary.vue'
 import RouteSnapshot from '@/components/overview/RouteSnapshot.vue'
+import ZhihuCaseShowcase from '@/components/zhihu/ZhihuCaseShowcase.vue'
 import { usePlanStore } from '@/stores/plan'
 import { useRoadmapStore } from '@/stores/roadmap'
 import { hasActivePractice, resolveLearningEntry } from '@/utils/learning-entry'
@@ -66,6 +67,7 @@ onMounted(async () => { await roadmapStore.loadCurrent(); planStore.hydrateProdu
     <section id="current-node" class="current-node" aria-labelledby="current-node-title"><div><div class="eyebrow">{{ currentUnit ? 'Current node' : 'Route state' }} · {{ milestone?.index }}</div><h2 id="current-node-title">{{ currentUnit?.title ?? '尚未选择当前学习' }}</h2><p>{{ currentUnit?.objective ?? '先回到路线图查看可推进的节点。' }}</p></div><RouterLink :to="entryTo">{{ entryLabel }} <ArrowRight :size="14" aria-hidden="true" /></RouterLink></section>
     <div class="overview-foot"><span><CalendarDays :size="13" aria-hidden="true" />本周安排 {{ plan.weeklyMinutes }} 分钟</span><span><Crosshair :size="13" aria-hidden="true" />当前进度会根据实践证据调整</span></div>
     </template>
+    <ZhihuCaseShowcase />
     </template>
     </AsyncState>
   </div>

@@ -1,15 +1,121 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 import re
+import ssl
+import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Literal
 
 from parse_source import ChapterSection, load_source_markdown, split_markdown_sections
 from schemas import BookManifest, KnowledgeCard, KnowledgeCardBundle, SupportedDomain, TypicalProblem
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ENV_PATH = REPO_ROOT / "backend" / ".env"
+
+
+def _load_backend_env_defaults() -> None:
+    if not BACKEND_ENV_PATH.exists():
+        return
+    for raw_line in BACKEND_ENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+def _infer_domain(source_path: Path, title: str) -> SupportedDomain:
+    haystack = f"{source_path.stem} {title}".lower()
+    if any(tok in haystack for tok in ("mysql", "innodb", "sql")):
+        return "mysql"
+    if "redis" in haystack:
+        return "redis"
+    if "kafka" in haystack:
+        return "kafka"
+    if any(tok in haystack for tok in ("linux", "shell", "性能之巅", "systems performance", "oom")):
+        return "linux_shell"
+    if any(tok in haystack for tok in ("ddia", "data-intensive", "数据密集", "系统设计", "distributed", "分布式")):
+        return "system_design"
+    if any(tok in haystack for tok in ("golang", "go语言", "go ")):
+        return "go"
+    return "python"
+
+
+def _chat_completion(
+    *,
+    base_url: str,
+    api_key: str,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    timeout: int = 90,
+) -> str:
+    endpoint = base_url.rstrip("/")
+    if not endpoint.endswith("/chat/completions"):
+        endpoint = f"{endpoint}/chat/completions"
+    payload: dict[str, object] = {
+        "model": model,
+        "temperature": 0.1,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    }
+    if "deepseek" in base_url.lower() or "deepseek" in model.lower():
+        payload["thinking"] = {"type": "disabled"}
+
+    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=body_bytes,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    raw_resp: str
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as resp:
+            raw_resp = resp.read().decode("utf-8")
+    except (urllib.error.URLError, ssl.SSLError):
+        # Fallback to system curl (uses macOS Keychain / corporate proxy CA natively)
+        proc = subprocess.run(
+            [
+                "curl",
+                "-sS",
+                "--max-time",
+                str(timeout),
+                "-X",
+                "POST",
+                endpoint,
+                "-H",
+                "Content-Type: application/json",
+                "-H",
+                f"Authorization: Bearer {api_key}",
+                "--data-binary",
+                "@-",
+            ],
+            input=body_bytes,
+            capture_output=True,
+            check=True,
+        )
+        raw_resp = proc.stdout.decode("utf-8")
+
+    data = json.loads(raw_resp)
+    if isinstance(data, dict) and data.get("error"):
+        raise RuntimeError(f"LLM API error: {data['error']}")
+    return str(data["choices"][0]["message"]["content"] or "").strip()
 
 SUBSECTION_RE = re.compile(r"^###\s+(.+)$", re.MULTILINE)
 BULLET_RE = re.compile(r"^[-*]\s+(.+)$")
@@ -152,7 +258,7 @@ def extract_card_llm(
     DeepTutor-inspired LLM extraction: transforms a parsed book chapter into a strict
     KnowledgeCard JSON (concepts, prerequisites, real engineering typicalProblems).
     """
-    from openai import OpenAI
+    _load_backend_env_defaults()
 
     api_key = os.getenv("PLANNER_MODEL_API_KEY") or os.getenv("MODEL_API_KEY") or os.getenv("ZHIXING_MODEL_API_KEY")
     base_url = (
@@ -170,7 +276,6 @@ def extract_card_llm(
     if not api_key:
         raise RuntimeError("LLM 模式需要设置 MODEL_API_KEY（或 PLANNER_MODEL_API_KEY / ZHIXING_MODEL_API_KEY）。")
 
-    client = OpenAI(api_key=api_key, base_url=base_url)
     card_id = section.metadata.get("id") or slugify_id(book.domain, section.section_title)
 
     system_prompt = (
@@ -178,7 +283,8 @@ def extract_card_llm(
         "请把给定的技术书籍章节抽取为严格合法的 JSON 对象，包含字段："
         '{"title": string, "summary": string, "keyConcepts": string[], "prerequisites": string[], '
         '"typicalProblems": [{"title": string, "symptom": string, "rootCause": string}], "tags": string[]}。'
-        "要求：忠实于原文技术事实；typicalProblems 必须是真实可复现的工程故障（现象+根因）；"
+        "要求：忠实于原文技术事实；summary 至少 20 字；keyConcepts 至少 2 项；"
+        "typicalProblems 至少 1 项且必须是真实可复现的工程故障（现象+根因，各至少 8 字）；"
         "只输出合法 JSON，不要附带 Markdown 代码围栏或多余文字。"
     )
     user_prompt = json.dumps(
@@ -192,36 +298,60 @@ def extract_card_llm(
         ensure_ascii=False,
     )
 
-    extra_body = {"thinking": {"type": "disabled"}} if "deepseek.com" in base_url.lower() else None
-    response = client.chat.completions.create(
-        model=model,
-        temperature=0.1,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        **(dict(extra_body=extra_body) if extra_body else {}),
-    )
-    raw = (response.choices[0].message.content or "").strip()
-    raw = re.sub(r"<think(?:ing)?>[\s\S]*?</(?:think|thinking)>", "", raw, flags=re.I).strip()
-    raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.I)
-    raw = re.sub(r"\s*```$", "", raw).strip()
-    parsed = json.loads(raw)
+    last_err: Exception | None = None
+    for attempt in range(2):
+        try:
+            raw = _chat_completion(
+                base_url=base_url,
+                api_key=api_key,
+                model=model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt if attempt == 0 else f"{user_prompt}\n\n上次输出解析失败，请严格输出单个纯 JSON 对象。",
+            )
+            raw = re.sub(r"<think(?:ing)?>[\s\S]*?</(?:think|thinking)>", "", raw, flags=re.I).strip()
+            raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.I)
+            raw = re.sub(r"\s*```$", "", raw).strip()
+            if not raw.startswith("{"):
+                start_idx = raw.find("{")
+                end_idx = raw.rfind("}")
+                if start_idx != -1 and end_idx > start_idx:
+                    raw = raw[start_idx : end_idx + 1]
+            parsed = json.loads(raw)
 
-    return KnowledgeCard(
-        id=card_id,
-        bookId=book.id,
-        bookTitle=book.title,
-        domain=book.domain,
-        chapterPath=section.chapter_path,
-        title=parsed.get("title") or section.section_title,
-        summary=parsed["summary"],
-        keyConcepts=parsed["keyConcepts"],
-        prerequisites=parsed.get("prerequisites", []),
-        typicalProblems=parsed["typicalProblems"],
-        sourceAnchor=section.source_anchor,
-        tags=parsed.get("tags") or [book.domain],
-    )
+            return KnowledgeCard(
+                id=card_id,
+                bookId=book.id,
+                bookTitle=book.title,
+                domain=book.domain,
+                chapterPath=section.chapter_path,
+                title=str(parsed.get("title") or section.section_title)[:200],
+                summary=str(parsed["summary"])[:1500],
+                keyConcepts=[str(x) for x in parsed.get("keyConcepts", []) if str(x).strip()][:16] or [section.section_title],
+                prerequisites=[str(x) for x in parsed.get("prerequisites", []) if str(x).strip()][:12],
+                typicalProblems=parsed["typicalProblems"][:6],
+                sourceAnchor=section.source_anchor[:200],
+                tags=[str(x) for x in parsed.get("tags", []) if str(x).strip()][:16] or [book.domain],
+            )
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+
+    raise RuntimeError(f"章节「{section.section_title}」LLM 抽取失败：{last_err}") from last_err
+
+
+def _dedupe_card_ids(cards: list[KnowledgeCard]) -> list[KnowledgeCard]:
+    seen: dict[str, int] = {}
+    result: list[KnowledgeCard] = []
+    for card in cards:
+        cid = card.id
+        if cid in seen:
+            seen[cid] += 1
+            suffix = f"-{seen[cid]}"
+            new_id = f"{cid[: 120 - len(suffix)]}{suffix}"
+            card = card.model_copy(update={"id": new_id})
+        else:
+            seen[cid] = 1
+        result.append(card)
+    return result
 
 
 def extract_bundle(
@@ -231,14 +361,18 @@ def extract_bundle(
     domain_override: SupportedDomain | None = None,
     book_id_override: str | None = None,
     book_title_override: str | None = None,
+    author_override: str | None = None,
+    workers: int = 4,
+    max_sections: int = 80,
 ) -> KnowledgeCardBundle:
+    is_pdf = source_path.suffix.lower() == ".pdf"
     meta, body = load_source_markdown(source_path)
-    domain = (domain_override or meta.get("domain") or "python")  # type: ignore[assignment]
-    book_id = book_id_override or meta.get("book_id") or slugify_id(str(domain), source_path.stem).replace(".", "-")
     book_title = book_title_override or meta.get("title") or source_path.stem
-    author = meta.get("author", "")
+    domain = (domain_override or meta.get("domain") or _infer_domain(source_path, book_title))  # type: ignore[assignment]
+    book_id = book_id_override or meta.get("book_id") or slugify_id(str(domain), source_path.stem).replace(".", "-")
+    author = author_override if author_override is not None else meta.get("author", "")
     version = meta.get("version", "1.0")
-    source_type = meta.get("source_type", "book")
+    source_type = meta.get("source_type", "pdf" if is_pdf else "book")
 
     book = BookManifest(
         id=book_id,
@@ -250,16 +384,22 @@ def extract_bundle(
         version=version,
     )
 
-    sections = split_markdown_sections(body)
+    sections = split_markdown_sections(body, is_pdf=is_pdf)
     if not sections:
         raise ValueError(f"未能从源文件解析出章节：{source_path}")
+    if max_sections > 0 and len(sections) > max_sections:
+        sections = sections[:max_sections]
 
-    cards: list[KnowledgeCard] = []
-    for section in sections:
-        card = extract_card_llm(section, book) if mode == "llm" else extract_card_heuristic(section, book)
-        cards.append(card)
+    if mode == "llm" and workers > 1 and len(sections) > 1:
+        with ThreadPoolExecutor(max_workers=min(workers, len(sections))) as pool:
+            cards = list(pool.map(lambda sec: extract_card_llm(sec, book), sections))
+    else:
+        cards = [
+            extract_card_llm(section, book) if mode == "llm" else extract_card_heuristic(section, book)
+            for section in sections
+        ]
 
-    return KnowledgeCardBundle(book=book, cards=cards)
+    return KnowledgeCardBundle(book=book, cards=_dedupe_card_ids(cards))
 
 
 def main() -> None:
@@ -270,6 +410,9 @@ def main() -> None:
     parser.add_argument("--domain", type=str, default=None)
     parser.add_argument("--book-id", type=str, default=None)
     parser.add_argument("--book-title", type=str, default=None)
+    parser.add_argument("--author", type=str, default=None)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--max-sections", type=int, default=80)
     args = parser.parse_args()
 
     bundle = extract_bundle(
@@ -278,6 +421,9 @@ def main() -> None:
         domain_override=args.domain,
         book_id_override=args.book_id,
         book_title_override=args.book_title,
+        author_override=args.author,
+        workers=args.workers,
+        max_sections=args.max_sections,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(bundle.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")

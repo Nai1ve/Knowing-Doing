@@ -13,7 +13,12 @@ import { DeepSeekWritingAgent } from './writing-agent.js'
 import { PlanningService } from './planning.js'
 import { CaseWorkspaceService } from './case-workspace-service.js'
 import { FixtureCaseBuilder, StagedModelCaseBuilder } from './case-builder.js'
-import { FakeWorkspaceRunnerClient, HttpWorkspaceRunnerClient } from './workspace-runner-client.js'
+import {
+  FakeWorkspaceRunnerClient,
+  FallbackWorkspaceRunnerClient,
+  HttpWorkspaceRunnerClient,
+  LocalSubprocessWorkspaceRunnerClient,
+} from './workspace-runner-client.js'
 import { DockerWorkspaceRuntimeAdapter } from './runtime-adapter.js'
 import { WorkspaceCompletionService } from './workspace-completion-service.js'
 import { SourceSnapshotService, ZhihuSourceContentProvider } from './case-source-snapshot.js'
@@ -59,7 +64,12 @@ const agentPlanningService = new AgentPlanningService(productRepository, new Dee
 agentPlanningService.recoverRoadmapGenerations()
 const workspaceRunner = config.workspaceRunnerFake
   ? new FakeWorkspaceRunnerClient()
-  : new HttpWorkspaceRunnerClient(config.workspaceRunnerUrl, config.workspaceRunnerToken, config.workspaceRunnerTimeoutMs)
+  : config.workspaceRunnerLocalFallback
+    ? new FallbackWorkspaceRunnerClient(
+        new HttpWorkspaceRunnerClient(config.workspaceRunnerUrl, config.workspaceRunnerToken, config.workspaceRunnerTimeoutMs),
+        new LocalSubprocessWorkspaceRunnerClient(),
+      )
+    : new HttpWorkspaceRunnerClient(config.workspaceRunnerUrl, config.workspaceRunnerToken, config.workspaceRunnerTimeoutMs)
 const workspaceRuntime = new DockerWorkspaceRuntimeAdapter(workspaceRunner)
 const caseBuilder = config.caseBuilderProvider === 'model' ? new StagedModelCaseBuilder(config) : new FixtureCaseBuilder()
 const workspaceCompletion = new WorkspaceCompletionService(productRepository, planningService, (runId) => { writingService.enqueueAutoDraft(runId) })

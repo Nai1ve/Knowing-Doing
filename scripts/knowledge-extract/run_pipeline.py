@@ -32,6 +32,12 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=None, help="Optional directory to write extracted JSON bundles")
     parser.add_argument("--db", type=Path, default=None, help="Optional SQLite DB path to import directly")
     parser.add_argument("--skeleton", type=Path, default=DEFAULT_SKELETON_PATH)
+    parser.add_argument("--domain", type=str, default=None, help="Override domain (mysql/redis/kafka/python/linux_shell/system_design/go)")
+    parser.add_argument("--book-id", type=str, default=None, help="Override book ID (single-file mode)")
+    parser.add_argument("--book-title", type=str, default=None, help="Override book title (single-file mode)")
+    parser.add_argument("--author", type=str, default=None, help="Override book author")
+    parser.add_argument("--workers", type=int, default=4, help="Concurrent LLM extraction workers")
+    parser.add_argument("--max-sections", type=int, default=80, help="Max sections to extract per book")
     args = parser.parse_args()
 
     sources = collect_sources(args.inputs)
@@ -40,7 +46,16 @@ def main() -> None:
 
     bundles: list[KnowledgeCardBundle] = []
     for source in sources:
-        bundle = extract_bundle(source, mode=args.mode)
+        bundle = extract_bundle(
+            source,
+            mode=args.mode,
+            domain_override=args.domain,  # type: ignore[arg-type]
+            book_id_override=args.book_id if len(sources) == 1 else None,
+            book_title_override=args.book_title if len(sources) == 1 else None,
+            author_override=args.author,
+            workers=args.workers,
+            max_sections=args.max_sections,
+        )
         bundles.append(bundle)
         if args.out_dir is not None:
             args.out_dir.mkdir(parents=True, exist_ok=True)

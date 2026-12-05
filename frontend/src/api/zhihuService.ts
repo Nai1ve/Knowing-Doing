@@ -47,8 +47,66 @@ export interface ZhihuQuestionsResponse {
   answers: Array<{ contentToken: string; url: string; summary: string }>
 }
 
+export interface ZhihuShowcaseArticle {
+  id?: string
+  provider: string
+  externalId: string
+  contentType: string
+  title: string
+  author: string
+  url: string
+  excerpt: string
+  voteUpCount: number
+  authorityLevel: string
+  rankingScore: number
+  query: string
+  rank: number
+  retrievedAt: string
+}
+
+export interface ZhihuShowcaseScenario {
+  scenarioId: string
+  act: string
+  domain: string
+  domainKey: 'redis' | 'mysql' | 'kafka' | 'linux_shell'
+  featured: boolean
+  labTitle: string
+  baguEssence: string
+  verifierTarget: string
+  zhidaPrompt: string
+  planningGoal: string
+  environmentKey: string
+  starterFilePath: string
+  starterPreview: string
+  articles: ZhihuShowcaseArticle[]
+}
+
+export interface ZhihuShowcaseResponse {
+  count: number
+  zhihuConfigured: boolean
+  workspaceEnabled: boolean
+  scenarios: ZhihuShowcaseScenario[]
+}
+
+export interface ZhihuShowcaseLaunchResponse {
+  scenarioId: string
+  caseId: string
+  workspaceRunId: string
+}
+
 export function getZhihuStatus(): Promise<ZhihuStatusResponse> {
   return request<ZhihuStatusResponse>('/product/zhihu/status')
+}
+
+export function getZhihuShowcase(): Promise<ZhihuShowcaseResponse> {
+  return request<ZhihuShowcaseResponse>('/product/zhihu/showcase')
+}
+
+export function launchZhihuShowcaseCase(scenarioId: string): Promise<ZhihuShowcaseLaunchResponse> {
+  return request<ZhihuShowcaseLaunchResponse>(`/product/zhihu/showcase/${encodeURIComponent(scenarioId)}/launch`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
 }
 
 export function searchZhihuSources(q: string, mode: 'zhihu' | 'global' = 'zhihu', count = 5): Promise<ZhihuSearchResponse> {

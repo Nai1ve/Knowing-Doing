@@ -4,6 +4,7 @@ import { parseCaseGenerationOutput, parseCaseSpec } from './case-schemas.js'
 import type { LabConfig } from './config.js'
 import { resolveEnvironmentCommand } from './environment-registry.js'
 import type { CaseBlueprint, CaseIntent, ReferenceSolution } from './product-types.js'
+import { matchZhihuShowcaseScenario } from './zhihu-showcase-cases.js'
 
 export type CaseBuilderAttemptPhase = 'intent' | 'blueprint' | 'generate' | 'repair'
 export type CaseBuilderAttemptStatus = 'running' | 'succeeded' | 'failed'
@@ -100,6 +101,13 @@ export class FixtureCaseBuilder implements CaseBuilderProvider {
       })
       input.onReferenceSolution?.({ files: [{ path: 'src/list_practice.py', content: "def mark_first_ready(items: list[str]) -> list[str]:\n    items[0] = 'ready'\n    return items\n" }], verificationCommands: ['pytest -q'] })
       return spec
+    }
+    const showcaseMatch = matchZhihuShowcaseScenario(
+      `${context}\n${input.context?.roadmapNode.title ?? ''}\n${input.source?.title ?? ''}`,
+    )
+    if (showcaseMatch) {
+      input.onReferenceSolution?.(showcaseMatch.built.referenceSolution)
+      return showcaseMatch.built.spec
     }
     const spec = parseCaseSpec({
       title: '订单汇总器中的边界条件修复',

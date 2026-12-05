@@ -143,7 +143,7 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
     }
     void gymBuildService.resume().catch((error) => console.error('[zhixing-gym] resume_unhandled', { error: error instanceof Error ? error.message : String(error) }))
   }
-  if (dependencies.zhihuOpenApi) registerZhihuProductRoutes(app, dependencies.zhihuOpenApi, dependencies.productRepository, dependencies.config.zhihuPdfParseEnabled)
+  if (dependencies.zhihuOpenApi) registerZhihuProductRoutes(app, dependencies.zhihuOpenApi, dependencies.productRepository, dependencies.config.zhihuPdfParseEnabled, caseWorkspaceService)
   if (dependencies.identityService && dependencies.config.signedDeviceSessionEnabled) registerIdentityRoutes(
     app, dependencies.identityService, dependencies.config.publicOrigin, dependencies.zhihuGateway,
     dependencies.config.zhihuOauthEnabled, dependencies.config.zhihuLoginRequired, dependencies.config.zhihuSourceSyncEnabled,

@@ -12,6 +12,7 @@ SupportedDomain = Literal[
     "linux_shell",
     "redis",
     "kafka",
+    "system_design",
     "nginx",
     "go",
     "postgresql",

@@ -69,6 +69,36 @@
         "linux.syscall-tracing-strace",
         "linux.systemd-journalctl-ops"
       ]
+    },
+    "kafka": {
+      "label": "Kafka 分布式消息队列与高吞吐实践",
+      "orderedTopics": [
+        "kafka.broker-topic-partition",
+        "kafka.producer-batch-acks",
+        "kafka.consumer-group-offset",
+        "kafka.rebalance-protocol-tuning",
+        "kafka.message-lag-diagnosis",
+        "kafka.idempotence-exactly-once",
+        "kafka.isr-high-watermark",
+        "kafka.log-segment-zero-copy",
+        "kafka.dead-letter-retry",
+        "kafka.ordering-partition-skew",
+        "kafka.kraft-controller-ops",
+        "kafka.monitoring-lag-metrics"
+      ]
+    },
+    "system_design": {
+      "label": "高并发分布式系统设计与数据密集型架构",
+      "orderedTopics": [
+        "sysdesign.cache-aside-singleflight",
+        "sysdesign.rate-limiting-backpressure",
+        "sysdesign.idempotency-distributed-tx",
+        "sysdesign.replication-consistency",
+        "sysdesign.partitioning-sharding",
+        "sysdesign.async-queue-decoupling",
+        "sysdesign.circuit-breaker-degradation",
+        "sysdesign.observability-slo"
+      ]
     }
   }
 }
