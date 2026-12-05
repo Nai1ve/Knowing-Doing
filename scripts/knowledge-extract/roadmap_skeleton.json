@@ -1,0 +1,74 @@
+{
+  "source": "Derived from kamranahmedse/developer-roadmap (roadmap.sh) Backend / SQL / Python / Linux tracks",
+  "version": "2.0",
+  "domains": {
+    "mysql": {
+      "label": "MySQL 关系型数据库与性能调优",
+      "orderedTopics": [
+        "mysql.storage-engine-innodb",
+        "mysql.btree-clustered-index",
+        "mysql.composite-index-leftmost",
+        "mysql.covering-index-backtable",
+        "mysql.slow-query-explain",
+        "mysql.index-invalidation-patterns",
+        "mysql.deep-pagination-optimization",
+        "mysql.transaction-acid-mvcc",
+        "mysql.row-lock-gap-lock",
+        "mysql.deadlock-analysis",
+        "mysql.redo-undo-binlog",
+        "mysql.replication-lag-ha"
+      ]
+    },
+    "redis": {
+      "label": "Redis 内存缓存与高并发实践",
+      "orderedTopics": [
+        "redis.data-structures-encoding",
+        "redis.single-thread-io-multiplexing",
+        "redis.ttl-expiration-eviction",
+        "redis.bigkey-hotkey-diagnosis",
+        "redis.slowlog-latency-troubleshooting",
+        "redis.cache-penetration-bloom",
+        "redis.cache-breakdown-mutex",
+        "redis.cache-avalanche-jitter",
+        "redis.cache-db-consistency",
+        "redis.rdb-aof-persistence",
+        "redis.distributed-lock-redlock",
+        "redis.pipeline-lua-atomicity"
+      ]
+    },
+    "python": {
+      "label": "Python 工程实践与性能优化",
+      "orderedTopics": [
+        "python.data-model-mutability",
+        "python.list-dict-complexity",
+        "python.iterator-generator-memory",
+        "python.closure-decorator-scope",
+        "python.context-manager-resources",
+        "python.exception-handling-design",
+        "python.typing-pydantic-validation",
+        "python.pytest-fixtures-mocking",
+        "python.gil-threading-multiprocessing",
+        "python.asyncio-event-loop",
+        "python.memory-gc-leak-profiling",
+        "python.cpu-profiling-cprofile"
+      ]
+    },
+    "linux_shell": {
+      "label": "Linux 系统排障与 Shell 工程能力",
+      "orderedTopics": [
+        "linux.filesystem-permissions-inode",
+        "linux.process-signals-zombie",
+        "linux.cpu-load-top-vmstat",
+        "linux.memory-oom-cache-swap",
+        "linux.disk-io-space-lsof",
+        "linux.network-ports-ss-netstat",
+        "linux.http-dns-curl-dig",
+        "linux.fd-ulimit-too-many-open-files",
+        "linux.text-pipeline-grep-awk-sed",
+        "linux.json-log-analysis-jq",
+        "linux.syscall-tracing-strace",
+        "linux.systemd-journalctl-ops"
+      ]
+    }
+  }
+}
