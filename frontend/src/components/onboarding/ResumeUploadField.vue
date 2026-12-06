@@ -16,9 +16,14 @@ function choose(event: Event) {
     emit('change', { file: null, valid: true })
     return
   }
-  if (!selected.name.toLowerCase().endsWith('.pdf') || (selected.type && selected.type !== 'application/pdf')) {
+  const lower = selected.name.toLowerCase()
+  const isPdf = lower.endsWith('.pdf')
+  const isMd = lower.endsWith('.md') || lower.endsWith('.markdown')
+  const validPdf = isPdf && (!selected.type || selected.type === 'application/pdf')
+  const validMd = isMd && (!selected.type || selected.type.startsWith('text/') || selected.type === 'application/octet-stream')
+  if (!validPdf && !validMd) {
     file.value = null
-    error.value = '简历只支持 PDF 文件'
+    error.value = '简历仅支持 PDF 或 Markdown (.md) 文件'
     emit('change', { file: null, valid: false })
     return
   }
@@ -36,9 +41,9 @@ function clear() {
 
 <template>
   <div class="resume-upload">
-    <div class="resume-heading"><div><span class="field-label">简历附件</span><small>可选 · 仅支持 PDF</small></div><FileText :size="15" aria-hidden="true" /></div>
+    <div class="resume-heading"><div><span class="field-label">简历附件</span><small>可选 · 支持 PDF / Markdown (.md)</small></div><FileText :size="15" aria-hidden="true" /></div>
     <div v-if="file || currentName" class="resume-file"><FileText :size="14" aria-hidden="true" /><span>{{ file?.name ?? currentName }}</span><button v-if="file" type="button" aria-label="移除简历" title="移除简历" @click="clear"><X :size="14" aria-hidden="true" /></button></div>
-    <label class="resume-picker" :class="{ disabled }"><Upload :size="14" aria-hidden="true" /><span>{{ currentName ? '替换 PDF 简历' : '选择 PDF 简历' }}</span><input ref="input" type="file" accept="application/pdf,.pdf" :disabled="disabled" @change="choose" /></label>
+    <label class="resume-picker" :class="{ disabled }"><Upload :size="14" aria-hidden="true" /><span>{{ currentName ? '替换 PDF / MD 简历' : '选择 PDF / MD 简历' }}</span><input ref="input" type="file" accept=".pdf,.md,.markdown,application/pdf,text/markdown,text/plain" :disabled="disabled" @change="choose" /></label>
     <p v-if="error" class="resume-error" role="alert">{{ error }}</p>
   </div>
 </template>

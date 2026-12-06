@@ -433,7 +433,7 @@ export interface ResumeAttachment {
   learnerId: string
   planningSessionId: string
   originalFilename: string
-  mimeType: 'application/pdf'
+  mimeType: 'application/pdf' | 'text/markdown'
   sizeBytes: number
   sha256: string
   parseStatus: 'pending' | 'processing' | 'ready' | 'failed'

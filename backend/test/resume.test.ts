@@ -76,6 +76,34 @@ describe('PlanningService learner resume documents', () => {
     await waitForStatus(repository, broken.id, 'failed')
   }))
 
+  it('accepts Markdown (.md) resumes synchronously as ready planning context and rejects invalid markdown', async () => withPlanning(async (service, repository) => {
+    const session = service.createSession('resume-md-learner', { goal: '冲刺高并发后端架构师', clientRequestId: 'resume-md-session' })
+    const mdContent = '# 个人简历\n\n- 熟练掌握 Python / Go / Redis / MySQL 索引优化\n- 主导过高并发缓存击穿 Singleflight 改造，P99 延迟从 840ms 降至 34ms\n'
+    const uploaded = await service.uploadResume('resume-md-learner', session.id, {
+      filename: 'engineer-resume.md',
+      mimetype: 'text/markdown',
+      file: Readable.from(Buffer.from(mdContent, 'utf-8')),
+      clientRequestId: 'resume-md-1',
+    })
+    expect(uploaded.mimeType).toBe('text/markdown')
+    expect(uploaded.parseStatus).toBe('ready')
+    expect(uploaded.includedInPlanningContext).toBe(true)
+    expect(uploaded.textLength).toBeGreaterThan(30)
+    expect(repository.getPlanningResumeContext(session.id, 'resume-md-learner')?.chunks[0]?.content).toContain('Singleflight')
+
+    await expect(service.uploadResume('resume-md-learner', session.id, {
+      filename: 'empty.md',
+      mimetype: 'text/plain',
+      file: Readable.from(Buffer.from('   \n  ', 'utf-8')),
+    })).rejects.toMatchObject({ code: 'resume_text_unavailable' })
+
+    await expect(service.uploadResume('resume-md-learner', session.id, {
+      filename: 'binary.md',
+      mimetype: 'text/markdown',
+      file: Readable.from(Buffer.from([0x00, 0xff, 0x01, 0x02])),
+    })).rejects.toMatchObject({ code: 'resume_pdf_only' })
+  }))
+
   it('identifies a scanned PDF without persisting it as resume context', async () => withPlanning(async (service, repository, storagePath) => {
     const session = service.createSession('resume-scan', { goal: '学习后端系统', clientRequestId: 'resume-scan-session' })
 

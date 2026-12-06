@@ -86,7 +86,7 @@ function profileEvidenceFrom(row: Row): ProfileEvidence {
 }
 
 function resumeAttachmentFrom(row: Row): ResumeAttachment {
-  return { id: text(row, 'id'), learnerId: text(row, 'learner_id'), planningSessionId: text(row, 'planning_session_id'), originalFilename: text(row, 'original_filename'), mimeType: 'application/pdf', sizeBytes: number(row, 'size_bytes'), sha256: text(row, 'sha256'), parseStatus: text(row, 'parse_status') as ResumeAttachment['parseStatus'], pageCount: number(row, 'page_count'), textLength: number(row, 'text_length'), parseError: nullableText(row, 'parse_error'), parseErrorCode: nullableText(row, 'parse_error_code'), parseProvider: nullableText(row, 'parse_provider') as 'zhihu' | 'local' | null, version: number(row, 'version'), includedAt: text(row, 'included_at'), includedInPlanningContext: text(row, 'parse_status') === 'ready', createdAt: text(row, 'created_at'), updatedAt: text(row, 'updated_at') }
+  return { id: text(row, 'id'), learnerId: text(row, 'learner_id'), planningSessionId: text(row, 'planning_session_id'), originalFilename: text(row, 'original_filename'), mimeType: text(row, 'mime_type') === 'text/markdown' ? 'text/markdown' : 'application/pdf', sizeBytes: number(row, 'size_bytes'), sha256: text(row, 'sha256'), parseStatus: text(row, 'parse_status') as ResumeAttachment['parseStatus'], pageCount: number(row, 'page_count'), textLength: number(row, 'text_length'), parseError: nullableText(row, 'parse_error'), parseErrorCode: nullableText(row, 'parse_error_code'), parseProvider: nullableText(row, 'parse_provider') as 'zhihu' | 'local' | null, version: number(row, 'version'), includedAt: text(row, 'included_at'), includedInPlanningContext: text(row, 'parse_status') === 'ready', createdAt: text(row, 'created_at'), updatedAt: text(row, 'updated_at') }
 }
 
 function diagnosticSessionFrom(row: Row, turns: DiagnosticTurn[], evidence: ProfileEvidence[]): DiagnosticSession {
@@ -629,14 +629,15 @@ export class ProductRepository {
     return this.getPlanningResumeAttachment(planningSessionId, learnerId)
   }
 
-  replaceLearnerResumeDocument(input: { id: string; learnerId: string; planningSessionId: string; clientRequestId: string; originalFilename: string; storedFilename: string; sizeBytes: number; sha256: string; pageCount: number; extractedText: string }): ResumeAttachment {
+  replaceLearnerResumeDocument(input: { id: string; learnerId: string; planningSessionId: string; clientRequestId: string; originalFilename: string; storedFilename: string; mimeType?: 'application/pdf' | 'text/markdown'; sizeBytes: number; sha256: string; pageCount: number; extractedText: string }): ResumeAttachment {
     const replay = this.getPlanningResumeByRequest(input.planningSessionId, input.learnerId, input.clientRequestId)
     if (replay) return replay
     const now = new Date().toISOString()
+    const mimeType = input.mimeType ?? 'application/pdf'
     this.db.transaction(() => {
       const version = number(this.db.prepare('SELECT COALESCE(MAX(version), 0) + 1 AS version FROM learner_resume_documents WHERE learner_id = ?').get(input.learnerId) as Row, 'version')
       this.db.prepare('UPDATE learner_resume_documents SET is_current = 0, updated_at = ? WHERE learner_id = ? AND is_current = 1').run(now, input.learnerId)
-      this.db.prepare("INSERT INTO learner_resume_documents(id, learner_id, original_filename, stored_filename, mime_type, size_bytes, sha256, parse_status, page_count, text_length, extracted_text, parse_error, version, is_current, created_at, updated_at) VALUES (?, ?, ?, ?, 'application/pdf', ?, ?, 'ready', ?, ?, ?, NULL, ?, 1, ?, ?)").run(input.id, input.learnerId, input.originalFilename, input.storedFilename, input.sizeBytes, input.sha256, input.pageCount, input.extractedText.length, input.extractedText, version, now, now)
+      this.db.prepare("INSERT INTO learner_resume_documents(id, learner_id, original_filename, stored_filename, mime_type, size_bytes, sha256, parse_status, page_count, text_length, extracted_text, parse_error, version, is_current, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, NULL, ?, 1, ?, ?)").run(input.id, input.learnerId, input.originalFilename, input.storedFilename, mimeType, input.sizeBytes, input.sha256, input.pageCount, input.extractedText.length, input.extractedText, version, now, now)
       this.db.prepare("UPDATE planning_session_resume_refs SET status = 'superseded' WHERE session_id = ? AND learner_id = ? AND status = 'current'").run(input.planningSessionId, input.learnerId)
       this.db.prepare("INSERT INTO planning_session_resume_refs(id, learner_id, session_id, document_id, document_version, client_request_id, status, included_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'current', ?, ?)").run(randomUUID(), input.learnerId, input.planningSessionId, input.id, version, input.clientRequestId, now, now)
     })()

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
+from html.parser import HTMLParser
+import posixpath
+import re
 from pathlib import Path
+from urllib.parse import unquote
+import xml.etree.ElementTree as ET
+import zipfile
 
 
 @dataclass
@@ -82,11 +87,235 @@ def pdf_to_markdown(pdf_path: Path) -> str:
         ) from exc
 
 
+class _EpubHtmlToMarkdownParser(HTMLParser):
+    """Lightweight stdlib HTML/XHTML -> structured Markdown converter for EPUB chapters."""
+
+    _SKIP_TAGS = {"script", "style", "svg", "head", "title"}
+    _HEADING_MAP = {"h1": "# ", "h2": "## ", "h3": "### ", "h4": "### "}
+    _BLOCK_BREAK_TAGS = {"p", "div", "li", "tr", "blockquote", "section", "article"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._chunks: list[str] = []
+        self._skip_depth = 0
+        self._in_pre = False
+        self._in_code = False
+        self._heading_prefix: str | None = None
+        self._heading_buf: list[str] = []
+        self._pre_buf: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth > 0:
+            return
+        if t in self._HEADING_MAP:
+            self._heading_prefix = self._HEADING_MAP[t]
+            self._heading_buf = []
+        elif t == "pre":
+            self._in_pre = True
+            self._pre_buf = []
+        elif t == "code" and not self._in_pre:
+            self._in_code = True
+            self._chunks.append("`")
+        elif t == "br":
+            if self._in_pre:
+                self._pre_buf.append("\n")
+            elif self._heading_prefix is not None:
+                self._heading_buf.append(" ")
+            else:
+                self._chunks.append("\n")
+        elif t == "li" and not self._in_pre:
+            self._chunks.append("\n- ")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+        if self._skip_depth > 0:
+            return
+        if t in self._HEADING_MAP and self._heading_prefix is not None:
+            heading_text = re.sub(r"\s+", " ", "".join(self._heading_buf)).strip()
+            if heading_text:
+                self._chunks.append(f"\n\n{self._heading_prefix}{heading_text}\n\n")
+            self._heading_prefix = None
+            self._heading_buf = []
+        elif t == "pre" and self._in_pre:
+            code_body = "".join(self._pre_buf).strip("\n")
+            if code_body.strip():
+                self._chunks.append(f"\n\n```\n{code_body}\n```\n\n")
+            self._in_pre = False
+            self._pre_buf = []
+        elif t == "code" and self._in_code:
+            self._chunks.append("`")
+            self._in_code = False
+        elif t in self._BLOCK_BREAK_TAGS and not self._in_pre:
+            self._chunks.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth > 0:
+            return
+        if self._in_pre:
+            self._pre_buf.append(data)
+            return
+        if self._heading_prefix is not None:
+            self._heading_buf.append(data)
+            return
+        cleaned = re.sub(r"[ \t\r\n]+", " ", data)
+        if cleaned:
+            self._chunks.append(cleaned)
+
+    def markdown(self) -> str:
+        raw = "".join(self._chunks)
+        lines = [line.rstrip() for line in raw.splitlines()]
+        collapsed: list[str] = []
+        blank_run = 0
+        for line in lines:
+            if not line.strip():
+                blank_run += 1
+                if blank_run <= 1:
+                    collapsed.append("")
+            else:
+                blank_run = 0
+                collapsed.append(line.strip() if not line.startswith("```") else line)
+        return "\n".join(collapsed).strip()
+
+
+def _local_tag(tag: str) -> str:
+    return tag.split("}", 1)[-1].lower()
+
+
+def _resolve_zip_path(base_dir: str, href: str) -> str:
+    clean_href = unquote(href.split("#", 1)[0]).strip()
+    if not clean_href:
+        return ""
+    joined = posixpath.join(base_dir, clean_href) if base_dir else clean_href
+    return posixpath.normpath(joined).lstrip("/")
+
+
+def _parse_epub_toc_titles(zf: zipfile.ZipFile, opf_dir: str, manifest_items: list[tuple[str, str, str]]) -> dict[str, str]:
+    href_to_title: dict[str, str] = {}
+    for _item_id, href, media_type in manifest_items:
+        full_path = _resolve_zip_path(opf_dir, href)
+        if not full_path or full_path not in zf.namelist():
+            continue
+        if "ncx" in media_type.lower() or full_path.lower().endswith(".ncx"):
+            try:
+                root = ET.fromstring(zf.read(full_path))
+            except ET.ParseError:
+                continue
+            ncx_dir = posixpath.dirname(full_path)
+            for el in root.iter():
+                if _local_tag(el.tag) != "navpoint":
+                    continue
+                label_text = ""
+                src_href = ""
+                for child in el:
+                    cname = _local_tag(child.tag)
+                    if cname == "navlabel":
+                        for sub in child.iter():
+                            if _local_tag(sub.tag) == "text" and sub.text:
+                                label_text = sub.text.strip()
+                                break
+                    elif cname == "content":
+                        src_href = child.attrib.get("src", "")
+                if label_text and src_href:
+                    target = _resolve_zip_path(ncx_dir, src_href)
+                    if target and target not in href_to_title:
+                        href_to_title[target] = label_text
+    return href_to_title
+
+
+def epub_to_markdown(epub_path: Path) -> tuple[dict[str, str], str]:
+    """Convert an EPUB 2 / EPUB 3 textbook archive into structured Markdown using Python stdlib only."""
+    meta: dict[str, str] = {"title": epub_path.stem, "source_type": "epub"}
+    with zipfile.ZipFile(epub_path, "r") as zf:
+        names = zf.namelist()
+        opf_path = ""
+        if "META-INF/container.xml" in names:
+            try:
+                container = ET.fromstring(zf.read("META-INF/container.xml"))
+                for el in container.iter():
+                    if _local_tag(el.tag) == "rootfile" and el.attrib.get("full-path"):
+                        opf_path = el.attrib["full-path"].strip()
+                        break
+            except ET.ParseError:
+                opf_path = ""
+        if not opf_path or opf_path not in names:
+            opf_candidates = [n for n in names if n.lower().endswith(".opf")]
+            opf_path = opf_candidates[0] if opf_candidates else ""
+
+        spine_paths: list[str] = []
+        href_to_toc_title: dict[str, str] = {}
+        if opf_path and opf_path in names:
+            opf_dir = posixpath.dirname(opf_path)
+            try:
+                opf_root = ET.fromstring(zf.read(opf_path))
+                manifest_by_id: dict[str, tuple[str, str]] = {}
+                manifest_items: list[tuple[str, str, str]] = []
+                for el in opf_root.iter():
+                    tag = _local_tag(el.tag)
+                    if tag == "title" and el.text and el.text.strip():
+                        meta["title"] = el.text.strip()
+                    elif tag == "creator" and el.text and el.text.strip() and "author" not in meta:
+                        meta["author"] = el.text.strip()
+                    elif tag == "item":
+                        item_id = el.attrib.get("id", "")
+                        href = el.attrib.get("href", "")
+                        media_type = el.attrib.get("media-type", "")
+                        if item_id and href:
+                            manifest_by_id[item_id] = (href, media_type)
+                            manifest_items.append((item_id, href, media_type))
+                href_to_toc_title = _parse_epub_toc_titles(zf, opf_dir, manifest_items)
+                for el in opf_root.iter():
+                    if _local_tag(el.tag) == "itemref":
+                        idref = el.attrib.get("idref", "")
+                        if idref in manifest_by_id:
+                            href, media_type = manifest_by_id[idref]
+                            full = _resolve_zip_path(opf_dir, href)
+                            is_html = (
+                                "html" in media_type.lower()
+                                or full.lower().endswith((".xhtml", ".html", ".htm"))
+                            )
+                            if is_html and full in names and full not in spine_paths:
+                                spine_paths.append(full)
+            except ET.ParseError:
+                pass
+
+        if not spine_paths:
+            spine_paths = sorted(n for n in names if n.lower().endswith((".xhtml", ".html", ".htm")))
+
+        md_parts: list[str] = []
+        for doc_path in spine_paths:
+            try:
+                raw_html = zf.read(doc_path).decode("utf-8", errors="replace")
+            except KeyError:
+                continue
+            parser = _EpubHtmlToMarkdownParser()
+            parser.feed(raw_html)
+            parser.close()
+            md = parser.markdown()
+            if not md:
+                continue
+            has_h1 = any(line.startswith("# ") for line in md.splitlines()[:6])
+            toc_title = href_to_toc_title.get(doc_path)
+            if not has_h1 and toc_title:
+                md = f"# {toc_title}\n\n{md}"
+            md_parts.append(md)
+
+    return meta, "\n\n".join(md_parts)
+
+
 def load_source_markdown(source_path: Path) -> tuple[dict[str, str], str]:
     suffix = source_path.suffix.lower()
     if suffix == ".pdf":
         markdown = pdf_to_markdown(source_path)
         return {"title": source_path.stem, "source_type": "pdf"}, markdown
+    if suffix == ".epub":
+        return epub_to_markdown(source_path)
     raw = source_path.read_text(encoding="utf-8")
     meta, body = parse_frontmatter(raw)
     meta.setdefault("source_type", "markdown")

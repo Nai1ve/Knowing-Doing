@@ -20,7 +20,7 @@ export function registerPlanningRoutes(app: FastifyInstance, service: PlanningSe
   app.post('/api/product/planning-sessions/:sessionId/resume', async (request, reply) => {
     const sessionId = String((request.params as { sessionId: string }).sessionId)
     const file = await request.file()
-    if (!file || file.fieldname !== 'resume') throw new LabError('resume_required', '请选择 PDF 格式的简历', 422)
+    if (!file || file.fieldname !== 'resume') throw new LabError('resume_required', '请选择 PDF 或 Markdown (.md) 格式的简历', 422)
     const learner = learnerId(request)
     if (!agent.isAgentSession(learner, sessionId)) throw new LabError('planning_not_found', '规划对话不存在', 404)
     const requestId = request.headers['x-client-request-id']

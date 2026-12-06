@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { uploadPlanningResume } from '@/api/planningService'
 import { usePlanningAgentStore } from '@/stores/planningAgent'
 import { useS3JourneyStore, type S3JobKey } from '@/stores/s3Journey'
 
@@ -63,6 +64,9 @@ const diagnosed = ref(false)
 const diagnosisScore = ref(0)
 const streamLog = ref('等待提交测评…')
 const launchingAgent = ref(false)
+const resumeFileInputRef = ref<HTMLInputElement | null>(null)
+const pendingResumeFile = ref<File | null>(null)
+const resumeImportHint = ref<string | null>(null)
 
 const visibleQuestions = computed(() => QUIZ_BANK.slice(0, quizMode.value))
 
@@ -89,6 +93,31 @@ const proficiencyBars = computed(() => {
 
 function loadSampleResume() {
   resumeKeywords.value = '熟悉 Python / Node.js，用过 Redis 与 MySQL，希望冲刺高并发后端或 AI 系统岗位'
+}
+
+async function handleQuickResumeImport(event: Event) {
+  const input = event.target as HTMLInputElement
+  const selected = input.files?.[0] ?? null
+  if (!selected) return
+  const lower = selected.name.toLowerCase()
+  const isMd = lower.endsWith('.md') || lower.endsWith('.markdown')
+  const isPdf = lower.endsWith('.pdf')
+  if (!isMd && !isPdf) {
+    resumeImportHint.value = '仅支持导入 .md / .markdown 或 .pdf 格式简历'
+    return
+  }
+  pendingResumeFile.value = selected
+  if (isMd) {
+    try {
+      const raw = (await selected.text()).replace(/^---[\s\S]*?---\s*/, '').replace(/[#*`>-]/g, ' ').replace(/\s+/g, ' ').trim()
+      resumeKeywords.value = raw.slice(0, 180)
+      resumeImportHint.value = `✓ 已读取 Markdown 简历《${selected.name}》（${raw.length} 字），开启深度规划时将自动附带上传`
+    } catch {
+      resumeImportHint.value = `✓ 已选中《${selected.name}》，开启深度规划时将自动上传`
+    }
+  } else {
+    resumeImportHint.value = `✓ 已选中 PDF 简历《${selected.name}》，点击「开启深度 AI 规划」将自动上传并解析`
+  }
 }
 
 function submitQuiz() {
@@ -121,6 +150,13 @@ async function launchDeepPlanningAgent() {
       : JOB_LABELS[targetJob.value].goal
     const session = await planning.start(goalText)
     if (session) {
+      if (pendingResumeFile.value) {
+        try {
+          await uploadPlanningResume(session.id, pendingResumeFile.value)
+        } catch {
+          // non-blocking; user can also re-upload inside PlanningView
+        }
+      }
       await router.push({ name: 'planning', params: { sessionId: session.id } })
     }
   } finally {
@@ -141,6 +177,16 @@ onMounted(() => {
         <h1 class="banner-h1">测出你的底层能力分布，推荐最适合的职业觉醒路线</h1>
       </div>
       <div class="banner-controls">
+        <input
+          ref="resumeFileInputRef"
+          type="file"
+          accept=".md,.markdown,.pdf,text/markdown,application/pdf"
+          class="sr-only-input"
+          @change="handleQuickResumeImport"
+        />
+        <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="resumeFileInputRef?.click()">
+          📄 导入 MD / PDF 简历
+        </button>
         <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="loadSampleResume">一键填入示例背景</button>
         <button type="button" class="s3-preset-chip" :class="{ active: quizMode === 6 }" @click="quizMode = 6">
           6 题快速测评
@@ -189,8 +235,9 @@ onMounted(() => {
               v-model="resumeKeywords"
               type="text"
               class="field-control"
-              placeholder="可点右上角一键填入示例背景"
+              placeholder="可点右上角导入 MD/PDF 简历或填入示例背景"
             />
+            <div v-if="resumeImportHint" class="resume-import-hint">{{ resumeImportHint }}</div>
           </div>
         </div>
 
@@ -469,5 +516,18 @@ onMounted(() => {
   margin: 4px 0 0;
   font-size: 11.5px;
   color: #b45309;
+}
+.sr-only-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.resume-import-hint {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--emerald-deep);
+  font-weight: 600;
 }
 </style>

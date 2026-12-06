@@ -107,17 +107,25 @@ export class PlanningService {
     const replay = this.repository.getPlanningResumeByRequest(sessionId, learnerId, clientRequestId)
     if (replay) return replay
     const filename = path.basename(input.filename).trim()
-    if (!filename.toLowerCase().endsWith('.pdf')) throw new LabError('resume_pdf_only', '简历只支持 PDF 文件', 422)
-    if (input.mimetype && input.mimetype !== 'application/pdf') throw new LabError('resume_pdf_only', '简历只支持 PDF 文件', 422)
+    const lowerName = filename.toLowerCase()
+    const isPdf = lowerName.endsWith('.pdf')
+    const isMarkdown = lowerName.endsWith('.md') || lowerName.endsWith('.markdown')
+    if (!isPdf && !isMarkdown) throw new LabError('resume_pdf_only', '简历仅支持 PDF 或 Markdown (.md) 文件', 422)
+    if (isPdf && input.mimetype && input.mimetype !== 'application/pdf') throw new LabError('resume_pdf_only', '简历只支持 PDF 文件', 422)
+    const allowedMarkdownMimes = new Set(['', 'text/markdown', 'text/x-markdown', 'text/plain', 'application/octet-stream'])
+    if (isMarkdown && input.mimetype && !allowedMarkdownMimes.has(input.mimetype.toLowerCase().split(';')[0].trim())) {
+      throw new LabError('resume_pdf_only', 'Markdown 简历文件类型无效', 422)
+    }
 
     await mkdir(this.resumeStoragePath, { recursive: true })
     const id = randomUUID()
     const temporaryPath = path.join(this.resumeStoragePath, `${id}.uploading`)
-    const storedFilename = `${id}.pdf`
+    const storedFilename = isMarkdown ? `${id}.md` : `${id}.pdf`
     const storedPath = path.join(this.resumeStoragePath, storedFilename)
     const output = fs.createWriteStream(temporaryPath, { flags: 'wx', mode: 0o600 })
     const hash = createHash('sha256')
     let header = Buffer.alloc(0)
+    const markdownChunks: Buffer[] = []
     let sizeBytes = 0
 
     try {
@@ -125,7 +133,8 @@ export class PlanningService {
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
         sizeBytes += buffer.byteLength
         if (sizeBytes > this.resumeMaxBytes) throw new LabError('resume_too_large', `简历不能超过 ${Math.floor(this.resumeMaxBytes / 1024 / 1024)} MB`, 422)
-        if (header.length < 5) header = Buffer.concat([header, buffer]).subarray(0, 5)
+        if (isPdf && header.length < 5) header = Buffer.concat([header, buffer]).subarray(0, 5)
+        if (isMarkdown) markdownChunks.push(buffer)
         hash.update(buffer)
         if (!output.write(buffer)) await once(output, 'drain')
       }
@@ -134,11 +143,36 @@ export class PlanningService {
         output.once('finish', resolve)
         output.end()
       })
-      if (header.toString('ascii') !== '%PDF-') throw new LabError('resume_pdf_only', '文件内容不是有效的 PDF', 422)
+      if (isPdf) {
+        if (header.toString('ascii') !== '%PDF-') throw new LabError('resume_pdf_only', '文件内容不是有效的 PDF', 422)
+        await rename(temporaryPath, storedPath)
+        const attachment = this.repository.createPendingResumeDocument({ id, learnerId, planningSessionId: sessionId, clientRequestId, originalFilename: filename, storedFilename, sizeBytes, sha256: hash.digest('hex') })
+        queueMicrotask(() => { void this.parsePendingResume(id) })
+        return attachment
+      }
+      const fullBuffer = Buffer.concat(markdownChunks)
+      if (fullBuffer.includes(0)) throw new LabError('resume_pdf_only', '文件内容不是有效的 Markdown 文本', 422)
+      let extractedText: string
+      try {
+        extractedText = new TextDecoder('utf-8', { fatal: true }).decode(fullBuffer).replace(/\r\n/g, '\n').trim()
+      } catch {
+        throw new LabError('resume_pdf_only', 'Markdown 简历需要 UTF-8 编码文本', 422)
+      }
+      if (!extractedText) throw new LabError('resume_text_unavailable', 'Markdown 简历中没有可提取的文本内容', 422)
       await rename(temporaryPath, storedPath)
-      const attachment = this.repository.createPendingResumeDocument({ id, learnerId, planningSessionId: sessionId, clientRequestId, originalFilename: filename, storedFilename, sizeBytes, sha256: hash.digest('hex') })
-      queueMicrotask(() => { void this.parsePendingResume(id) })
-      return attachment
+      return this.repository.replaceLearnerResumeDocument({
+        id,
+        learnerId,
+        planningSessionId: sessionId,
+        clientRequestId,
+        originalFilename: filename,
+        storedFilename,
+        mimeType: 'text/markdown',
+        sizeBytes,
+        sha256: hash.digest('hex'),
+        pageCount: Math.max(1, Math.ceil(extractedText.length / 1800)),
+        extractedText,
+      })
     } catch (error) {
       output.destroy()
       await Promise.all([rm(temporaryPath, { force: true }), rm(storedPath, { force: true })])
@@ -174,8 +208,9 @@ export class PlanningService {
         if (now - fileStat.mtimeMs > uploadTempMaxAgeMs) { await rm(filePath, { force: true }); removedFiles.push(entry) }
         continue
       }
-      if (!entry.endsWith('.pdf') || !referenced.has(entry)) {
-        if (!entry.endsWith('.pdf')) continue
+      const isManagedResume = entry.endsWith('.pdf') || entry.endsWith('.md')
+      if (!isManagedResume || !referenced.has(entry)) {
+        if (!isManagedResume) continue
         await rm(filePath, { force: true }); removedFiles.push(entry)
         continue
       }

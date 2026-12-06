@@ -16,6 +16,8 @@ SupportedDomain = Literal[
     "nginx",
     "go",
     "postgresql",
+    "ai_engineering",
+    "embedded",
 ]
 
 
@@ -63,7 +65,7 @@ class BookManifest(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     domain: SupportedDomain
     author: str = Field(default="")
-    sourceType: Literal["book", "official_docs", "handbook", "markdown", "pdf"] = "book"
+    sourceType: Literal["book", "official_docs", "handbook", "markdown", "pdf", "epub"] = "book"
     sourcePath: str = Field(default="")
     version: str = Field(default="1.0")
 

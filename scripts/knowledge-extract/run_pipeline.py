@@ -15,7 +15,7 @@ def collect_sources(inputs: list[Path]) -> list[Path]:
     files: list[Path] = []
     for item in inputs:
         if item.is_dir():
-            files.extend(sorted(p for p in item.iterdir() if p.suffix.lower() in {".md", ".pdf"}))
+            files.extend(sorted(p for p in item.iterdir() if p.suffix.lower() in {".md", ".markdown", ".pdf", ".epub"}))
         elif item.is_file():
             files.append(item)
         else:
@@ -27,7 +27,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="End-to-end DeepTutor-inspired textbook -> KnowledgeCard -> roadmap validation -> SQLite pipeline."
     )
-    parser.add_argument("inputs", nargs="+", type=Path, help="Input Markdown/PDF files or directories")
+    parser.add_argument("inputs", nargs="+", type=Path, help="Input Markdown/PDF/EPUB files or directories")
     parser.add_argument("--mode", choices=["heuristic", "llm"], default="heuristic")
     parser.add_argument("--out-dir", type=Path, default=None, help="Optional directory to write extracted JSON bundles")
     parser.add_argument("--db", type=Path, default=None, help="Optional SQLite DB path to import directly")
@@ -42,7 +42,7 @@ def main() -> None:
 
     sources = collect_sources(args.inputs)
     if not sources:
-        raise RuntimeError("未找到任何 .md 或 .pdf 输入文件。")
+        raise RuntimeError("未找到任何 .md、.pdf 或 .epub 输入文件。")
 
     bundles: list[KnowledgeCardBundle] = []
     for source in sources:

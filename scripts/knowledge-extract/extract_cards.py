@@ -46,6 +46,10 @@ def _infer_domain(source_path: Path, title: str) -> SupportedDomain:
         return "linux_shell"
     if any(tok in haystack for tok in ("ddia", "data-intensive", "数据密集", "系统设计", "distributed", "分布式")):
         return "system_design"
+    if any(tok in haystack for tok in ("llm", "agent", "rag", "大模型", "深度学习", "ai engineering", "pytorch", "transformer")):
+        return "ai_engineering"
+    if any(tok in haystack for tok in ("rtos", "freertos", "嵌入式", "stm32", "单片机", "驱动", "arm", "ringbuffer")):
+        return "embedded"
     if any(tok in haystack for tok in ("golang", "go语言", "go ")):
         return "go"
     return "python"
@@ -365,14 +369,16 @@ def extract_bundle(
     workers: int = 4,
     max_sections: int = 80,
 ) -> KnowledgeCardBundle:
-    is_pdf = source_path.suffix.lower() == ".pdf"
+    suffix = source_path.suffix.lower()
+    is_structured_book = suffix in {".pdf", ".epub"}
     meta, body = load_source_markdown(source_path)
     book_title = book_title_override or meta.get("title") or source_path.stem
     domain = (domain_override or meta.get("domain") or _infer_domain(source_path, book_title))  # type: ignore[assignment]
     book_id = book_id_override or meta.get("book_id") or slugify_id(str(domain), source_path.stem).replace(".", "-")
     author = author_override if author_override is not None else meta.get("author", "")
     version = meta.get("version", "1.0")
-    source_type = meta.get("source_type", "pdf" if is_pdf else "book")
+    default_source_type = "epub" if suffix == ".epub" else "pdf" if suffix == ".pdf" else "book"
+    source_type = meta.get("source_type", default_source_type)
 
     book = BookManifest(
         id=book_id,
@@ -384,7 +390,7 @@ def extract_bundle(
         version=version,
     )
 
-    sections = split_markdown_sections(body, is_pdf=is_pdf)
+    sections = split_markdown_sections(body, is_pdf=is_structured_book)
     if not sections:
         raise ValueError(f"未能从源文件解析出章节：{source_path}")
     if max_sections > 0 and len(sections) > max_sections:
