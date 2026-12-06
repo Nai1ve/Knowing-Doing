@@ -1,29 +1,67 @@
 :root {
   color-scheme: light;
-  --chrome: #20272e;
-  --chrome-soft: #2c363e;
-  --chrome-line: #3c4650;
-  --paper: #fbfaf4;
-  --paper-deep: #f0efe7;
-  --paper-muted: #f4f3eb;
-  --ink: #20262a;
-  --muted: #6f7874;
-  --line: #c9ccc5;
-  --line-soft: #dfdfd6;
-  --blue: #304bd2;
-  --blue-deep: #263faf;
-  --blue-soft: #e6e8fb;
+
+  /* S3 Indigo-Glass Palette */
+  --nav-bg-1: #121738;
+  --nav-bg-2: #1c2454;
+  --ide-bg: #15192c;
+  --ide-bar: #1c2138;
+  --ide-border: #2a3150;
+  --ide-gutter: #667399;
+
+  --canvas: #eef1fb;
+  --card-bg: rgba(255, 255, 255, 0.92);
+  --card-solid: #ffffff;
+  --card-tint: #f4f6ff;
+  --border-glass: rgba(255, 255, 255, 0.95);
+  --border-soft: #e2e6f5;
+  --border-strong: #cdd4ec;
+
+  --ink: #161b33;
+  --ink-soft: #3a4263;
+  --muted: #6e7799;
+  --indigo: #4b5dff;
+  --indigo-deep: #3948db;
+  --indigo-soft: #ecefff;
+  --violet: #7b61ff;
+  --emerald: #10b981;
+  --emerald-deep: #059669;
+  --emerald-soft: #e9fbf3;
+  --amber: #f59e0b;
+  --amber-soft: #fff6e6;
+  --coral: #ef4444;
+  --coral-soft: #fef0f0;
+  --zhihu: #0066ff;
+  --zhihu-soft: #e9f2ff;
+
+  --shadow-card: 0 12px 34px rgba(42, 54, 128, 0.07), 0 2px 6px rgba(42, 54, 128, 0.03);
+  --shadow-btn: 0 6px 18px rgba(75, 93, 255, 0.34);
+  --shadow-modal: 0 24px 64px rgba(18, 23, 56, 0.28);
+
+  /* Legacy aliases harmonized to S3 indigo-glass surfaces */
+  --chrome: #121738;
+  --chrome-soft: #1c2454;
+  --chrome-line: #2a3150;
+  --paper: #f7f9ff;
+  --paper-deep: #eef1fb;
+  --paper-muted: #f4f6ff;
+  --line: #d7ddf2;
+  --line-soft: #e6eaf8;
+  --blue: #4b5dff;
+  --blue-deep: #3948db;
+  --blue-soft: #ecefff;
   --lavender: #f2f1fb;
-  --lavender-line: #8f91b5;
-  --orange: #d27b50;
-  --orange-soft: #f4eee5;
-  --green: #5d9071;
-  --green-soft: #edf4ee;
-  --red: #b9594f;
-  --red-soft: #faefec;
-  --white: #fff;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --serif: Georgia, "Noto Serif SC", "Songti SC", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --shadow-window: 0 18px 45px rgba(24, 30, 40, .18);
+  --lavender-line: #9da6e8;
+  --orange: #f59e0b;
+  --orange-soft: #fff6e6;
+  --green: #059669;
+  --green-soft: #e9fbf3;
+  --red: #ef4444;
+  --red-soft: #fef0f0;
+  --white: #ffffff;
+
+  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  --serif: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --shadow-window: 0 18px 45px rgba(24, 30, 64, 0.16);
 }
