@@ -27,6 +27,9 @@ import LiveSensingTutor from '@/components/s3/LiveSensingTutor.vue'
 import S3InteractiveTerminal from '@/components/s3/S3InteractiveTerminal.vue'
 import CodeHighlightEditor from '@/components/s3/CodeHighlightEditor.vue'
 import MarkdownContent from '@/components/learning/MarkdownContent.vue'
+import HoloCard from '@/components/ui/HoloCard.vue'
+import PillActionNav, { type PillActionItem } from '@/components/ui/PillActionNav.vue'
+import StarBorder from '@/components/ui/StarBorder.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -248,6 +251,40 @@ const activeScenario = computed<ZhihuShowcaseScenario>(
 )
 
 const visibleArticles = computed(() => activeScenario.value.articles.slice(0, 3))
+
+const heroActionItems = computed<PillActionItem[]>(() => [
+  {
+    id: 'warmup',
+    label: '🚀 接受挑战 · 先用直答吃透原理 →',
+    tone: 'primary',
+    starColor: '#7c3aed',
+    starAltColor: '#f59e0b',
+  },
+  {
+    id: 'workbench',
+    label: '⚡ 跳过预热，直接写代码',
+    tone: 'secondary',
+    starColor: '#4f46e5',
+    starAltColor: '#06b6d4',
+  },
+  {
+    id: 'scenarios',
+    label: `🔍 搜知乎问题 / 换案例 (${scenarios.value.length})`,
+    tone: 'secondary',
+    starColor: '#2563eb',
+    starAltColor: '#a855f7',
+  },
+])
+
+function handleHeroActionSelect(actionId: string) {
+  if (actionId === 'warmup') {
+    void enterWarmupAndPrelaunch()
+  } else if (actionId === 'workbench') {
+    void enterWorkbench()
+  } else if (actionId === 'scenarios') {
+    envModalRef.value?.open()
+  }
+}
 
 const scenarioContextForZhida = computed(() =>
   visibleArticles.value.map((a) => `《${a.title}》(${a.author}): ${a.excerpt.slice(0, 1500)}`).join('\n'),
@@ -943,16 +980,24 @@ onMounted(async () => {
 
       <!-- Step 2: Curated Zhihu Source Articles FIRST -->
       <div class="intro-sources-grid">
-        <article v-for="(art, idx) in visibleArticles" :key="art.externalId || idx" class="intro-zhihu-card">
-          <div class="intro-zhihu-meta">
-            <span>知乎原帖 #{{ idx + 1 }}</span>
-            <span>{{ art.author || '知乎专栏' }} · {{ art.voteUpCount ? `${art.voteUpCount} 赞` : '高赞实录' }}</span>
-          </div>
-          <h3>
-            <a :href="art.url" target="_blank" rel="noopener noreferrer">{{ art.title }} ↗</a>
-          </h3>
-          <p>{{ art.excerpt }}</p>
-        </article>
+        <HoloCard
+          v-for="(art, idx) in visibleArticles"
+          :key="art.externalId || idx"
+          variant="article"
+          :radius="16"
+          class="intro-zhihu-holo"
+        >
+          <article class="intro-zhihu-card">
+            <div class="intro-zhihu-meta">
+              <span class="intro-zhihu-badge">知乎原帖 #{{ idx + 1 }}</span>
+              <span class="intro-zhihu-author">{{ art.author || '知乎专栏' }} · {{ art.voteUpCount ? `${art.voteUpCount} 赞` : '高赞实录' }}</span>
+            </div>
+            <h3>
+              <a :href="art.url" target="_blank" rel="noopener noreferrer">{{ art.title }} ↗</a>
+            </h3>
+            <p>{{ art.excerpt }}</p>
+          </article>
+        </HoloCard>
       </div>
 
       <!-- Step 3: Synthesis Bridge -->
@@ -962,42 +1007,36 @@ onMounted(async () => {
       </div>
 
       <!-- Step 4: Challenge Spotlight Card -->
-      <section class="challenge-hero">
-        <div class="challenge-hero-main">
-          <div class="hero-badges">
-            <span class="hero-domain-pill">{{ activeScenario.domain }}</span>
-            <span class="hero-xp-pill">通关奖励 +150 EXP · 点亮技能树</span>
+      <HoloCard variant="hero" :radius="22" class="challenge-hero-holo">
+        <section class="challenge-hero">
+          <div class="challenge-hero-main">
+            <div class="hero-badges">
+              <span class="hero-domain-pill">{{ activeScenario.domain }}</span>
+              <span class="hero-xp-pill">✦ 通关奖励 +150 EXP · 点亮技能树</span>
+            </div>
+            <h2 class="hero-title">{{ activeScenario.labTitle }}</h2>
+            <p class="hero-desc">{{ activeScenario.baguEssence }}</p>
+            <div class="hero-actions">
+              <PillActionNav :items="heroActionItems" @select="handleHeroActionSelect" />
+            </div>
           </div>
-          <h2 class="hero-title">{{ activeScenario.labTitle }}</h2>
-          <p class="hero-desc">{{ activeScenario.baguEssence }}</p>
-          <div class="hero-actions">
-            <button type="button" class="s3-btn s3-btn-primary s3-btn-pill enter-btn" @click="enterWarmupAndPrelaunch">
-              🚀 接受挑战 · 先用直答吃透原理 →
-            </button>
-            <button type="button" class="hero-ghost-btn" @click="enterWorkbench">
-              ⚡ 跳过预热，直接写代码
-            </button>
-            <button type="button" class="hero-ghost-btn" @click="envModalRef?.open()">
-              🔍 搜知乎问题 / 换案例 ({{ scenarios.length }})
-            </button>
-          </div>
-        </div>
 
-        <dl class="challenge-targets">
-          <div class="target-row">
-            <dt>核心验收红线</dt>
-            <dd>{{ activeScenario.verifierTarget }}</dd>
-          </div>
-          <div class="target-row">
-            <dt>手写目标文件</dt>
-            <dd><code>{{ activeScenario.starterFilePath }}</code></dd>
-          </div>
-          <div class="target-row">
-            <dt>实测验证方式</dt>
-            <dd>真实沙箱压测（支持 Python / C++17 / C11 / Java 17）</dd>
-          </div>
-        </dl>
-      </section>
+          <dl class="challenge-targets">
+            <div class="target-row">
+              <dt>核心验收红线</dt>
+              <dd>{{ activeScenario.verifierTarget }}</dd>
+            </div>
+            <div class="target-row">
+              <dt>手写目标文件</dt>
+              <dd><code>{{ activeScenario.starterFilePath }}</code></dd>
+            </div>
+            <div class="target-row">
+              <dt>实测验证方式</dt>
+              <dd>真实沙箱压测（支持 Python / C++17 / C11 / Java 17）</dd>
+            </div>
+          </dl>
+        </section>
+      </HoloCard>
 
       <!-- Step 5: Compact 3-Step Flow Bar -->
       <div class="learning-steps" aria-label="三步实战闭环">
@@ -1018,7 +1057,8 @@ onMounted(async () => {
 
     <!-- BEAT 1.5: INLINE ZHIHU ZHIDA PRINCIPLE WARMUP -->
     <div v-else-if="s3.labStage === 'warmup'" class="warmup-stage">
-      <div class="s3-glass-card warmup-card">
+      <StarBorder color="#7c3aed" alt-color="#f59e0b" :thickness="2.5" :radius="22" speed="3.8s" entry-burst>
+        <div class="s3-glass-card warmup-card star-framed-card">
         <div class="warmup-head">
           <div>
             <span class="s3-preset-chip active">STEP 01 · 知乎直答原理预热</span>
@@ -1094,7 +1134,8 @@ onMounted(async () => {
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      </StarBorder>
     </div>
 
     <!-- BEAT 2 & 3: FOCUSED WORKBENCH STAGE -->
@@ -1151,7 +1192,8 @@ onMounted(async () => {
 
         <div v-if="errorBanner" class="error-banner" role="alert">{{ errorBanner }}</div>
 
-        <section class="s3-glass-card">
+        <StarBorder color="#4f46e5" alt-color="#06b6d4" :thickness="2.5" :radius="22" speed="4.2s" entry-burst>
+          <section class="s3-glass-card star-framed-card">
           <div class="card-head">
             <h3 class="card-head-title">
               <span class="icon-badge">&lt;/&gt;</span>
@@ -1212,7 +1254,8 @@ onMounted(async () => {
               {{ running ? '⏳ 沙箱压测执行中…' : `▶ 运行实测验证 (${verificationCommand})` }}
             </button>
           </div>
-        </section>
+          </section>
+        </StarBorder>
 
         <S3InteractiveTerminal
           :workspace-run-id="workspace?.workspace.id ?? null"
@@ -1380,22 +1423,41 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px;
+  padding: 5px 14px;
   border-radius: 999px;
-  background: var(--indigo-soft);
-  border: 1px solid var(--border-strong);
-  color: var(--indigo-deep);
-  font-family: var(--mono);
-  font-size: 11.5px;
+  background: linear-gradient(180deg, #ffffff 0%, #ebf6ff 100%);
+  border: 1px solid rgba(14, 165, 233, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.95);
+  color: #0369a1;
+  font-family: var(--sans);
+  font-size: 12px;
   font-weight: 700;
-  margin-bottom: 10px;
+  letter-spacing: 0.05em;
+  margin-bottom: 12px;
+  box-shadow:
+    0 6px 16px -4px rgba(14, 165, 233, 0.2),
+    0 2px 4px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+:root[data-theme="dark"] .intro-eyebrow {
+  background: linear-gradient(180deg, rgba(30, 58, 95, 0.85) 0%, rgba(15, 34, 62, 0.92) 100%);
+  border-color: rgba(56, 189, 248, 0.38);
+  border-top-color: rgba(125, 211, 252, 0.5);
+  color: #7dd3fc;
+  box-shadow:
+    0 8px 20px -4px rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(56, 189, 248, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .intro-hero-head h1 {
   margin: 0 0 8px;
-  font-size: clamp(24px, 3vw, 34px);
+  font-family: var(--display);
+  font-size: clamp(25px, 3.1vw, 35px);
   font-weight: 800;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.02em;
+  line-height: 1.26;
   color: var(--ink);
 }
 
@@ -1404,13 +1466,15 @@ onMounted(async () => {
   max-width: 680px;
   color: var(--ink-soft);
   font-size: 14.5px;
+  font-weight: 450;
 }
 
 .intro-sources-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 16px;
+  margin-bottom: 18px;
+  align-items: stretch;
 }
 
 @media (max-width: 900px) {
@@ -1419,54 +1483,109 @@ onMounted(async () => {
   }
 }
 
-.intro-zhihu-card {
-  background: var(--card-solid);
-  border: 1px solid var(--border-soft);
-  border-radius: 16px;
-  padding: 14px 16px;
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  transition: transform 0.15s, border-color 0.15s;
+.intro-zhihu-holo {
+  height: 100%;
 }
 
-.intro-zhihu-card:hover {
-  transform: translateY(-2px);
-  border-color: #9cb2ff;
+.intro-zhihu-card {
+  position: relative;
+  background: transparent;
+  border: none;
+  border-radius: 14px;
+  padding: 16px 18px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  cursor: pointer;
 }
 
 .intro-zhihu-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  font-family: var(--mono);
-  color: var(--zhihu);
+  gap: 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #0369a1;
+}
+
+:root[data-theme="dark"] .intro-zhihu-meta {
+  color: #7dd3fc;
+}
+
+.intro-zhihu-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.11);
+  border: 1px solid rgba(14, 165, 233, 0.28);
+  color: #0369a1;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme="dark"] .intro-zhihu-badge {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.34);
+  color: #bae6fd;
+}
+
+.intro-zhihu-author {
+  color: #0284c7;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="dark"] .intro-zhihu-author {
+  color: #93c5fd;
 }
 
 .intro-zhihu-card h3 {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.4;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.46;
+  letter-spacing: -0.01em;
 }
 
 .intro-zhihu-card h3 a {
   color: var(--ink);
   text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.intro-zhihu-card h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
 }
 
 .intro-zhihu-card h3 a:hover {
-  color: var(--zhihu);
+  color: #0284c7;
   text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+:root[data-theme="dark"] .intro-zhihu-card h3 a:hover {
+  color: #7dd3fc;
 }
 
 .intro-zhihu-card p {
   margin: 0;
-  font-size: 12.4px;
-  color: var(--muted);
-  line-height: 1.55;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--ink-soft);
+  line-height: 1.65;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -1477,28 +1596,45 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin: 4px 0 14px;
+  margin: 6px 0 16px;
 }
 
 .synthesis-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px;
+  padding: 7px 18px;
   border-radius: 999px;
-  background: var(--indigo-soft);
-  border: 1px solid var(--hero-border);
-  color: var(--indigo-deep);
-  font-size: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(243, 238, 255, 0.94) 100%);
+  border: 1px solid rgba(124, 58, 237, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.95);
+  color: var(--hero-accent-deep);
+  font-family: var(--sans);
+  font-size: 12.5px;
   font-weight: 700;
-  box-shadow: 0 4px 12px rgba(0, 96, 229, 0.08);
+  letter-spacing: 0.01em;
+  box-shadow:
+    0 10px 24px -6px rgba(124, 58, 237, 0.2),
+    0 3px 6px -1px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-theme="dark"] .synthesis-pill {
+  background: linear-gradient(180deg, rgba(42, 32, 82, 0.92) 0%, rgba(24, 21, 56, 0.96) 100%);
+  border-color: rgba(167, 139, 250, 0.36);
+  border-top-color: rgba(216, 180, 254, 0.5);
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.52),
+    0 0 18px rgba(139, 92, 246, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .synthesis-arrow {
-  color: var(--indigo);
+  color: var(--hero-accent);
   font-size: 18px;
+  font-weight: 700;
   line-height: 1.1;
-  margin: 3px 0;
+  margin: 4px 0 0;
 }
 
 .challenge-spotlight {
@@ -1741,11 +1877,15 @@ onMounted(async () => {
 }
 
 .problem-strip {
-  background: linear-gradient(120deg, #ffffff 0%, #f3f6ff 100%);
-  border: 1px solid #d8e0ff;
+  background: linear-gradient(180deg, #ffffff 0%, #f3f7ff 100%);
+  border: 1px solid #d5e2f7;
+  border-top-color: rgba(255, 255, 255, 0.96);
   border-radius: 18px;
-  padding: 14px 18px;
-  box-shadow: var(--shadow-card);
+  padding: 15px 20px;
+  box-shadow:
+    0 12px 26px -8px rgba(15, 23, 42, 0.1),
+    0 3px 8px -2px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1753,16 +1893,33 @@ onMounted(async () => {
   gap: 12px;
 }
 
+:root[data-theme="dark"] .problem-strip {
+  background: linear-gradient(135deg, rgba(25, 34, 66, 0.96) 0%, rgba(16, 23, 46, 0.98) 100%);
+  border-color: rgba(129, 140, 248, 0.28);
+  border-top-color: rgba(165, 180, 252, 0.42);
+  box-shadow:
+    0 16px 34px -6px rgba(0, 0, 0, 0.55),
+    0 4px 12px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
 .problem-strip h2 {
-  margin: 0 0 3px;
-  font-size: 16.5px;
+  margin: 0 0 4px;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 
 .problem-strip p {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--muted);
+  font-size: 12.8px;
+  color: var(--ink-soft);
+}
+
+.problem-strip p strong {
+  color: var(--ink);
 }
 
 .strip-actions {
@@ -1779,6 +1936,11 @@ onMounted(async () => {
   border-radius: 12px;
   padding: 10px 14px;
   font-size: 12.5px;
+}
+
+:root[data-theme="dark"] .error-banner {
+  border-color: rgba(248, 113, 113, 0.42);
+  color: #fecaca;
 }
 
 .card-head {
@@ -1972,13 +2134,27 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 16px;
-  margin-bottom: 16px;
-  border-radius: 14px;
-  background: var(--zhihu-soft);
-  border: 1px solid rgba(0, 102, 255, 0.24);
-  font-size: 12.5px;
+  padding: 11px 18px;
+  margin-bottom: 18px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef5ff 100%);
+  border: 1px solid rgba(0, 102, 255, 0.2);
+  border-top-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 10px 24px -8px rgba(0, 96, 229, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-soft);
+}
+:root[data-theme="dark"] .oauth-invite-strip {
+  background: linear-gradient(180deg, rgba(24, 38, 72, 0.92) 0%, rgba(16, 26, 52, 0.96) 100%);
+  border-color: rgba(79, 156, 255, 0.28);
+  border-top-color: rgba(147, 197, 253, 0.36);
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .oauth-invite-text {
   display: flex;
@@ -1987,11 +2163,11 @@ onMounted(async () => {
   gap: 8px;
 }
 .oauth-invite-tag {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #fff;
   background: var(--zhihu);
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
 }
 .oauth-invite-actions {
@@ -2003,7 +2179,8 @@ onMounted(async () => {
   background: transparent;
   border: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
   padding: 4px 6px;
 }
 .oauth-dismiss-btn:hover {
@@ -2065,116 +2242,302 @@ onMounted(async () => {
 .hub-ws-status { color: var(--muted); }
 .hub-ws-title { font-weight: 700; font-size: 13px; color: var(--ink); line-height: 1.4; }
 
-/* Double-Column Challenge Hero (adapts cleanly to Daylight & Dark) */
+/* Double-Column Challenge Hero (Royal Violet × Prismatic Gold HoloCard) */
+.challenge-hero-holo {
+  margin-bottom: 20px;
+}
 .challenge-hero {
-  background: var(--hero-bg);
+  background: transparent;
   color: var(--ink);
-  border: 1.5px solid var(--hero-border);
+  border: none;
   border-radius: 20px;
-  padding: 26px 28px;
+  padding: 28px 30px;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
-  gap: 24px;
+  gap: 26px;
   align-items: center;
-  box-shadow: var(--hero-shadow);
-  margin-bottom: 18px;
 }
 @media (max-width: 900px) {
-  .challenge-hero { grid-template-columns: 1fr; }
+  .challenge-hero {
+    grid-template-columns: 1fr;
+    padding: 22px 20px;
+  }
 }
-.hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.hero-badges { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 13px; }
 .hero-domain-pill {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: var(--indigo-soft);
+  background: var(--hero-accent-soft);
   border: 1px solid var(--hero-border);
-  color: var(--indigo-deep);
+  color: var(--hero-accent-deep);
+  box-shadow:
+    0 4px 10px -2px rgba(109, 40, 217, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+:root[data-theme="dark"] .hero-domain-pill {
+  box-shadow:
+    0 6px 14px -2px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .hero-xp-pill {
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: var(--emerald-soft);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  color: var(--emerald-deep);
+  background: var(--hero-gold-bg);
+  border: 1px solid var(--hero-gold-border);
+  color: var(--hero-gold-ink);
+  box-shadow:
+    0 4px 12px -2px rgba(217, 119, 6, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
-.hero-title { margin: 0 0 10px; font-size: clamp(21px, 2.4vw, 28px); font-weight: 800; line-height: 1.28; color: var(--ink); }
-.hero-desc { margin: 0 0 18px; font-size: 13.8px; color: var(--ink-soft); line-height: 1.65; }
+:root[data-theme="dark"] .hero-xp-pill {
+  box-shadow:
+    0 6px 14px -2px rgba(0, 0, 0, 0.45),
+    0 0 12px rgba(251, 191, 36, 0.16),
+    inset 0 1px 0 rgba(254, 243, 199, 0.2);
+}
+.hero-title {
+  margin: 0 0 11px;
+  font-family: var(--display);
+  font-size: clamp(22px, 2.5vw, 29px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  color: var(--ink);
+}
+.hero-desc {
+  margin: 0 0 20px;
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--ink-soft);
+  line-height: 1.7;
+}
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.challenge-hero .enter-btn {
+  background: linear-gradient(135deg, #6d28d9 0%, #4f46e5 52%, #2563eb 100%);
+  box-shadow:
+    0 8px 22px rgba(109, 40, 217, 0.34),
+    0 2px 6px rgba(37, 99, 235, 0.24);
+  letter-spacing: 0.01em;
+}
+.challenge-hero .enter-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #5b21b6 0%, #4338ca 52%, #1d4ed8 100%);
+  box-shadow:
+    0 10px 26px rgba(109, 40, 217, 0.44),
+    0 0 16px rgba(245, 158, 11, 0.22);
+}
 .hero-ghost-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 8px 15px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink-soft);
-  background: var(--card-solid);
-  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(124, 58, 237, 0.24);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
-.hero-ghost-btn:hover { background: var(--indigo-soft); border-color: var(--indigo); color: var(--indigo-deep); }
+:root[data-theme="dark"] .hero-ghost-btn {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(167, 139, 250, 0.3);
+  color: var(--ink);
+}
+.hero-ghost-btn:hover {
+  background: var(--hero-accent-soft);
+  border-color: var(--hero-accent);
+  color: var(--hero-accent-deep);
+}
 
 .challenge-targets {
   margin: 0;
-  background: var(--hero-targets-bg);
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(246, 242, 255, 0.92) 100%);
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.95);
+  border-bottom-color: rgba(124, 58, 237, 0.3);
+  border-radius: 18px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow:
+    0 16px 34px -8px rgba(76, 29, 149, 0.18),
+    0 4px 12px -2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -2px 0 rgba(124, 58, 237, 0.08);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
 }
-.target-row dt { font-size: 11px; color: var(--indigo); font-weight: 700; margin-bottom: 3px; }
-.target-row dd { margin: 0; font-size: 12.8px; color: var(--ink); line-height: 1.45; }
+.challenge-targets:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 20px 40px -8px rgba(76, 29, 149, 0.22),
+    0 6px 14px -2px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -2px 0 rgba(124, 58, 237, 0.12);
+}
+:root[data-theme="dark"] .challenge-targets {
+  background: linear-gradient(180deg, rgba(35, 40, 82, 0.88) 0%, rgba(17, 21, 48, 0.94) 100%);
+  border-color: rgba(167, 139, 250, 0.28);
+  border-top-color: rgba(216, 180, 254, 0.44);
+  border-bottom-color: rgba(15, 18, 42, 0.9);
+  box-shadow:
+    0 20px 40px -6px rgba(0, 0, 0, 0.62),
+    0 6px 14px rgba(0, 0, 0, 0.42),
+    0 0 24px rgba(124, 58, 237, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.42);
+}
+:root[data-theme="dark"] .challenge-targets:hover {
+  border-top-color: rgba(233, 213, 255, 0.56);
+  box-shadow:
+    0 24px 46px -6px rgba(0, 0, 0, 0.72),
+    0 8px 18px rgba(0, 0, 0, 0.48),
+    0 0 28px rgba(139, 92, 246, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+}
+.target-row {
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(124, 58, 237, 0.11);
+}
+.target-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+:root[data-theme="dark"] .target-row {
+  border-bottom-color: rgba(167, 139, 250, 0.14);
+}
+.target-row dt {
+  font-size: 12px;
+  color: var(--hero-accent-deep);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 5px;
+}
+.target-row dd {
+  margin: 0;
+  font-size: 13.2px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.55;
+}
 .target-row code {
+  display: inline-block;
   font-family: var(--mono);
-  background: var(--indigo-soft);
-  padding: 2px 6px;
-  border-radius: 6px;
-  color: var(--indigo-deep);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.12) 0%, rgba(124, 58, 237, 0.18) 100%);
+  border: 1px solid rgba(124, 58, 237, 0.28);
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--hero-accent-deep);
+  box-shadow:
+    0 3px 8px -2px rgba(109, 40, 217, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+:root[data-theme="dark"] .target-row code {
+  background: linear-gradient(180deg, rgba(139, 92, 246, 0.28) 0%, rgba(109, 40, 217, 0.34) 100%);
+  border-color: rgba(196, 181, 253, 0.36);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 /* 3-Step Learning Flow Bar */
 .learning-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
   margin-bottom: 18px;
 }
 @media (max-width: 860px) {
   .learning-steps { grid-template-columns: 1fr; }
 }
 .lstep {
-  background: var(--card-solid);
-  border: 1px solid var(--border-soft);
-  border-radius: 12px;
-  padding: 10px 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-bottom-color: rgba(148, 163, 184, 0.42);
+  border-radius: 15px;
+  padding: 13px 17px;
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
-  box-shadow: var(--shadow-card);
+  box-shadow:
+    0 12px 26px -8px rgba(15, 23, 42, 0.13),
+    0 3px 8px -2px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 0 rgba(15, 23, 42, 0.035);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.lstep:hover {
+  transform: translateY(-2.5px);
+  border-color: rgba(99, 102, 241, 0.36);
+  box-shadow:
+    0 16px 32px -8px rgba(79, 70, 229, 0.18),
+    0 5px 12px -2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -2px 0 rgba(79, 70, 229, 0.06);
+}
+:root[data-theme="dark"] .lstep {
+  background: linear-gradient(180deg, rgba(29, 39, 70, 0.95) 0%, rgba(16, 23, 44, 0.98) 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: rgba(167, 139, 250, 0.34);
+  border-bottom-color: rgba(0, 0, 0, 0.65);
+  box-shadow:
+    0 16px 30px -6px rgba(0, 0, 0, 0.58),
+    0 4px 10px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.42);
+}
+:root[data-theme="dark"] .lstep:hover {
+  border-top-color: rgba(196, 181, 253, 0.5);
+  box-shadow:
+    0 20px 36px -6px rgba(0, 0, 0, 0.68),
+    0 6px 14px rgba(0, 0, 0, 0.44),
+    0 0 20px rgba(99, 102, 241, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45);
 }
 .lstep-num {
   font-family: var(--mono);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 12px;
-  color: var(--indigo);
-  background: var(--indigo-soft);
-  padding: 4px 8px;
-  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--indigo-deep);
+  background: linear-gradient(180deg, #f2f7ff 0%, #dcebff 100%);
+  border: 1px solid rgba(0, 96, 229, 0.2);
+  padding: 5px 10px;
+  border-radius: 9px;
   flex: none;
+  box-shadow:
+    0 4px 10px -2px rgba(0, 96, 229, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
-.lstep strong { display: block; font-size: 13.5px; color: var(--ink); margin-bottom: 2px; }
-.lstep span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+:root[data-theme="dark"] .lstep-num {
+  color: #bae6fd;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.22) 0%, rgba(79, 70, 229, 0.28) 100%);
+  border-color: rgba(125, 211, 252, 0.32);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.lstep strong { display: block; font-size: 13.8px; font-weight: 700; color: var(--ink); }
+.lstep span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .intro-sources-header { margin-bottom: 12px; }
 
 /* Beat 1.5 Inline Warmup Stage */
 .warmup-stage { max-width: 960px; margin: 8px auto 0; animation: fadeSlideUp 0.25s ease; }
 .warmup-card { display: flex; flex-direction: column; gap: 16px; }
+.star-framed-card {
+  border: none;
+  box-shadow: none;
+  border-radius: 19px;
+}
 .warmup-head {
   display: flex;
   flex-wrap: wrap;
@@ -2298,28 +2661,48 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  background: var(--card-solid);
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
   border: 1px solid var(--border-soft);
-  border-radius: 14px;
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-radius: 15px;
   padding: 5px;
-  box-shadow: var(--shadow-card);
+  box-shadow:
+    0 10px 24px -8px rgba(15, 23, 42, 0.12),
+    0 3px 6px -1px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+:root[data-theme="dark"] .dock-tab-bar {
+  background: linear-gradient(180deg, rgba(24, 33, 62, 0.96) 0%, rgba(15, 22, 42, 0.98) 100%);
+  border-color: rgba(148, 163, 184, 0.22);
+  border-top-color: rgba(167, 139, 250, 0.34);
+  box-shadow:
+    0 14px 28px -6px rgba(0, 0, 0, 0.54),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .dock-tab-btn {
   border: none;
   background: transparent;
   color: var(--ink-soft);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 7px 10px;
+  font-size: 12.8px;
+  font-weight: 700;
+  padding: 8px 10px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.dock-tab-btn:hover:not(.active) {
+  color: var(--ink);
+  background: rgba(99, 102, 241, 0.08);
 }
 .dock-tab-btn.active {
-  background: var(--indigo);
-  color: #fff;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: #ffffff;
+  box-shadow:
+    0 6px 16px -3px rgba(79, 70, 229, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 .dock-tab-count {
   font-family: var(--mono);

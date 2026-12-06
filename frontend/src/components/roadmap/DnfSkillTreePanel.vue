@@ -9,6 +9,7 @@ import {
   type S3JobKey,
 } from '@/data/s3SkillTreeConfig'
 import { RUNE_TO_SCENARIO_ID, useS3JourneyStore } from '@/stores/s3Journey'
+import GlowFrame from '@/components/ui/GlowFrame.vue'
 
 type RuneVisualState = 'verified' | 'guided' | 'synergy' | 'mock-lit' | 'unlocked' | 'locked'
 
@@ -338,7 +339,8 @@ onBeforeUnmount(() => {
 
     <!-- MODE 1: Interactive DNF Starlight Tree + Right Skill Tome Inspector -->
     <div v-if="viewMode === 'tree'" class="dnf-layout">
-      <div class="dnf-canvas-wrap">
+      <GlowFrame tone="emerald" :radius="22" :thickness="2.2" class="dnf-core-frame">
+        <div class="dnf-canvas-wrap">
         <div class="dnf-canvas-head">
           <div>
             <strong class="canvas-title">{{ activeJobConfig.name }} · 职业觉醒星轨树</strong>
@@ -419,10 +421,12 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </GlowFrame>
 
       <!-- Right DNF Skill Tome Inspector -->
-      <aside class="skill-tome-card" aria-label="技能书详情检视器">
+      <GlowFrame tone="violet" :radius="22" :thickness="1.8" :prominent="false" class="dnf-tome-frame">
+        <aside class="skill-tome-card" aria-label="技能书详情检视器">
         <div class="tome-head">
           <div
             class="rune-slot tome-slot"
@@ -508,13 +512,15 @@ onBeforeUnmount(() => {
             {{ s3.mockLitRunes.includes(selectedNode.id) ? '取消演示加点' : '✦ 演示注入 SP 点亮技能' }}
           </button>
         </div>
-      </aside>
+        </aside>
+      </GlowFrame>
     </div>
 
     <!-- MODE 2: Full Cross-Track Panorama Matrix -->
     <div v-else class="panorama-wrap" data-testid="panorama-matrix">
       <!-- Shared Stage 0 CS Foundation -->
-      <section class="panorama-base-card">
+      <GlowFrame tone="cyan" :radius="20" :thickness="1.8" :prominent="false">
+        <section class="panorama-base-card">
         <div class="panorama-section-head">
           <div>
             <strong>🎓 阶段 0 · 计算机初心者（五大通识底盘 · 共享）</strong>
@@ -539,7 +545,8 @@ onBeforeUnmount(() => {
             <div class="pano-meta">{{ sandboxModeBadge(node.sandboxMode) }}</div>
           </button>
         </div>
-      </section>
+        </section>
+      </GlowFrame>
 
       <!-- 3 Divergent Class Tracks Side-by-Side -->
       <div class="panorama-tracks-grid">
@@ -591,10 +598,21 @@ onBeforeUnmount(() => {
   background: var(--st-hud-bg);
   color: var(--st-ink);
   border: 1px solid var(--st-hud-border);
+  border-top-color: rgba(255, 255, 255, 0.72);
   border-radius: 22px;
   padding: 18px 22px;
   margin-bottom: 18px;
-  box-shadow: var(--st-hud-shadow);
+  box-shadow:
+    0 14px 32px -10px rgba(15, 23, 42, 0.13),
+    0 3px 8px -2px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="dark"] .dnf-altar-hud {
+  border-top-color: rgba(165, 180, 252, 0.36);
+  box-shadow:
+    0 18px 40px -8px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .dnf-top-row {
@@ -613,23 +631,24 @@ onBeforeUnmount(() => {
   }
 }
 
-.altar-eyebrow { font-size: 11px; color: var(--st-accent); font-weight: 700; letter-spacing: 0.6px; margin-bottom: 4px; }
-.altar-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.altar-role-title { font-size: 18px; color: var(--st-ink); }
-.altar-honest { font-size: 12px; color: var(--st-ink-soft); margin-top: 5px; line-height: 1.45; }
+.altar-eyebrow { font-family: var(--sans); font-size: 11.5px; color: var(--st-accent); font-weight: 700; letter-spacing: 0.05em; margin-bottom: 5px; }
+.altar-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.altar-role-title { font-family: var(--display); font-size: 18.5px; font-weight: 800; color: var(--st-ink); }
+.altar-honest { font-size: 12.2px; color: var(--st-ink-soft); margin-top: 5px; line-height: 1.48; }
 
 .hud-rank-pill {
   display: inline-block;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
+  background: linear-gradient(135deg, #fbbf24, #d97706);
   color: #161b33;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: 11.5px;
   font-weight: 800;
   padding: 3px 11px;
   border-radius: 999px;
+  box-shadow: 0 4px 10px -2px rgba(217, 119, 6, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-.xp-head { display: flex; justify-content: space-between; font-size: 12px; font-family: var(--mono); color: var(--st-ink); }
+.xp-head { display: flex; justify-content: space-between; font-size: 12px; font-family: var(--sans); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--st-ink); }
 .hud-xp-track {
   height: 12px;
   background: var(--st-xp-track-bg);
@@ -668,14 +687,15 @@ onBeforeUnmount(() => {
 }
 
 .mode-btn.active {
-  background: var(--indigo);
+  background: linear-gradient(135deg, #4f46e5 0%, #6d28d9 100%);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 96, 229, 0.3);
+  box-shadow: 0 5px 14px -2px rgba(79, 70, 229, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .shared-pill {
-  font-family: var(--mono);
-  font-size: 11px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--emerald-deep);
   background: var(--emerald-soft);
   border: 1px solid rgba(16, 185, 129, 0.35);
@@ -700,24 +720,25 @@ onBeforeUnmount(() => {
   background: var(--st-job-bg);
   border: 1px solid var(--st-border);
   border-radius: 14px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   color: var(--st-ink);
   display: flex;
   align-items: center;
   gap: 12px;
-  transition: transform 0.14s, background 0.15s, border-color 0.15s, box-shadow 0.15s;
+  box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
 .job-card:hover {
   background: var(--st-job-hover-bg);
   border-color: var(--indigo);
-  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -6px rgba(79, 70, 229, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .job-card.active {
   background: var(--st-job-active-bg);
   border-color: var(--indigo);
-  box-shadow: 0 4px 16px rgba(0, 96, 229, 0.16);
+  box-shadow: 0 8px 22px -4px rgba(79, 70, 229, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.24);
   color: var(--st-ink);
 }
 
@@ -757,13 +778,17 @@ onBeforeUnmount(() => {
   }
 }
 
+.dnf-core-frame,
+.dnf-tome-frame {
+  min-width: 0;
+}
+
 .dnf-canvas-wrap {
   background: var(--st-canvas-bg);
   background-size: auto, 26px 26px, 26px 26px, auto;
-  border: 1px solid var(--st-border);
-  border-radius: 22px;
+  border: none;
+  border-radius: 20px;
   padding: 18px;
-  box-shadow: var(--st-hud-shadow);
   color: var(--st-ink);
   overflow-x: auto;
 }
@@ -779,7 +804,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--st-divider);
 }
 
-.canvas-title { font-size: 14.5px; color: var(--st-ink); }
+.canvas-title { font-family: var(--display); font-size: 15px; font-weight: 800; color: var(--st-ink); }
 .canvas-hint { font-size: 11.5px; color: var(--st-muted); margin-left: 10px; }
 .canvas-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--st-ink-soft); }
 
@@ -827,16 +852,17 @@ onBeforeUnmount(() => {
 }
 
 .dnf-col-title {
-  font-size: 10.8px;
-  font-family: var(--mono);
+  font-size: 11px;
+  font-family: var(--sans);
   font-weight: 700;
   text-align: center;
   color: var(--st-col-title-color);
   background: var(--st-col-title-bg);
   border: 1px solid var(--st-border);
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   white-space: nowrap;
+  box-shadow: 0 4px 10px -4px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .dnf-col-title.gold {
@@ -993,12 +1019,11 @@ onBeforeUnmount(() => {
 }
 
 .skill-tome-card {
-  background: var(--st-card-bg);
+  background: transparent;
   color: var(--st-ink);
-  border: 1px solid var(--st-border);
-  border-radius: 22px;
+  border: none;
+  border-radius: 20px;
   padding: 18px;
-  box-shadow: var(--st-hud-shadow);
 }
 
 .tome-head {
@@ -1041,8 +1066,10 @@ onBeforeUnmount(() => {
   border-radius: 13px;
   padding: 11px 13px;
   margin-bottom: 10px;
-  font-size: 12.4px;
+  font-size: 12.6px;
+  line-height: 1.56;
   color: var(--st-ink-soft);
+  box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .tome-status {
@@ -1118,12 +1145,11 @@ onBeforeUnmount(() => {
 }
 
 .panorama-base-card {
-  background: var(--st-card-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 20px;
+  background: transparent;
+  border: none;
+  border-radius: 18px;
   padding: 16px 18px;
   color: var(--st-ink);
-  box-shadow: var(--st-hud-shadow);
 }
 
 .panorama-section-head {
@@ -1162,13 +1188,14 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   color: var(--st-ink);
   cursor: pointer;
-  transition: transform 0.14s, border-color 0.15s, background 0.15s;
+  box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 .pano-node-card:hover {
-  transform: translateY(-2px);
   border-color: var(--indigo);
   background: var(--indigo-soft);
+  box-shadow: 0 10px 20px -6px rgba(79, 70, 229, 0.2);
 }
 
 .pano-node-card.state-verified { border-color: #10b981; background: var(--emerald-soft); }

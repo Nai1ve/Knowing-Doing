@@ -6,6 +6,7 @@ import { saveMyHubProfile } from '@/api/zhihuService'
 import { RUNE_NAME_MAP, RUNE_TO_SCENARIO_ID } from '@/data/s3SkillTreeConfig'
 import { usePlanningAgentStore } from '@/stores/planningAgent'
 import { useS3JourneyStore, type S3JobKey } from '@/stores/s3Journey'
+import GlowFrame from '@/components/ui/GlowFrame.vue'
 
 interface QuizQuestion {
   q: string
@@ -360,7 +361,8 @@ onMounted(() => {
     </div>
 
     <div class="plan-grid">
-      <section class="s3-glass-card">
+      <GlowFrame tone="indigo" :radius="20" :thickness="2" class="plan-core-frame">
+        <section class="plan-core-card">
         <h2 class="card-h2">1. 目标转职方向与自适应工程测评</h2>
         <div class="form-row">
           <div>
@@ -431,9 +433,11 @@ onMounted(() => {
             提交测评并解锁职业觉醒技能树 →
           </button>
         </div>
-      </section>
+        </section>
+      </GlowFrame>
 
-      <section class="s3-glass-card">
+      <GlowFrame tone="violet" :radius="20" :thickness="2" class="plan-core-frame">
+        <section class="plan-core-card">
         <div class="card-top-row">
           <h2 class="card-h2">2. 能力分布与转职建议</h2>
           <span class="s3-preset-chip" :class="{ active: diagnosed }">
@@ -483,14 +487,15 @@ onMounted(() => {
 
         <div class="log-title">Planning Agent 编排日志</div>
         <pre class="terminal-log">{{ streamLog }}</pre>
-      </section>
+        </section>
+      </GlowFrame>
     </div>
   </div>
 </template>
 
 <style scoped>
 .eyebrow-chip { display: inline-block; margin-bottom: 6px; }
-.banner-h1 { margin: 0; font-size: 20px; color: var(--ink); }
+.banner-h1 { margin: 0; font-family: var(--display); font-size: 21px; font-weight: 800; letter-spacing: -0.015em; color: var(--ink); }
 .banner-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .resume-strip {
@@ -499,13 +504,23 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 16px;
+  padding: 11px 17px;
   margin-bottom: 16px;
-  border-radius: 14px;
-  background: var(--indigo-soft);
-  border: 1px solid #c5ceff;
-  font-size: 12.5px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef4ff 100%);
+  border: 1px solid rgba(99, 102, 241, 0.26);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 24px -8px rgba(79, 70, 229, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--indigo-deep);
+}
+:root[data-theme="dark"] .resume-strip {
+  background: linear-gradient(135deg, rgba(28, 38, 72, 0.94) 0%, rgba(18, 25, 52, 0.96) 100%);
+  border-color: rgba(129, 140, 248, 0.34);
+  border-top-color: rgba(165, 180, 252, 0.44);
+  color: #e0e7ff;
+  box-shadow: 0 14px 28px -6px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .plan-grid {
@@ -515,6 +530,14 @@ onMounted(() => {
   align-items: start;
 }
 
+.plan-core-frame {
+  min-width: 0;
+}
+
+.plan-core-card {
+  padding: 20px;
+}
+
 @media (max-width: 1000px) {
   .plan-grid {
     grid-template-columns: 1fr;
@@ -522,8 +545,11 @@ onMounted(() => {
 }
 
 .card-h2 {
-  margin: 0 0 12px;
-  font-size: 15px;
+  margin: 0 0 13px;
+  font-family: var(--display);
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 
@@ -532,7 +558,7 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 13px;
 }
 
 .card-top-row .card-h2 {
@@ -542,7 +568,7 @@ onMounted(() => {
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 11px;
   margin-bottom: 14px;
 }
 
@@ -554,46 +580,68 @@ onMounted(() => {
 
 .field-label {
   display: block;
-  font-size: 12px;
+  font-size: 12.2px;
+  font-weight: 700;
   color: var(--muted);
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .field-control {
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--card-solid);
   color: var(--ink);
+  font-size: 13px;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+:root[data-theme="dark"] .field-control {
+  background: rgba(15, 22, 44, 0.9);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
 }
 
 .quiz-item {
-  background: var(--card-solid);
-  border: 1px solid var(--border-soft);
-  border-radius: 13px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #f6f9ff 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-radius: 14px;
+  padding: 13px 15px;
+  margin-bottom: 11px;
+  box-shadow:
+    0 9px 20px -8px rgba(15, 23, 42, 0.1),
+    0 2px 5px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-theme="dark"] .quiz-item {
+  background: linear-gradient(180deg, rgba(28, 37, 66, 0.92) 0%, rgba(18, 25, 48, 0.96) 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: rgba(165, 180, 252, 0.3);
+  box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .quiz-q {
-  font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 7px;
+  font-weight: 700;
+  font-size: 13.4px;
+  margin-bottom: 8px;
   color: var(--ink);
+  line-height: 1.5;
 }
 
 .quiz-opts {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .quiz-opt {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
+  font-size: 12.8px;
   cursor: pointer;
   color: var(--ink-soft);
 }
@@ -601,17 +649,27 @@ onMounted(() => {
 .submit-row {
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .placeholder-box {
-  font-size: 12.5px;
-  color: var(--muted);
-  padding: 14px;
-  background: var(--card-tint);
-  border: 1px solid var(--border-soft);
-  border-radius: 12px;
-  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  padding: 15px 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-radius: 14px;
+  margin-bottom: 15px;
+  line-height: 1.6;
+  box-shadow: 0 9px 20px -8px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-theme="dark"] .placeholder-box {
+  background: linear-gradient(180deg, rgba(28, 37, 66, 0.9) 0%, rgba(18, 25, 48, 0.96) 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: rgba(165, 180, 252, 0.28);
+  box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
 .proficiency-area {
@@ -706,12 +764,20 @@ onMounted(() => {
 .resume-profile-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 16px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--card-tint);
-  border: 1px solid var(--border-soft);
+  padding: 14px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 22px -8px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-theme="dark"] .resume-profile-grid {
+  background: linear-gradient(180deg, rgba(28, 37, 66, 0.92) 0%, rgba(18, 25, 48, 0.96) 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: rgba(165, 180, 252, 0.28);
+  box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 @media (max-width: 780px) {
   .resume-profile-grid { grid-template-columns: 1fr; }

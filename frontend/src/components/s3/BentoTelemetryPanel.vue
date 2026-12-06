@@ -269,14 +269,28 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 }
 
 .metric-bento-card {
-  background: var(--card-tint);
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  padding: 13px 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-radius: 15px;
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   min-height: 112px;
+  box-shadow:
+    0 10px 22px -8px rgba(15, 23, 42, 0.1),
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-theme="dark"] .metric-bento-card {
+  background: linear-gradient(180deg, rgba(28, 37, 66, 0.94) 0%, rgba(18, 25, 48, 0.98) 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: rgba(165, 180, 252, 0.3);
+  box-shadow:
+    0 14px 28px -6px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .metric-label {
@@ -513,11 +527,20 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
   margin-top: 12px;
   background: linear-gradient(135deg, #ecfdf5 0%, #e6f9ff 100%);
   border: 1px solid #6ee7b7;
-  border-radius: 14px;
-  padding: 14px 16px;
+  border-top-color: rgba(255, 255, 255, 0.92);
+  border-radius: 15px;
+  padding: 15px 17px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 12px 26px -8px rgba(16, 185, 129, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+:root[data-theme="dark"] .completion-banner {
+  background: linear-gradient(135deg, rgba(16, 56, 48, 0.92) 0%, rgba(15, 40, 62, 0.95) 100%);
+  border-color: rgba(52, 211, 153, 0.42);
+  border-top-color: rgba(110, 231, 183, 0.52);
+  box-shadow: 0 16px 32px -6px rgba(0, 0, 0, 0.56), 0 0 22px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .completion-top {
