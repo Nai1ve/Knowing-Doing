@@ -79,22 +79,47 @@ function mountCodeMirror() {
       customKeys,
       languageCompartment.of(resolveLanguage(props.filename)),
       readOnlyCompartment.of(EditorState.readOnly.of(Boolean(props.readonly))),
-      EditorView.theme({
-        '&': {
-          height: '100%',
-          fontSize: '13px',
-          fontFamily: 'var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
-          backgroundColor: 'var(--ide-bg, #15192c)',
+      EditorView.theme(
+        {
+          '&': {
+            height: '100%',
+            fontSize: '13.2px',
+            fontFamily: 'var(--mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace)',
+            backgroundColor: '#0c1122',
+            color: '#e2e8f0',
+          },
+          '.cm-scroller': {
+            overflow: 'auto',
+            lineHeight: '1.65',
+            backgroundColor: '#0c1122',
+          },
+          '.cm-content': {
+            caretColor: '#38bdf8',
+            padding: '10px 0',
+          },
+          '.cm-gutters': {
+            backgroundColor: '#080c19',
+            color: '#64748b',
+            borderRight: '1px solid rgba(148, 163, 184, 0.14)',
+          },
+          '.cm-activeLineGutter': {
+            backgroundColor: 'rgba(99, 102, 241, 0.18)',
+            color: '#93c5fd',
+            fontWeight: '600',
+          },
+          '.cm-activeLine': {
+            backgroundColor: 'rgba(99, 102, 241, 0.11)',
+          },
+          '&.cm-focused .cm-selectionBackground, ::selection': {
+            backgroundColor: 'rgba(99, 102, 241, 0.34)',
+          },
+          '.cm-cursor': {
+            borderLeftColor: '#38bdf8',
+            borderLeftWidth: '2px',
+          },
         },
-        '.cm-scroller': {
-          overflow: 'auto',
-          lineHeight: '1.62',
-        },
-        '.cm-gutters': {
-          backgroundColor: 'rgba(0, 0, 0, 0.18)',
-          borderRight: '1px solid rgba(255, 255, 255, 0.08)',
-        },
-      }),
+        { dark: true },
+      ),
       updateListener,
     ],
   })
@@ -149,6 +174,12 @@ function toggleFullscreen() {
   isFullscreen.value = !isFullscreen.value
 }
 
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && isFullscreen.value) {
+    isFullscreen.value = false
+  }
+}
+
 function focus() {
   if (view) view.focus()
   else fallbackRef.value?.focus()
@@ -156,9 +187,15 @@ function focus() {
 
 onMounted(() => {
   mountCodeMirror()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', handleKeydown)
+  }
 })
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', handleKeydown)
+  }
   view?.destroy()
   view = null
 })
@@ -167,31 +204,69 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div class="cm-editor-shell" :class="{ fullscreen: isFullscreen }">
-    <div class="cm-floating-bar">
-      <span class="cm-shortcut-hint">Ctrl/⌘+Enter 运行 · Ctrl/⌘+S 保存</span>
-      <button type="button" class="cm-fs-btn" @click="toggleFullscreen">
-        {{ isFullscreen ? '✕ 退出全屏' : '⛶ 全屏编辑' }}
-      </button>
+  <div class="cm-editor-anchor">
+    <div v-if="isFullscreen" class="cm-fs-placeholder">
+      <span>正在全屏编辑 {{ filename || '代码' }} · 按 Esc 或点击右上角退出全屏</span>
+      <button type="button" class="cm-fs-btn" @click="toggleFullscreen">✕ 退出全屏</button>
     </div>
 
-    <textarea
-      v-if="isJsdom"
-      ref="fallbackRef"
-      class="cm-fallback-textarea"
-      :value="modelValue"
-      :readonly="readonly"
-      :aria-label="filename ? `编辑 ${filename}` : '代码编辑器'"
-      @input="onFallbackInput"
-    />
-    <div v-else ref="hostRef" class="cm-host" />
+    <Teleport to="body" :disabled="!isFullscreen">
+      <div v-if="isFullscreen" class="cm-fs-backdrop" aria-hidden="true" @click="toggleFullscreen" />
+      <div class="cm-editor-shell" :class="{ fullscreen: isFullscreen }">
+        <div class="cm-floating-bar">
+          <span class="cm-shortcut-hint">
+            <strong v-if="isFullscreen && filename" class="cm-fs-file">{{ filename }} · </strong>
+            Ctrl/⌘+Enter 运行 · Ctrl/⌘+S 保存{{ isFullscreen ? ' · Esc 退出全屏' : '' }}
+          </span>
+          <button type="button" class="cm-fs-btn" @click="toggleFullscreen">
+            {{ isFullscreen ? '✕ 退出全屏' : '⛶ 全屏编辑' }}
+          </button>
+        </div>
+
+        <textarea
+          v-if="isJsdom"
+          ref="fallbackRef"
+          class="cm-fallback-textarea"
+          :value="modelValue"
+          :readonly="readonly"
+          :aria-label="filename ? `编辑 ${filename}` : '代码编辑器'"
+          @input="onFallbackInput"
+        />
+        <div v-else ref="hostRef" class="cm-host" />
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
+.cm-editor-anchor {
+  position: relative;
+}
+
+.cm-fs-placeholder {
+  height: 380px;
+  background: #0c1122;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.cm-fs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(5, 8, 22, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
 .cm-editor-shell {
   position: relative;
-  background: var(--ide-bg, #15192c);
+  background: #0c1122;
   height: 380px;
   min-height: 280px;
   resize: vertical;
@@ -202,13 +277,22 @@ defineExpose({ focus })
 
 .cm-editor-shell.fullscreen {
   position: fixed;
-  inset: 16px;
-  z-index: 120;
+  inset: 20px;
+  z-index: 9999;
+  width: auto;
   height: auto;
+  min-height: 0;
   border-radius: 16px;
-  border: 1px solid #3b4b75;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(129, 140, 248, 0.5);
+  box-shadow:
+    0 32px 90px rgba(0, 0, 0, 0.8),
+    0 0 32px rgba(79, 70, 229, 0.28);
   resize: none;
+}
+
+.cm-fs-file {
+  color: #7dd3fc;
+  font-weight: 700;
 }
 
 .cm-floating-bar {

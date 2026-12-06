@@ -17,9 +17,9 @@
   --border-soft: #e2e8f2;
   --border-strong: #c8d4e6;
 
-  --ink: #162033;
-  --ink-soft: #3a4a63;
-  --muted: #607089;
+  --ink: #0f172a;
+  --ink-soft: #334155;
+  --muted: #52637a;
   --indigo: #0060e5;
   --indigo-deep: #004ec0;
   --indigo-soft: #ebf3ff;
@@ -60,16 +60,23 @@
   --red-soft: #fef0f0;
   --white: #ffffff;
 
-  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
-  --serif: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --display: "Plus Jakarta Sans", "Noto Sans SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", "Noto Sans SC", "Microsoft YaHei UI", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --serif: "Plus Jakarta Sans", "Noto Sans SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --sans: "Plus Jakarta Sans", "Noto Sans SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --shadow-window: 0 16px 40px rgba(15, 23, 42, 0.12);
 
-  /* Act 1 Hero Spotlight (Daylight) */
-  --hero-bg: radial-gradient(ellipse 520px 240px at 88% 20%, rgba(0, 96, 229, 0.09), transparent 68%), linear-gradient(135deg, #ffffff 0%, #f4f8ff 60%, #e9f2ff 100%);
-  --hero-border: #cfe0fa;
-  --hero-shadow: 0 14px 36px rgba(0, 78, 192, 0.08);
-  --hero-targets-bg: rgba(255, 255, 255, 0.88);
+  /* Act 1 Hero Spotlight (Daylight — Royal Violet × Prismatic Gold) */
+  --hero-bg: radial-gradient(ellipse 520px 240px at 88% 20%, rgba(245, 158, 11, 0.12), transparent 68%), linear-gradient(135deg, #fffdf9 0%, #f8f5ff 55%, #f0ebff 100%);
+  --hero-border: rgba(124, 58, 237, 0.32);
+  --hero-shadow: 0 18px 42px rgba(76, 29, 149, 0.12);
+  --hero-targets-bg: rgba(255, 255, 255, 0.82);
+  --hero-accent: #7c3aed;
+  --hero-accent-deep: #5b21b6;
+  --hero-accent-soft: rgba(124, 58, 237, 0.1);
+  --hero-gold-bg: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  --hero-gold-border: rgba(217, 119, 6, 0.36);
+  --hero-gold-ink: #b45309;
 
   /* Skill Tree Blueprint (Daylight) */
   --st-hud-bg: linear-gradient(135deg, #ffffff 0%, #f2f7ff 65%, #e8f1fc 100%);
@@ -171,11 +178,17 @@
   --red-soft: rgba(239, 68, 68, 0.16);
   --white: #12192b;
 
-  /* Act 1 Hero Spotlight (Dark) */
-  --hero-bg: linear-gradient(135deg, #0f1b33 0%, #16284d 60%, #19366a 100%);
-  --hero-border: #263b66;
-  --hero-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
-  --hero-targets-bg: rgba(255, 255, 255, 0.06);
+  /* Act 1 Hero Spotlight (Dark — Royal Violet × Prismatic Gold) */
+  --hero-bg: linear-gradient(135deg, #130f2b 0%, #1d1542 55%, #181e40 100%);
+  --hero-border: rgba(167, 139, 250, 0.42);
+  --hero-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
+  --hero-targets-bg: rgba(15, 18, 42, 0.56);
+  --hero-accent: #a78bfa;
+  --hero-accent-deep: #ddd6fe;
+  --hero-accent-soft: rgba(139, 92, 246, 0.22);
+  --hero-gold-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(251, 191, 36, 0.12) 100%);
+  --hero-gold-border: rgba(251, 191, 36, 0.42);
+  --hero-gold-ink: #fde68a;
 
   /* Skill Tree Cosmic Altar (Dark) */
   --st-hud-bg: radial-gradient(ellipse 640px 220px at 85% 0%, rgba(123, 97, 255, 0.35), transparent 70%), linear-gradient(115deg, #0d1229 0%, #192252 60%, #242e72 100%);

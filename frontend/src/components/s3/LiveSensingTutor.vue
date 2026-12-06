@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { streamProductTutor } from '@/api/productService'
 import { createClientId } from '@/utils/client-id'
 import MarkdownContent from '@/components/learning/MarkdownContent.vue'
+import MascotDigitalHuman, { type MascotMood } from '@/components/s3/MascotDigitalHuman.vue'
 
 export interface TutorChip {
   label: string
@@ -45,10 +46,18 @@ const messagesRef = ref<HTMLElement | null>(null)
 const items = ref<TimelineItem[]>([])
 const stageBadge = ref('感知观察')
 const sensorMode = ref<'ok' | 'editing' | 'warn'>('ok')
+const passedCelebration = ref(false)
+const typingPulse = ref(0)
 const sensorText = ref('实时感知中 · 等待你在左侧运行压测或编辑代码')
 const inputText = ref('')
 const streaming = ref(false)
 const failedCount = ref(0)
+
+const mascotMood = computed<MascotMood>(() => {
+  if (passedCelebration.value) return 'pass'
+  if (streaming.value) return 'editing'
+  return sensorMode.value
+})
 
 let editTimer: ReturnType<typeof setTimeout> | null = null
 let idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -69,6 +78,7 @@ function pushItem(item: Omit<TimelineItem, 'id'>) {
 function initWelcome() {
   clearTimers()
   failedCount.value = 0
+  passedCelebration.value = false
   nudgedInflight = false
   nudgedIdle = false
   stageBadge.value = '感知观察'
@@ -134,6 +144,7 @@ function triggerStallNudge() {
 }
 
 function onCodeEdited(code: string) {
+  typingPulse.value += 1
   sensorMode.value = 'editing'
   sensorText.value = '本地轻量感知中（不消耗 AI Token）· 自动保存已就绪'
   if (editTimer) clearTimeout(editTimer)
@@ -181,6 +192,7 @@ function onCodeEdited(code: string) {
 function notifyRunResult(res: { runNumber: number; passedAll: boolean; summaryText: string; usedReference: boolean }) {
   if (res.passedAll) {
     clearTimers()
+    passedCelebration.value = true
     sensorMode.value = 'ok'
     sensorText.value = '实测验收通过 · 技能树符文与经验值已同步点亮'
     stageBadge.value = res.usedReference ? '引导通关' : '独立验证 ✓'
@@ -203,6 +215,7 @@ function notifyRunResult(res: { runNumber: number; passedAll: boolean; summaryTe
   }
 
   failedCount.value += 1
+  passedCelebration.value = false
   sensorMode.value = 'warn'
   sensorText.value = `感知到实测未通过（第 ${failedCount.value} 次）· 等待优化或引导`
   pushItem({
@@ -365,32 +378,14 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 </script>
 
 <template>
-  <aside class="s3-glass-card coach-card" aria-label="Tutor Agent 实时感知教练">
-    <div class="coach-header">
-      <div class="coach-header-left">
-        <div class="coach-avatar" aria-hidden="true">
-          <svg width="30" height="30" viewBox="0 0 36 36" fill="none">
-            <rect x="6" y="10" width="24" height="18" rx="8" fill="#fff" stroke="#8b9bff" stroke-width="1.5" />
-            <rect x="10" y="14" width="16" height="10" rx="5" fill="#171d42" />
-            <circle cx="14.5" cy="19" r="2.2" fill="#67e8f9" />
-            <circle cx="21.5" cy="19" r="2.2" fill="#67e8f9" />
-            <line x1="18" y1="5" x2="18" y2="10" stroke="#4b5dff" stroke-width="2" stroke-linecap="round" />
-            <circle cx="18" cy="4.5" r="2.2" fill="#5a6dff" />
-          </svg>
-        </div>
-        <div>
-          <h2 class="coach-title">实验助教</h2>
-        </div>
-      </div>
-      <span class="stage-pill">{{ stageBadge }}</span>
-    </div>
-
-    <div class="sensor-bar">
-      <div class="sensor-left">
-        <span class="sensor-dot" :class="sensorMode" aria-hidden="true" />
-        <span class="sensor-text">{{ sensorText }}</span>
-      </div>
-    </div>
+  <aside class="s3-glass-card coach-card" aria-label="小知 3D 实验助教">
+    <MascotDigitalHuman
+      :mood="mascotMood"
+      :speaking="streaming"
+      :stage-badge="stageBadge"
+      :sensor-text="sensorText"
+      :typing-pulse="typingPulse"
+    />
 
     <div ref="messagesRef" class="tutor-messages">
       <template v-for="item in items" :key="item.id">
@@ -467,12 +462,21 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 .coach-card {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
   height: calc(100vh - 104px);
-  min-height: 580px;
-  max-height: 780px;
+  min-height: 600px;
+  max-height: 800px;
   position: sticky;
   top: 76px;
+  padding: 14px;
+}
+
+:root[data-theme="dark"] .coach-card {
+  background: linear-gradient(180deg, rgba(20, 28, 52, 0.96) 0%, rgba(13, 19, 38, 0.98) 100%);
+  border-color: rgba(129, 140, 248, 0.24);
+  box-shadow:
+    0 18px 40px -8px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 @media (max-width: 1180px) {
@@ -655,19 +659,34 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 }
 
 .msg.tutor {
-  background: var(--card-solid);
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
   border: 1px solid var(--border-soft);
+  border-top-color: rgba(255, 255, 255, 0.96);
   color: var(--ink-soft);
-  box-shadow: var(--shadow-card);
+  box-shadow:
+    0 10px 22px -8px rgba(15, 23, 42, 0.1),
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
   border-top-left-radius: 5px;
 }
 
+:root[data-theme="dark"] .msg.tutor {
+  background: linear-gradient(180deg, rgba(28, 37, 68, 0.92) 0%, rgba(18, 25, 48, 0.96) 100%);
+  border-color: rgba(129, 140, 248, 0.24);
+  border-top-color: rgba(165, 180, 252, 0.34);
+  color: #e2e8f0;
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
 .msg.user {
-  background: linear-gradient(135deg, #0066ff 0%, #0052d4 100%);
+  background: linear-gradient(135deg, #4f46e5 0%, #6d28d9 100%);
   color: #fff;
   align-self: flex-end;
   max-width: 86%;
   border-bottom-right-radius: 5px;
+  box-shadow: 0 8px 18px -4px rgba(79, 70, 229, 0.42);
 }
 
 .msg-text {
@@ -684,24 +703,44 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 }
 
 .reply-chip {
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 11.8px;
+  font-weight: 600;
   background: var(--card-tint);
-  border: 1px solid #d4dcff;
+  border: 1px solid #cbd5ff;
   color: var(--indigo-deep);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
 }
 
 .reply-chip:hover {
   background: var(--indigo-soft);
   border-color: var(--indigo);
+  transform: translateY(-1px);
+}
+
+:root[data-theme="dark"] .reply-chip {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(129, 140, 248, 0.38);
+  color: #c7d2fe;
+}
+
+:root[data-theme="dark"] .reply-chip:hover {
+  background: rgba(99, 102, 241, 0.28);
+  border-color: rgba(165, 180, 252, 0.65);
+  color: #ffffff;
 }
 
 .reply-chip.warn-chip {
   background: var(--amber-soft);
   border-color: #fcd34d;
   color: #92400e;
+}
+
+:root[data-theme="dark"] .reply-chip.warn-chip {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.48);
+  color: #fde68a;
 }
 
 .l3-code-pre {

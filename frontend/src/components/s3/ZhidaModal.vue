@@ -176,6 +176,8 @@ defineExpose({ open, close, askZhida })
 .zhida-modal {
   background: var(--card-solid);
   max-width: 660px;
+  border-top-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .zhida-head {

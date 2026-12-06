@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Sun, Moon, LogIn, LogOut } from 'lucide-vue-next'
 import { useS3JourneyStore } from '@/stores/s3Journey'
@@ -43,6 +43,10 @@ function toggleTheme() {
 onMounted(async () => {
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('zhixing-theme') : null
   applyTheme(saved === 'dark' ? 'dark' : 'light')
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', handleNavResize)
+  }
+  void nextTick(() => syncNavPill())
 
   if (route.query.connection === 'zhihu') {
     const result = String(route.query.result ?? '')
@@ -71,6 +75,40 @@ watch(
   },
   { immediate: true },
 )
+
+const navRef = ref<HTMLElement | null>(null)
+const pillReady = ref(false)
+const pillStyle = ref<{ transform: string; width: string; height: string; opacity: string }>({
+  transform: 'translateX(0px)',
+  width: '0px',
+  height: '0px',
+  opacity: '0',
+})
+
+function syncNavPill() {
+  const nav = navRef.value
+  if (!nav) return
+  const activeEl = nav.querySelector<HTMLElement>('.nav-tab.active')
+  if (!activeEl) {
+    pillStyle.value = { ...pillStyle.value, opacity: '0' }
+    return
+  }
+  const left = activeEl.offsetLeft
+  const width = activeEl.offsetWidth
+  const height = activeEl.offsetHeight
+  if (!width || !height) return
+  pillStyle.value = {
+    transform: `translateX(${left}px)`,
+    width: `${width}px`,
+    height: `${height}px`,
+    opacity: '1',
+  }
+  pillReady.value = true
+}
+
+function handleNavResize() {
+  syncNavPill()
+}
 
 const tabs = computed(() => [
   {
@@ -102,6 +140,19 @@ const tabs = computed(() => [
     active: ['roadmap', 'roadmap-node', 'review', 'profile'].includes(routeName.value),
   },
 ])
+
+watch(
+  [routeName, () => s3.runs.length, () => s3.totalEarnedExp],
+  () => {
+    void nextTick(() => syncNavPill())
+  },
+)
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', handleNavResize)
+  }
+})
 
 async function handleZhihuLogin() {
   oauthBusy.value = true
@@ -139,7 +190,8 @@ async function handleLogout() {
       </span>
     </RouterLink>
 
-    <nav class="nav-tabs" aria-label="主功能导航">
+    <nav ref="navRef" class="nav-tabs" :class="{ 'pill-ready': pillReady }" aria-label="主功能导航">
+      <span class="nav-sliding-pill" :style="pillStyle" aria-hidden="true" />
       <RouterLink
         v-for="tab in tabs"
         :key="tab.key"
@@ -261,64 +313,106 @@ async function handleLogout() {
 }
 
 .nav-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+:root[data-theme="dark"] .nav-tabs {
+  background: rgba(8, 12, 26, 0.56);
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
 .nav-tabs::-webkit-scrollbar {
   display: none;
 }
 
+.nav-sliding-pill {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #6d28d9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 6px 16px -3px rgba(79, 70, 229, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.32, 0.64, 1),
+    width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
 .nav-tab {
   position: relative;
+  z-index: 1;
   background: transparent;
   color: var(--ink-soft);
   border: 1px solid transparent;
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
   flex: none;
   text-decoration: none;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: background 0.16s ease, color 0.18s ease, border-color 0.16s ease;
 }
 
-.nav-tab:hover {
-  background: var(--card-tint);
+.nav-tab:hover:not(.active) {
+  background: rgba(99, 102, 241, 0.08);
   color: var(--ink);
 }
 
 .nav-tab.active {
-  background: var(--indigo);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 3px 10px rgba(0, 96, 229, 0.28);
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #6d28d9 100%);
+  color: #ffffff;
+  font-weight: 700;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 6px 16px -3px rgba(79, 70, 229, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.nav-tabs.pill-ready .nav-tab.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .nav-badge {
-  font-size: 10.5px;
-  font-family: var(--mono);
-  background: rgba(15, 23, 42, 0.06);
+  font-size: 11px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(15, 23, 42, 0.07);
   color: var(--muted);
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
 }
 
 :root[data-theme="dark"] .nav-badge {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.11);
+  color: #cbd5e1;
 }
 
 .nav-tab.active .nav-badge {
   background: rgba(255, 255, 255, 0.22);
-  color: #fff;
+  color: #ffffff;
 }
 
 .header-actions {

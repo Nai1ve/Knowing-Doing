@@ -8,6 +8,7 @@ import {
   type ZhihuShowcaseScenario,
 } from '@/api/zhihuService'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from './BentoTelemetryPanel.vue'
+import StarBorder from '@/components/ui/StarBorder.vue'
 
 const props = defineProps<{
   scenarios: ZhihuShowcaseScenario[]
@@ -20,6 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
+const starBurstKey = ref(0)
 const previewId = ref<string>(props.activeScenarioId || 'scenario-a-singleflight')
 const activeTrack = ref<'all' | 'software' | 'ai' | 'embedded'>('all')
 const phase = ref<'before' | 'after'>('before')
@@ -224,6 +226,7 @@ function open(opts?: {
   runeId?: string
 }) {
   previewId.value = props.activeScenarioId || props.scenarios[0]?.scenarioId || 'scenario-a-singleflight'
+  starBurstKey.value += 1
   activeTrack.value = 'all'
   phase.value = 'before'
   searchError.value = null
@@ -290,10 +293,20 @@ defineExpose({ open, close })
 
 <template>
   <dialog ref="dialogRef" v-bind="{ closedby: 'any' }" class="s3-dialog env-modal" aria-labelledby="env-modal-title">
-    <div class="env-head">
-      <h3 id="env-modal-title">⚡ 实战沙箱入口：知乎实时搜题铸造 / {{ scenarios.length }} 大经典案例</h3>
-      <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="close">✕ 关闭</button>
-    </div>
+    <StarBorder
+      :key="starBurstKey"
+      color="#2563eb"
+      alt-color="#a855f7"
+      :thickness="2.5"
+      :radius="22"
+      speed="3.8s"
+      entry-burst
+    >
+      <div class="env-modal-content">
+        <div class="env-head">
+          <h3 id="env-modal-title">⚡ 实战沙箱入口：知乎实时搜题铸造 / {{ scenarios.length }} 大经典案例</h3>
+          <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="close">✕ 关闭</button>
+        </div>
 
     <!-- Live Zhihu Search -> Dual-Track Sandbox Generator -->
     <section class="zhihu-live-box">
@@ -438,36 +451,59 @@ defineExpose({ open, close })
       </button>
     </div>
 
-    <BentoTelemetryPanel :payload="currentPreviewTelemetry" compact />
+        <BentoTelemetryPanel :payload="currentPreviewTelemetry" compact />
+      </div>
+    </StarBorder>
   </dialog>
 </template>
 
 <style scoped>
-.env-modal { max-width: 860px; }
+.env-modal {
+  max-width: 860px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.env-modal-content {
+  padding: 22px 24px;
+  max-height: 86vh;
+  overflow-y: auto;
+}
 .env-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .env-head h3 { margin: 0; font-size: 17px; color: var(--ink); }
 
 .zhihu-live-box {
-  background: linear-gradient(135deg, rgba(238, 242, 255, 0.92), rgba(239, 246, 255, 0.92));
-  border: 1.5px solid rgba(79, 70, 229, 0.25);
-  border-radius: 14px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
+  background: linear-gradient(180deg, rgba(244, 247, 255, 0.96) 0%, rgba(236, 242, 255, 0.94) 100%);
+  border: 1px solid rgba(79, 70, 229, 0.24);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-radius: 15px;
+  padding: 13px 15px;
+  margin-bottom: 14px;
+  box-shadow: 0 10px 22px -8px rgba(79, 70, 229, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-theme="dark"] .zhihu-live-box {
+  background: linear-gradient(180deg, rgba(28, 37, 70, 0.94) 0%, rgba(18, 25, 50, 0.98) 100%);
+  border-color: rgba(129, 140, 248, 0.3);
+  border-top-color: rgba(165, 180, 252, 0.44);
+  box-shadow: 0 14px 28px -6px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .live-title-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--indigo-deep); }
-.live-hint { font-size: 11px; color: var(--muted); }
+.live-hint { font-size: 11.5px; color: var(--muted); }
 .live-search-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.live-input { flex: 1; min-width: 240px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--border-strong); font-size: 12.5px; background: var(--card-tint); color: var(--ink); }
-.live-input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+.live-input { flex: 1; min-width: 240px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border-strong); font-size: 12.8px; background: var(--card-solid); color: var(--ink); }
+.live-input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16); }
 .quick-topics-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; }
 .qt-label { color: var(--muted); font-weight: 600; }
 .qt-chip { font-size: 11px; padding: 3px 8px; }
 .force-dyn-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--indigo-deep); cursor: pointer; font-weight: 600; }
 .build-progress-box { margin-top: 10px; background: var(--card-tint); border-radius: 10px; padding: 9px 11px; border: 1px solid var(--border-soft); }
 .bp-bar-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--indigo-deep); margin-bottom: 5px; }
-.bp-bar-track { height: 7px; border-radius: 999px; background: rgba(79, 70, 229, 0.12); overflow: hidden; }
+.bp-bar-track { height: 7px; border-radius: 999px; background: rgba(79, 70, 229, 0.16); overflow: hidden; }
 .bp-bar-fill { height: 100%; background: linear-gradient(90deg, #4f46e5, #059669); transition: width 0.25s ease; }
 .live-error { margin: 8px 0 0; font-size: 11.5px; color: #b45309; }
+:root[data-theme="dark"] .live-error { color: #fde68a; }
 .live-results { display: grid; gap: 6px; margin-top: 9px; max-height: 165px; overflow-y: auto; }
 .live-result-item { display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; background: var(--card-solid); border: 1px solid var(--border-soft); border-radius: 10px; cursor: pointer; font-size: 12px; color: var(--ink); }
 .lr-body { flex: 1; min-width: 0; }
@@ -478,7 +514,23 @@ defineExpose({ open, close })
 .divider-label { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }
 .track-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-soft); }
 .env-choices { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
-.blueprint-box { background: var(--card-tint); border: 1px solid var(--border-soft); border-radius: 14px; padding: 13px 15px; margin-bottom: 12px; font-size: 12.5px; color: var(--ink); }
+.blueprint-box {
+  background: linear-gradient(180deg, #ffffff 0%, #f6f9ff 100%);
+  border: 1px solid var(--border-soft);
+  border-top-color: rgba(255, 255, 255, 0.96);
+  border-radius: 15px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  font-size: 12.8px;
+  color: var(--ink);
+  box-shadow: 0 10px 22px -8px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+:root[data-theme="dark"] .blueprint-box {
+  background: linear-gradient(180deg, rgba(28, 37, 66, 0.92) 0%, rgba(18, 25, 48, 0.96) 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+  border-top-color: rgba(165, 180, 252, 0.3);
+  box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
 .bp-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 5px; flex-wrap: wrap; }
 .bp-env { font-family: var(--mono); font-size: 11px; color: var(--indigo-deep); background: var(--indigo-soft); padding: 2px 8px; border-radius: 999px; }
 .bp-essence { margin: 0 0 6px; color: var(--ink-soft); }
