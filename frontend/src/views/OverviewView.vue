@@ -19,6 +19,7 @@ import {
 } from '@/api/caseWorkspaceService'
 import type { ProductWorkspaceSummary } from '@/types/product'
 import { useS3JourneyStore } from '@/stores/s3Journey'
+import { useAuthStore } from '@/stores/auth'
 import ZhidaModal from '@/components/s3/ZhidaModal.vue'
 import EnvScenarioModal from '@/components/s3/EnvScenarioModal.vue'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from '@/components/s3/BentoTelemetryPanel.vue'
@@ -29,6 +30,18 @@ import CodeHighlightEditor from '@/components/s3/CodeHighlightEditor.vue'
 const route = useRoute()
 const router = useRouter()
 const s3 = useS3JourneyStore()
+const authStore = useAuthStore()
+const oauthBannerDismissed = ref(false)
+const oauthStarting = ref(false)
+
+async function startZhihuLoginFromIntro() {
+  oauthStarting.value = true
+  try {
+    await authStore.authorize('zhihu', route.fullPath)
+  } finally {
+    oauthStarting.value = false
+  }
+}
 
 const FALLBACK_SCENARIO: ZhihuShowcaseScenario = {
   scenarioId: 'scenario-a-singleflight',
@@ -870,6 +883,27 @@ onMounted(async () => {
   <div class="s3-main-wrap">
     <!-- BEAT 1: SPOTLIGHT INTRO STAGE -->
     <div v-if="s3.labStage === 'intro'" class="stage-intro">
+      <!-- Non-blocking Lightweight Zhihu OAuth Invite Strip -->
+      <div v-if="!authStore.session?.auth.authenticated && !oauthBannerDismissed" class="oauth-invite-strip">
+        <div class="oauth-invite-text">
+          <span class="oauth-invite-tag">知乎账号同步</span>
+          <span>绑定知乎账号，云端保存你的专属技能树进度与未完成沙箱（免登录也可直接完整体验）</span>
+        </div>
+        <div class="oauth-invite-actions">
+          <button
+            type="button"
+            class="s3-btn s3-btn-zhihu s3-btn-sm s3-btn-pill"
+            :disabled="oauthStarting"
+            @click="startZhihuLoginFromIntro"
+          >
+            {{ oauthStarting ? '正在跳转授权…' : '🔗 知乎一键授权' }}
+          </button>
+          <button type="button" class="oauth-dismiss-btn" @click="oauthBannerDismissed = true">
+            先免登体验 ✕
+          </button>
+        </div>
+      </div>
+
       <!-- Returning User Personal Hub (only shown when user has unfinished workspaces or saved plan) -->
       <section v-if="s3.hubData?.isReturningUser" class="returning-hub-card">
         <div class="returning-hub-head">
@@ -900,14 +934,43 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- Dark Double-Column Challenge Hero -->
+      <!-- Step 1: Intro Hero Header -->
+      <div class="intro-hero-head">
+        <div class="intro-eyebrow">🏆 第一幕 · 从知乎真实线上事故凝练出的 2 分钟实战挑战</div>
+        <h1>先看 {{ visibleArticles.length }} 篇知乎高赞血泪帖，我们为你提炼出一道真题</h1>
+        <p>
+          八股的本质不是死记硬背，而是前人在线上踩坑后总结的工程优化。先看原帖共识，再用知乎直答吃透原理并进入真实沙箱改码验证。
+        </p>
+      </div>
+
+      <!-- Step 2: Curated Zhihu Source Articles FIRST -->
+      <div class="intro-sources-grid">
+        <article v-for="(art, idx) in visibleArticles" :key="art.externalId || idx" class="intro-zhihu-card">
+          <div class="intro-zhihu-meta">
+            <span>知乎原帖 #{{ idx + 1 }}</span>
+            <span>{{ art.author || '知乎专栏' }} · {{ art.voteUpCount ? `${art.voteUpCount} 赞` : '高赞实录' }}</span>
+          </div>
+          <h3>
+            <a :href="art.url" target="_blank" rel="noopener noreferrer">{{ art.title }} ↗</a>
+          </h3>
+          <p>{{ art.excerpt }}</p>
+        </article>
+      </div>
+
+      <!-- Step 3: Synthesis Bridge -->
+      <div class="synthesis-bridge">
+        <span class="synthesis-pill">✦ 知乎直答 × 知行 AI · 跨帖凝练共性故障与挑战目标</span>
+        <span class="synthesis-arrow" aria-hidden="true">↓</span>
+      </div>
+
+      <!-- Step 4: Challenge Spotlight Card -->
       <section class="challenge-hero">
         <div class="challenge-hero-main">
           <div class="hero-badges">
             <span class="hero-domain-pill">{{ activeScenario.domain }}</span>
             <span class="hero-xp-pill">通关奖励 +150 EXP · 点亮技能树</span>
           </div>
-          <h1 class="hero-title">{{ activeScenario.labTitle }}</h1>
+          <h2 class="hero-title">{{ activeScenario.labTitle }}</h2>
           <p class="hero-desc">{{ activeScenario.baguEssence }}</p>
           <div class="hero-actions">
             <button type="button" class="s3-btn s3-btn-primary s3-btn-pill enter-btn" @click="enterWarmupAndPrelaunch">
@@ -938,7 +1001,7 @@ onMounted(async () => {
         </dl>
       </section>
 
-      <!-- 3-Step Learning Flow Bar -->
+      <!-- Step 5: 3-Step Learning Flow Bar -->
       <div class="learning-steps" aria-label="三步实战闭环">
         <div class="lstep">
           <span class="lstep-num">01</span>
@@ -961,23 +1024,6 @@ onMounted(async () => {
             <span>自动汇集代码 Diff、直答笔记与压测数据，一键生成知乎复盘长文</span>
           </div>
         </div>
-      </div>
-
-      <!-- Curated Zhihu Source Articles -->
-      <div class="intro-sources-header">
-        <span class="synthesis-pill">📚 来自 {{ visibleArticles.length }} 篇知乎高赞一线事故实录 · 凝练为本道真题</span>
-      </div>
-      <div class="intro-sources-grid">
-        <article v-for="(art, idx) in visibleArticles" :key="art.externalId || idx" class="intro-zhihu-card">
-          <div class="intro-zhihu-meta">
-            <span>知乎原帖 #{{ idx + 1 }}</span>
-            <span>{{ art.author || '知乎专栏' }} · {{ art.voteUpCount ? `${art.voteUpCount} 赞` : '高赞实录' }}</span>
-          </div>
-          <h3>
-            <a :href="art.url" target="_blank" rel="noopener noreferrer">{{ art.title }} ↗</a>
-          </h3>
-          <p>{{ art.excerpt }}</p>
-        </article>
       </div>
     </div>
 
@@ -1360,7 +1406,7 @@ onMounted(async () => {
   font-size: clamp(24px, 3vw, 34px);
   font-weight: 800;
   letter-spacing: -0.5px;
-  color: #121738;
+  color: var(--ink);
 }
 
 .intro-hero-head p {
@@ -1929,6 +1975,50 @@ onMounted(async () => {
 }
 
 /* Returning User Hub */
+.oauth-invite-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: var(--zhihu-soft);
+  border: 1px solid rgba(0, 102, 255, 0.24);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.oauth-invite-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.oauth-invite-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--zhihu);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.oauth-invite-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oauth-dismiss-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.oauth-dismiss-btn:hover {
+  color: var(--ink);
+}
+
 .returning-hub-card {
   background: var(--card-solid);
   border: 1px solid var(--border-strong);

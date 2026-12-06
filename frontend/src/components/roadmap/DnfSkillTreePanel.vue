@@ -1316,33 +1316,96 @@ onBeforeUnmount(() => {
   50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25), 0 0 28px rgba(245, 158, 11, 0.92); }
 }
 
-/* Daylight theme refinement (preserves cosmic altar in dark mode) */
+/* Daylight theme: full white-blue engineering blueprint (dark mode keeps cosmic altar) */
 :global(:root:not([data-theme="dark"])) .dnf-altar-hud {
-  background: linear-gradient(135deg, #101d38 0%, #162b54 60%, #1d3c74 100%);
-  border-color: rgba(0, 96, 229, 0.28);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
-}
-:global(:root:not([data-theme="dark"])) .dnf-canvas-wrap {
-  background:
-    linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
-    #f8fafd;
-  background-size: 26px 26px, 26px 26px, auto;
-  border-color: #dce4f0;
+  background: linear-gradient(135deg, #ffffff 0%, #f1f6fd 65%, #e8f1fc 100%);
+  border-color: #d6e2f2;
   color: #162033;
   box-shadow: var(--shadow-card);
 }
+:global(:root:not([data-theme="dark"])) .dnf-top-row { border-bottom-color: #e2e8f2; }
+:global(:root:not([data-theme="dark"])) .altar-eyebrow { color: #0060e5; font-weight: 700; }
+:global(:root:not([data-theme="dark"])) .altar-honest,
+:global(:root:not([data-theme="dark"])) .xp-tip,
+:global(:root:not([data-theme="dark"])) .job-sub { color: #52637a; }
+:global(:root:not([data-theme="dark"])) .hud-xp-track {
+  background: #e2e8f2;
+  border-color: #cbd5e1;
+}
+:global(:root:not([data-theme="dark"])) .view-mode-switch {
+  background: #e9eff8;
+  border-color: #cbd8ec;
+}
+:global(:root:not([data-theme="dark"])) .mode-btn { color: #3a4a63; }
+:global(:root:not([data-theme="dark"])) .mode-btn.active {
+  background: #0060e5;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 96, 229, 0.28);
+}
+:global(:root:not([data-theme="dark"])) .shared-pill {
+  color: #047857;
+  background: #e9fbf3;
+  border-color: #a7f3d0;
+}
+:global(:root:not([data-theme="dark"])) .job-card {
+  background: #ffffff;
+  border-color: #dce4f0;
+  color: #162033;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+:global(:root:not([data-theme="dark"])) .job-card:hover {
+  background: #f5f9ff;
+  border-color: #93beff;
+}
+:global(:root:not([data-theme="dark"])) .job-card.active {
+  background: linear-gradient(135deg, #ebf3ff 0%, #e0edff 100%);
+  border-color: #0060e5;
+  box-shadow: 0 4px 16px rgba(0, 96, 229, 0.16);
+  color: #0f172a;
+}
+:global(:root:not([data-theme="dark"])) .job-emblem {
+  background: #f1f5fa;
+  border-color: #d5dfec;
+}
+:global(:root:not([data-theme="dark"])) .job-card.active .job-emblem {
+  background: #0060e5;
+  border-color: #0060e5;
+  color: #ffffff;
+}
+:global(:root:not([data-theme="dark"])) .job-tag {
+  background: #eef2f7;
+  color: #475569;
+}
+:global(:root:not([data-theme="dark"])) .job-tag.current {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+:global(:root:not([data-theme="dark"])) .dnf-canvas-wrap {
+  background:
+    radial-gradient(circle at 20% 25%, rgba(0, 96, 229, 0.05), transparent 50%),
+    linear-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    #eef3fa;
+  background-size: auto, 26px 26px, 26px 26px, auto;
+  border-color: #d5dfec;
+  color: #162033;
+  box-shadow: var(--shadow-card);
+}
+:global(:root:not([data-theme="dark"])) .dnf-canvas-head { border-bottom-color: #d8e2ef; }
 :global(:root:not([data-theme="dark"])) .canvas-title { color: #162033; }
 :global(:root:not([data-theme="dark"])) .canvas-hint { color: #607089; }
 :global(:root:not([data-theme="dark"])) .canvas-legend { color: #3a4a63; }
+:global(:root:not([data-theme="dark"])) .dnf-svg-edges path:not(.edge-lit) { stroke: #94a3b8; }
 :global(:root:not([data-theme="dark"])) .dnf-col-base {
-  background: rgba(0, 96, 229, 0.04);
-  border-color: rgba(0, 96, 229, 0.25);
+  background: rgba(0, 96, 229, 0.05);
+  border-color: rgba(0, 96, 229, 0.28);
 }
 :global(:root:not([data-theme="dark"])) .dnf-col-title {
   color: #004ec0;
-  background: #ebf3ff;
+  background: #ffffff;
   border-color: #bdd7ff;
+  box-shadow: 0 2px 6px rgba(0, 96, 229, 0.08);
 }
 :global(:root:not([data-theme="dark"])) .dnf-col-title.gold {
   color: #92400e;
@@ -1350,18 +1413,121 @@ onBeforeUnmount(() => {
   border-color: #fcd34d;
 }
 :global(:root:not([data-theme="dark"])) .rune-node { color: #162033; }
+:global(:root:not([data-theme="dark"])) .rune-label { color: #162033; }
+:global(:root:not([data-theme="dark"])) .rune-node.state-locked .rune-label { color: #64748b; }
+:global(:root:not([data-theme="dark"])) .rune-sp { color: #0052cc; font-weight: 600; }
 :global(:root:not([data-theme="dark"])) .rune-slot {
   background: #ffffff;
   border-color: #cbd5e1;
+  color: #162033;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+:global(:root:not([data-theme="dark"])) .rune-node.state-unlocked .rune-slot {
+  border-color: #0060e5;
+  box-shadow: 0 0 12px rgba(0, 96, 229, 0.2);
+}
+:global(:root:not([data-theme="dark"])) .rune-node.state-verified .rune-slot {
+  background: linear-gradient(145deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #10b981;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.25);
+}
+:global(:root:not([data-theme="dark"])) .rune-node.state-synergy .rune-slot {
+  background: linear-gradient(145deg, #ecfeff 0%, #cffafe 100%);
+  border-color: #06b6d4;
+}
+:global(:root:not([data-theme="dark"])) .rune-node.state-mock-lit .rune-slot {
+  background: linear-gradient(145deg, #eef2ff 0%, #e0e7ff 100%);
+  border-color: #6366f1;
 }
 :global(:root:not([data-theme="dark"])) .rune-node.tier-boss .rune-slot {
   background: linear-gradient(145deg, #f5f3ff 0%, #ede9fe 100%);
   border-color: #8b5cf6;
 }
-:global(:root:not([data-theme="dark"])) .pano-item {
+:global(:root:not([data-theme="dark"])) .rune-node.tier-ultimate .rune-slot {
+  background: linear-gradient(145deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #f59e0b;
+}
+:global(:root:not([data-theme="dark"])) .rune-lv-badge {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+/* Right Skill Tome Inspector in Daylight */
+:global(:root:not([data-theme="dark"])) .skill-tome-card {
+  background: #ffffff;
+  color: #162033;
+  border-color: #dce4f0;
+  box-shadow: var(--shadow-card);
+}
+:global(:root:not([data-theme="dark"])) .tome-head { border-bottom-color: #e2e8f2; }
+:global(:root:not([data-theme="dark"])) .tome-meta { color: #0060e5; font-weight: 600; }
+:global(:root:not([data-theme="dark"])) .tome-title { color: #162033; }
+:global(:root:not([data-theme="dark"])) .tome-mode-pill.mode-showcase { background: #e9fbf3; color: #047857; border-color: #a7f3d0; }
+:global(:root:not([data-theme="dark"])) .tome-mode-pill.mode-dynamic { background: #ebf3ff; color: #004ec0; border-color: #bdd7ff; }
+:global(:root:not([data-theme="dark"])) .tome-mode-pill.mode-preview { background: #fff7e6; color: #b45309; border-color: #fcd34d; }
+:global(:root:not([data-theme="dark"])) .tome-synergy-pill { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+:global(:root:not([data-theme="dark"])) .tome-block {
+  background: #f8fafd;
+  border-color: #e2e8f2;
+  color: #334155;
+}
+:global(:root:not([data-theme="dark"])) .tome-status {
+  background: #ebf3ff;
+  border-color: #bdd7ff;
+  color: #004ec0;
+}
+:global(:root:not([data-theme="dark"])) .tome-synergy-box {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+  color: #0e7490;
+}
+:global(:root:not([data-theme="dark"])) .tome-pitfall {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+:global(:root:not([data-theme="dark"])) .tome-label.blue { color: #0060e5; }
+:global(:root:not([data-theme="dark"])) .tome-label.green { color: #059669; }
+:global(:root:not([data-theme="dark"])) .tome-label.cyan { color: #0891b2; }
+:global(:root:not([data-theme="dark"])) .tome-source,
+:global(:root:not([data-theme="dark"])) .tome-list { color: #3a4a63; }
+
+/* Panorama Comparison View in Daylight */
+:global(:root:not([data-theme="dark"])) .panorama-base-card,
+:global(:root:not([data-theme="dark"])) .panorama-track-col {
   background: #ffffff;
   border-color: #dce4f0;
   color: #162033;
+  box-shadow: var(--shadow-card);
 }
+:global(:root:not([data-theme="dark"])) .panorama-track-col.active {
+  border-color: #0060e5;
+  box-shadow: 0 8px 24px rgba(0, 96, 229, 0.12);
+}
+:global(:root:not([data-theme="dark"])) .pano-track-title { color: #162033; }
+:global(:root:not([data-theme="dark"])) .pano-id,
+:global(:root:not([data-theme="dark"])) .pano-stage-label,
+:global(:root:not([data-theme="dark"])) .panorama-sub { color: #0060e5; }
+:global(:root:not([data-theme="dark"])) .pano-meta,
+:global(:root:not([data-theme="dark"])) .pano-track-count,
+:global(:root:not([data-theme="dark"])) .pano-track-sub { color: #607089; }
+:global(:root:not([data-theme="dark"])) .pano-node-card,
+:global(:root:not([data-theme="dark"])) .pano-item {
+  background: #f8fafd;
+  border-color: #e2e8f2;
+  color: #162033;
+}
+:global(:root:not([data-theme="dark"])) .pano-node-card:hover,
+:global(:root:not([data-theme="dark"])) .pano-item:hover {
+  background: #ebf3ff;
+  border-color: #93beff;
+}
+:global(:root:not([data-theme="dark"])) .pano-badge { background: #e2e8f0; color: #334155; }
+:global(:root:not([data-theme="dark"])) .pano-tag.mode-showcase { background: #d1fae5; color: #065f46; }
+:global(:root:not([data-theme="dark"])) .pano-tag.mode-dynamic { background: #dbeafe; color: #1e40af; }
+:global(:root:not([data-theme="dark"])) .pano-tag.mode-preview { background: #fef3c7; color: #92400e; }
+:global(:root:not([data-theme="dark"])) .pano-tag.synergy { background: #cffafe; color: #155e75; }
+:global(:root:not([data-theme="dark"])) .pano-tag.boss { background: #ede9fe; color: #5b21b6; }
+:global(:root:not([data-theme="dark"])) .pano-tag.ultimate { background: #fef3c7; color: #92400e; }
 </style>
