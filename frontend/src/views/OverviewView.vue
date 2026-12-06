@@ -1496,11 +1496,12 @@ onMounted(async () => {
   gap: 8px;
   padding: 6px 16px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #1b2252 0%, #3746c7 100%);
-  color: #fff;
+  background: var(--indigo-soft);
+  border: 1px solid var(--hero-border);
+  color: var(--indigo-deep);
   font-size: 12px;
-  font-weight: 600;
-  box-shadow: 0 8px 20px rgba(55, 70, 199, 0.28);
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 96, 229, 0.08);
 }
 
 .synthesis-arrow {
@@ -2074,17 +2075,18 @@ onMounted(async () => {
 .hub-ws-status { color: var(--muted); }
 .hub-ws-title { font-weight: 700; font-size: 13px; color: var(--ink); line-height: 1.4; }
 
-/* Dark Double-Column Challenge Hero */
+/* Double-Column Challenge Hero (adapts cleanly to Daylight & Dark) */
 .challenge-hero {
-  background: linear-gradient(135deg, #0f1b33 0%, #16284d 60%, #19366a 100%);
-  color: #f8fafc;
+  background: var(--hero-bg);
+  color: var(--ink);
+  border: 1.5px solid var(--hero-border);
   border-radius: 20px;
   padding: 26px 28px;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
   gap: 24px;
   align-items: center;
-  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
+  box-shadow: var(--hero-shadow);
   margin-bottom: 18px;
 }
 @media (max-width: 900px) {
@@ -2096,21 +2098,21 @@ onMounted(async () => {
   font-weight: 700;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(56, 189, 248, 0.2);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #bae6fd;
+  background: var(--indigo-soft);
+  border: 1px solid var(--hero-border);
+  color: var(--indigo-deep);
 }
 .hero-xp-pill {
   font-size: 11.5px;
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.18);
-  border: 1px solid rgba(52, 211, 153, 0.45);
-  color: #a7f3d0;
+  background: var(--emerald-soft);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--emerald-deep);
 }
-.hero-title { margin: 0 0 10px; font-size: clamp(21px, 2.4vw, 28px); font-weight: 800; line-height: 1.28; color: #fff; }
-.hero-desc { margin: 0 0 18px; font-size: 13.8px; color: #cbd5e1; line-height: 1.65; }
+.hero-title { margin: 0 0 10px; font-size: clamp(21px, 2.4vw, 28px); font-weight: 800; line-height: 1.28; color: var(--ink); }
+.hero-desc { margin: 0 0 18px; font-size: 13.8px; color: var(--ink-soft); line-height: 1.65; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .hero-ghost-btn {
   display: inline-flex;
@@ -2120,30 +2122,30 @@ onMounted(async () => {
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #e2e8f0;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--ink-soft);
+  background: var(--card-solid);
+  border: 1px solid var(--border-strong);
 }
-.hero-ghost-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.hero-ghost-btn:hover { background: var(--indigo-soft); border-color: var(--indigo); color: var(--indigo-deep); }
 
 .challenge-targets {
   margin: 0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--hero-targets-bg);
+  border: 1px solid var(--border-soft);
   border-radius: 14px;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.target-row dt { font-size: 11px; color: #93c5fd; font-weight: 700; margin-bottom: 3px; }
-.target-row dd { margin: 0; font-size: 12.8px; color: #f1f5f9; line-height: 1.45; }
+.target-row dt { font-size: 11px; color: var(--indigo); font-weight: 700; margin-bottom: 3px; }
+.target-row dd { margin: 0; font-size: 12.8px; color: var(--ink); line-height: 1.45; }
 .target-row code {
   font-family: var(--mono);
-  background: rgba(15, 23, 42, 0.55);
+  background: var(--indigo-soft);
   padding: 2px 6px;
   border-radius: 6px;
-  color: #93c5fd;
+  color: var(--indigo-deep);
 }
 
 /* 3-Step Learning Flow Bar */
