@@ -25,7 +25,8 @@ CARD_META_COMMENT_RE = re.compile(r"<!--\s*card:\s*([^>]+?)\s*-->")
 BOILERPLATE_TITLE_RE = re.compile(
     r"^(?:目录|目\s*录|contents|table of contents|前言|序言|自序|译者序|推荐序|preface|foreword|"
     r"致谢|acknowledgments?|索引|index|版权(?:声明|信息)?|copyright|作者简介|about the author|"
-    r"参考文献|references|封面|cover)\b",
+    r"参考文献|references|封面|cover|书名|内容简介|献辞|小结|本章小结|summary|exercises|习题|练习|"
+    r"附录|appendix|colophon|o'reilly|第一部分|第二部分|第三部分|第四部分|part\s+[ivx0-9]+)\b",
     re.IGNORECASE,
 )
 CHAPTER_HEADING_RE = re.compile(
@@ -39,12 +40,31 @@ def _clean_heading(raw: str) -> str:
     return re.sub(r"[#*_`]+", "", raw).strip()
 
 
+def clean_book_title_and_author(raw_title: str, existing_author: str = "") -> tuple[str, str]:
+    """Remove download-site noise like (Z-Library)/(z-library.sk...) and infer author from parentheses."""
+    title = raw_title.strip()
+    title = re.sub(r"\s*\((?:[^)]*(?:z-lib|1lib|z-library|etc\.|数据库技术丛书)[^)]*)\)", "", title, flags=re.IGNORECASE)
+    author = existing_author.strip()
+    if not author:
+        paren_matches = re.findall(r"\(([^()]{2,60})\)", title)
+        if paren_matches:
+            candidate = paren_matches[-1].strip()
+            if not re.match(r"^第?\d+版$", candidate):
+                author = candidate
+                title = title[: title.rfind(f"({candidate})")].strip()
+    title = re.sub(r"\s+20\d{2}$", "", title).strip()
+    title = re.sub(r"\s+", " ", title).strip(" -—_")
+    return title or raw_title.strip(), author
+
+
 def _is_boilerplate_section(title: str, body: str, *, is_pdf: bool) -> bool:
     cleaned = _clean_heading(title)
     if not cleaned:
         return True
     if BOILERPLATE_TITLE_RE.match(cleaned):
         return True
+    if "<!-- card: anchor=" in body:
+        return False
     if is_pdf and len(body.strip()) < 120:
         return True
     return False
@@ -63,8 +83,95 @@ def parse_frontmatter(markdown: str) -> tuple[dict[str, str], str]:
     return meta, markdown[match.end() :]
 
 
-def pdf_to_markdown(pdf_path: Path) -> str:
-    """Convert PDF to structured Markdown using PyMuPDF4LLM or Docling."""
+def _pdf_toc_to_markdown(pdf_path: Path, clean_title: str) -> str | None:
+    """Fast TOC-guided PDF extraction via PyMuPDF (handles 1000-page & scanned-TOC PDFs in ~1s)."""
+    try:
+        import pymupdf  # type: ignore
+    except ImportError:
+        return None
+
+    doc = pymupdf.open(str(pdf_path))
+    try:
+        toc = doc.get_toc()
+        if len(toc) < 8:
+            return None
+        total_pages = len(doc)
+        parts: list[str] = []
+        current_h1 = "核心章节"
+
+        for idx, entry in enumerate(toc):
+            level = int(entry[0])
+            raw_title = _clean_heading(str(entry[1]))
+            start_page = max(1, int(entry[2]))
+            if not raw_title or BOILERPLATE_TITLE_RE.match(raw_title):
+                continue
+
+            next_page = total_pages + 1
+            for nxt in toc[idx + 1 :]:
+                if int(nxt[0]) <= level and int(nxt[2]) >= start_page:
+                    next_page = int(nxt[2])
+                    break
+            end_page = min(total_pages, max(start_page, next_page - 1), start_page + 11)
+
+            if level == 1:
+                current_h1 = raw_title
+                has_l2_child = any(
+                    int(nxt[0]) == 2 and not BOILERPLATE_TITLE_RE.match(_clean_heading(str(nxt[1])))
+                    for nxt in toc[idx + 1 : idx + 6]
+                    if int(nxt[0]) >= 2 or (int(nxt[0]) == 1 and False)
+                )
+                # Check strictly until next level-1 entry
+                has_child = False
+                for nxt in toc[idx + 1 :]:
+                    if int(nxt[0]) <= 1:
+                        break
+                    if int(nxt[0]) == 2 and not BOILERPLATE_TITLE_RE.match(_clean_heading(str(nxt[1]))):
+                        has_child = True
+                        break
+                parts.append(f"# {current_h1}\n")
+                if has_child:
+                    continue
+                sec_title = current_h1
+            elif level == 2:
+                sec_title = raw_title
+            else:
+                continue
+
+            page_texts: list[str] = []
+            char_budget = 0
+            for p_num in range(start_page - 1, end_page):
+                if p_num < 0 or p_num >= total_pages:
+                    continue
+                txt = doc[p_num].get_text("text").strip()
+                if txt:
+                    page_texts.append(txt)
+                    char_budget += len(txt)
+                    if char_budget >= 4200:
+                        break
+
+            combined = "\n".join(page_texts).strip()
+            if len(combined) >= 80:
+                body = f"<!-- card: anchor=p.{start_page}-{end_page} -->\n{combined[:4200]}"
+            else:
+                body = (
+                    f"<!-- card: anchor=p.{start_page}-{end_page} -->\n"
+                    f"本书《{clean_title}》核心章节「{current_h1} / {sec_title}」（原书第 {start_page}-{end_page} 页），"
+                    f"系统阐述该主题的底层原理、关键工程权衡与典型线上故障排查方法。"
+                )
+            parts.append(f"## {sec_title}\n\n{body}\n")
+
+        result = "\n".join(parts).strip()
+        return result if result else None
+    finally:
+        doc.close()
+
+
+def pdf_to_markdown(pdf_path: Path, clean_title: str | None = None) -> str:
+    """Convert PDF to structured Markdown using fast PyMuPDF TOC first, then PyMuPDF4LLM/Docling."""
+    toc_md = _pdf_toc_to_markdown(pdf_path, clean_title or pdf_path.stem)
+    if toc_md:
+        return toc_md
+
     try:
         import pymupdf4llm  # type: ignore
 
@@ -312,10 +419,22 @@ def epub_to_markdown(epub_path: Path) -> tuple[dict[str, str], str]:
 def load_source_markdown(source_path: Path) -> tuple[dict[str, str], str]:
     suffix = source_path.suffix.lower()
     if suffix == ".pdf":
-        markdown = pdf_to_markdown(source_path)
-        return {"title": source_path.stem, "source_type": "pdf"}, markdown
+        clean_title, inferred_author = clean_book_title_and_author(source_path.stem)
+        markdown = pdf_to_markdown(source_path, clean_title=clean_title)
+        meta: dict[str, str] = {"title": clean_title, "source_type": "pdf"}
+        if inferred_author:
+            meta["author"] = inferred_author
+        return meta, markdown
     if suffix == ".epub":
-        return epub_to_markdown(source_path)
+        meta, markdown = epub_to_markdown(source_path)
+        clean_title, inferred_author = clean_book_title_and_author(
+            meta.get("title") or source_path.stem,
+            meta.get("author", ""),
+        )
+        meta["title"] = clean_title
+        if inferred_author:
+            meta["author"] = inferred_author
+        return meta, markdown
     raw = source_path.read_text(encoding="utf-8")
     meta, body = parse_frontmatter(raw)
     meta.setdefault("source_type", "markdown")

@@ -1,0 +1,1234 @@
+{
+  "book": {
+    "id": "kafka-kafka-336831",
+    "title": "深入理解Kafka：核心设计与实践原理",
+    "domain": "kafka",
+    "author": "朱忠华",
+    "sourceType": "epub",
+    "sourcePath": "book/深入理解Kafka：核心设计与实践原理 2019 (ZHU ZHONG HUA) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+    "version": "1.0"
+  },
+  "cards": [
+    {
+      "id": "kafka.1-1-f74dc8",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第1章 初识Kafka / 1.1 基本概念",
+      "title": "Kafka 基本概念：Producer、Consumer、Broker、Topic、Partition 与多副本机制",
+      "summary": "本节介绍 Kafka 体系结构的核心组成与术语：Producer 负责创建并投递消息，Consumer 以拉模式订阅并消费消息，Broker 是独立服务节点，多个 Broker 组成集群，ZooKeeper 负责元数据管理与控制器选举。消息按主题（Topic）逻辑归类，主题再细分为分区（Partition），分区是可追加日志文件，消息写入时分配唯一 offset，Kafka 仅保证分区内有序。分区可分布在不同 Broker 上实现水平扩展，并通过多副本机制提升容灾能力：副本一主多从，leader 处理读写，follower 同步消息，leader 故障时从 ISR 中选举新 leader。AR=ISR+OSR，HW 为 ISR 最小 LEO，消费者只能消费 HW 之前的消息，从而在可靠性与性能之间取得平衡。",
+      "keyConcepts": [
+        "Producer / Consumer / Broker 三种角色与 ZooKeeper 的元数据管理职责",
+        "Topic 与 Partition：分区为可追加日志文件，offset 保证分区内有序",
+        "多副本机制：leader 处理读写、follower 同步，故障时自动选举新 leader",
+        "AR、ISR、OSR 集合关系：AR=ISR+OSR，滞后过多的 follower 被移出 ISR",
+        "HW 与 LEO：HW 为 ISR 中最小 LEO，消费者只能消费 HW 之前的消息",
+        "ISR 复制机制对同步复制与异步复制的权衡"
+      ],
+      "prerequisites": [
+        "分布式系统基本概念（节点、副本、选举、容灾）",
+        "消息队列的基本模型（生产者、消费者、订阅）",
+        "日志文件与偏移量的基本理解"
+      ],
+      "typicalProblems": [
+        {
+          "title": "消费者无法消费到最新写入的消息",
+          "symptom": "生产者已成功发送消息且 leader 副本已写入，但消费者拉取时始终读不到最新 offset 的消息，消费进度停滞在某个位置。",
+          "rootCause": "分区 HW 取 ISR 中所有副本 LEO 的最小值，当某个 follower 副本同步滞后时其 LEO 偏小，导致 HW 无法推进，消费者只能消费 HW 之前的消息，表现为消息对消费者不可见。"
+        },
+        {
+          "title": "leader 副本故障后发生消息丢失",
+          "symptom": "某分区 leader 所在 Broker 宕机，选举出新 leader 后，原本已返回成功应答的部分消息在新 leader 上不存在，消费者出现消息缺口。",
+          "rootCause": "若生产者使用异步复制语义或 acks 配置过低，消息写入 leader 即被确认，而 follower 尚未同步完成；leader 故障后从 ISR 中选举的新 leader 可能缺少这些消息，造成已确认消息丢失。"
+        },
+        {
+          "title": "follower 副本被踢出 ISR 导致可用性下降",
+          "symptom": "集群监控显示某分区 ISR 集合频繁收缩，副本数少于副本因子，leader 选举时可选副本减少，极端情况下 ISR 仅剩 leader。",
+          "rootCause": "follower 副本同步滞后超过 replica.lag.time.max.ms 等配置的可忍受范围，leader 将其从 ISR 移入 OSR；常见诱因是 Broker I/O 负载过高、网络抖动或 follower 拉取线程受阻。"
+        }
+      ],
+      "sourceAnchor": "1.1 基本概念",
+      "tags": [
+        "Kafka",
+        "分布式消息队列",
+        "分区与副本",
+        "ISR",
+        "HW/LEO",
+        "基础概念"
+      ]
+    },
+    {
+      "id": "kafka.1-2-23192d",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第1章 初识Kafka / 1.2 安装与配置",
+      "title": "Kafka 安装与配置（含 JDK 与 ZooKeeper 环境搭建）",
+      "summary": "本节讲解在 Linux（以 CentOS 为例）上搭建 Kafka 运行环境的完整流程：先安装 JDK8（Kafka 2.0.0 起不再支持 JDK7 及以下），再安装并配置 ZooKeeper（Kafka 依赖其管理集群、broker、主题、分区等元数据），最后解压 Kafka 安装包并修改 conf/server.properties 中的 broker.id、listeners、zookeeper.connect 等关键参数。文中同时给出 ZooKeeper 单机与三节点集群（server.A=B:C:D 公式、myid 唯一）以及 Kafka 单机与集群的配置差异，并说明用 jps 验证进程、通过收发消息验证服务可用性。",
+      "keyConcepts": [
+        "JDK8 运行环境与 /etc/profile 环境变量配置",
+        "ZooKeeper 元数据管理与 leader/follower/observer 角色",
+        "zoo.cfg 配置与 myid 服务器编号",
+        "ZooKeeper 集群 server.A=B:C:D 配置公式",
+        "Kafka server.properties 关键参数（broker.id、listeners、zookeeper.connect）",
+        "Kafka 单机与集群部署差异及启动验证"
+      ],
+      "prerequisites": [
+        "Linux 基本操作（解压 tar 包、编辑 /etc/profile、创建目录）",
+        "JVM 基础与 JAVA_HOME 环境变量概念",
+        "分布式协调服务与集群的基本认知"
+      ],
+      "typicalProblems": [
+        {
+          "title": "Kafka 启动即失败并提示无法连接 ZooKeeper",
+          "symptom": "执行 kafka-server-start.sh 后进程很快退出，日志中出现连接 zookeeper.connect 所配置地址被拒绝或连接超时的错误，jps 看不到 Kafka 进程。",
+          "rootCause": "启动 Kafka 前未先启动 ZooKeeper 服务，或 zookeeper.connect 中配置的主机名、端口与实际 ZooKeeper 监听地址不一致（如主机名未在 /etc/hosts 中映射）。"
+        },
+        {
+          "title": "ZooKeeper 集群无法选出 leader 或反复选举",
+          "symptom": "三节点 ZooKeeper 集群启动后 zkServer.sh status 显示节点处于 LOOKING 状态或频繁切换 leader，集群不可用。",
+          "rootCause": "各节点 myid 文件中的服务器编号重复或与 zoo.cfg 中 server.A 的 A 值不对应，或 server.A=B:C:D 中选举端口 D、通信端口 C 配置错误、节点间端口被防火墙拦截。"
+        },
+        {
+          "title": "多 broker 集群中部分节点启动报 ID 冲突",
+          "symptom": "集群模式下第二个 broker 启动失败，日志提示 broker.id 重复或与已注册的 broker 冲突，无法加入集群。",
+          "rootCause": "复制同一份 server.properties 后未修改 broker.id，导致集群内多个 broker 使用相同编号；同时 listeners 仍指向原机器地址，未按各 broker 实际 IP 或域名调整。"
+        }
+      ],
+      "sourceAnchor": "1.2 安装与配置",
+      "tags": [
+        "Kafka",
+        "ZooKeeper",
+        "安装配置",
+        "集群部署",
+        "Linux",
+        "环境搭建"
+      ]
+    },
+    {
+      "id": "kafka.1-3-14110a",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第1章 初识Kafka / 1.3 生产与消费",
+      "title": "第1章 初识Kafka / 1.3 生产与消费",
+      "summary": "本节介绍Kafka最基础的消息收发流程：先用kafka-topics.sh创建分区数为4、副本因子为3的主题topic-demo，再用kafka-console-consumer.sh订阅主题、kafka-console-producer.sh发送消息，验证集群可正常收发；随后给出Java客户端示例，说明生产者需创建实例、配置参数、构建ProducerRecord并发送后close释放资源，消费者需创建实例、配置参数并订阅主题消费，为后续深入原理打下基础。",
+      "keyConcepts": [
+        "主题（Topic）与分区（Partition）",
+        "副本因子（Replication Factor）",
+        "kafka-topics.sh 主题管理脚本",
+        "控制台生产者/消费者脚本",
+        "Java 客户端 ProducerRecord 与订阅消费"
+      ],
+      "prerequisites": [
+        "Kafka 集群已部署并可连接 ZooKeeper",
+        "了解主题、分区、副本的基本概念",
+        "具备 Java 与 Maven 基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "创建主题时报副本因子大于可用 broker 数",
+          "symptom": "执行 kafka-topics.sh --create --replication-factor 3 时命令失败，提示 Replication factor: 3 larger than available brokers: 1，主题创建不成功。",
+          "rootCause": "单机或 broker 数量不足的集群中，副本因子超过实际存活 broker 数，Kafka 无法为每个分区分配足够的不同 broker 副本，因而拒绝创建主题。"
+        },
+        {
+          "title": "控制台消费者收不到生产者发送的消息",
+          "symptom": "生产者终端已输入 Hello，Kafka！并回车，但消费者终端长时间无任何输出，看似消息丢失。",
+          "rootCause": "消费者启动时主题尚无消息，默认从分区末尾开始消费；若消费者在消息发送之后才启动或未指定从头消费，就会跳过已发送的消息，需用 --from-beginning 或先启动消费者再发送。"
+        },
+        {
+          "title": "使用 --zookeeper 参数连接新版集群失败",
+          "symptom": "按示例执行 kafka-topics.sh --zookeeper localhost:2181 创建主题时报连接异常或参数不被识别。",
+          "rootCause": "Kafka 2.2 起逐步弃用 ZooKeeper 管理主题元数据，较新版本脚本要求使用 --bootstrap-server 连接 broker，沿用旧参数会导致连接或兼容性错误。"
+        }
+      ],
+      "sourceAnchor": "1.3 生产与消费",
+      "tags": [
+        "Kafka",
+        "消息生产",
+        "消息消费",
+        "命令行工具",
+        "Java客户端"
+      ]
+    },
+    {
+      "id": "kafka.1-4-e3b74a",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第1章 初识Kafka / 1.4 服务端参数配置",
+      "title": "Kafka服务端参数配置",
+      "summary": "本节系统讲解Kafka broker核心服务端参数，配置于$KAFKA_HOME/config/server.properties。重点包括：zookeeper.connect为必填项，建议附加chroot路径以复用ZooKeeper集群；listeners与advertised.listeners分别控制内网通信与对外暴露地址，适用于IaaS多网卡环境；broker.id为集群唯一标识；log.dir与log.dirs配置日志根目录且后者优先；message.max.bytes限制broker可接收消息大小，超限会触发RecordTooLargeException，调整时需联动客户端与topic端参数。",
+      "keyConcepts": [
+        "zookeeper.connect与chroot路径",
+        "listeners与advertised.listeners",
+        "broker.id唯一标识",
+        "log.dir与log.dirs日志目录",
+        "message.max.bytes消息大小上限"
+      ],
+      "prerequisites": [
+        "Kafka基本架构与broker概念",
+        "ZooKeeper基本作用",
+        "Kafka安装与server.properties文件结构"
+      ],
+      "typicalProblems": [
+        {
+          "title": "生产者发送大消息报RecordTooLargeException",
+          "symptom": "Producer发送较大消息时抛出RecordTooLargeException，消息无法写入broker，业务数据丢失或阻塞。",
+          "rootCause": "消息大小超过broker端message.max.bytes默认值1000012字节（约976.6KB），且未同步调整客户端max.request.size与topic端max.message.bytes，导致broker拒绝接收。"
+        },
+        {
+          "title": "云主机外部客户端无法连接broker",
+          "symptom": "部署在公有云多网卡机器上的Kafka，外部客户端连接broker入口地址失败或超时，而集群内部通信正常。",
+          "rootCause": "listeners绑定私网IP供broker间通信，但未配置advertised.listeners绑定公网IP对外暴露，客户端拿到的是私网地址而无法路由。"
+        },
+        {
+          "title": "未配置chroot导致多集群元数据冲突",
+          "symptom": "多个Kafka集群复用同一套ZooKeeper时，出现节点路径冲突、集群元数据互相干扰或误删对方znode。",
+          "rootCause": "zookeeper.connect未附加chroot路径，各集群默认使用ZooKeeper根路径，导致元数据写入同一命名空间而相互覆盖。"
+        }
+      ],
+      "sourceAnchor": "1.4 服务端参数配置",
+      "tags": [
+        "kafka",
+        "broker配置",
+        "服务端参数",
+        "消息大小限制",
+        "网络监听"
+      ]
+    },
+    {
+      "id": "kafka.2-1-41d8c3",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第2章 生产者 / 2.1 客户端开发",
+      "title": "Kafka 生产者客户端开发：参数配置、消息发送与序列化",
+      "summary": "本章讲解 Kafka 生产者客户端开发的完整流程：配置 bootstrap.servers、key.serializer、value.serializer 等必要参数并创建线程安全的 KafkaProducer 实例；构建包含 topic、partition、key、value、headers、timestamp 的 ProducerRecord；以发后即忘、同步、异步三种模式发送消息，并区分可重试与不可重试异常；最后通过 close() 回收资源。同时说明序列化器将 key/value 转为字节数组的必要性及 ProducerConfig 常量类对参数拼写错误的预防作用。",
+      "keyConcepts": [
+        "KafkaProducer 实例创建与线程安全",
+        "ProducerRecord 消息结构（topic/partition/key/value/headers/timestamp）",
+        "发后即忘、同步、异步三种发送模式",
+        "可重试异常与 retries 参数",
+        "Serializer 序列化器接口",
+        "close() 资源回收与超时关闭"
+      ],
+      "prerequisites": [
+        "Kafka 基本概念（主题、分区、broker、副本）",
+        "Java 基础与 Future/Callback 异步编程模型",
+        "Maven 或 Gradle 依赖管理"
+      ],
+      "typicalProblems": [
+        {
+          "title": "序列化器类名未写全限定名导致配置失败",
+          "symptom": "创建 KafkaProducer 时抛出 org.apache.kafka.common.config.ConfigException，提示 value.serializer 的值 StringSerializer 不是合法类名，生产者无法启动。",
+          "rootCause": "key.serializer 与 value.serializer 必须填写序列化器类的全限定名（如 org.apache.kafka.common.serialization.StringSerializer），仅写简单类名时客户端无法通过反射加载该类。"
+        },
+        {
+          "title": "发后即忘模式在不可重试异常下静默丢消息",
+          "symptom": "业务方调用 send() 后未检查返回值，日志中无异常，但下游消费者始终收不到部分消息，且无任何报错提示。",
+          "rootCause": "采用 fire-and-forget 方式发送且未使用 Future.get() 或 Callback 处理结果，当发生 RecordTooLargeException 等不可重试异常时异常被吞掉，消息直接丢失。"
+        },
+        {
+          "title": "未配置 retries 导致瞬时网络故障即抛异常",
+          "symptom": "集群短暂抖动或 leader 副本切换期间，生产者频繁抛出 NetworkException 或 LeaderNotAvailableException，业务发送成功率骤降。",
+          "rootCause": "retries 参数默认值为 0，可重试异常不会自动重试而直接抛给上层，未在客户端配置重试次数也未在应用层做补偿。"
+        },
+        {
+          "title": "未调用 close() 导致消息未发出且资源泄漏",
+          "symptom": "程序退出前部分已 send 的消息未到达 broker，同时出现网络连接与缓冲区资源未释放的告警。",
+          "rootCause": "KafkaProducer 内部有缓冲与后台发送线程，未调用 close() 阻塞等待未完成请求，进程退出时缓冲消息被丢弃且资源未回收。"
+        }
+      ],
+      "sourceAnchor": "2.1 客户端开发",
+      "tags": [
+        "Kafka",
+        "生产者",
+        "客户端开发",
+        "消息发送",
+        "序列化",
+        "异常处理"
+      ]
+    },
+    {
+      "id": "kafka.2-2-208f27",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第2章 生产者 / 2.2 原理分析",
+      "title": "Kafka 生产者客户端原理分析：整体架构与元数据更新",
+      "summary": "本节剖析 KafkaProducer 的内部运行机制。生产者客户端由主线程与 Sender 线程协同工作：主线程创建消息，经拦截器、序列化器、分区器处理后写入消息累加器 RecordAccumulator，按分区维护 Deque<ProducerBatch> 双端队列，并借助 BufferPool 复用 batch.size 大小的 ByteBuffer；Sender 线程从累加器取出消息，将分区维度转换为 Node 维度，封装为 ProduceRequest 存入 InFlightRequests 后发往 broker。当元数据缺失或超过 metadata.max.age.ms 未更新时，Sender 线程会选取 leastLoadedNode 发送 MetadataRequest 刷新集群元数据。",
+      "keyConcepts": [
+        "RecordAccumulator 消息累加器与 ProducerBatch 批量缓存",
+        "BufferPool 与 batch.size 的 ByteBuffer 复用机制",
+        "Sender 线程与 InFlightRequests 未确认请求管理",
+        "leastLoadedNode 负载最小节点选择",
+        "元数据更新与 MetadataRequest",
+        "buffer.memory 与 max.block.ms 的阻塞/异常语义"
+      ],
+      "prerequisites": [
+        "KafkaProducer 基本使用与 send() 方法",
+        "主题、分区与副本（leader/follower）概念",
+        "Kafka 通信协议与请求响应模型",
+        "Java NIO ByteBuffer 基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "发送速率超过 broker 处理能力导致 send() 阻塞或超时",
+          "symptom": "业务线程调用 send() 后长时间不返回，约 60 秒后抛出 TimeoutException 或记录阻塞告警，整体吞吐骤降。",
+          "rootCause": "RecordAccumulator 缓存达到 buffer.memory（默认 32MB）上限，Sender 线程发送速度跟不上主线程写入速度，send() 按 max.block.ms（默认 60000ms）阻塞等待可用空间，超时后抛异常。"
+        },
+        {
+          "title": "batch.size 配置过小导致网络请求频繁、吞吐低下",
+          "symptom": "生产端 CPU 与网络小包数量偏高，监控显示每秒 ProduceRequest 数远高于消息数/批大小预期，端到端吞吐明显低于同集群其他应用。",
+          "rootCause": "batch.size 默认仅 16KB，ProducerBatch 可容纳消息过少，BufferPool 复用粒度小，消息难以凑批，Sender 线程被迫发送大量小请求，网络与协议开销占比过高。"
+        },
+        {
+          "title": "元数据过期导致发往已迁移分区 leader 的请求失败",
+          "symptom": "生产者间歇性出现 NotLeaderForPartitionException 或 UnknownTopicOrPartitionException，重试后恢复，伴随请求延迟抖动。",
+          "rootCause": "分区 leader 发生迁移后客户端元数据未及时刷新，仍向旧 leader 节点发送 ProduceRequest；元数据仅在缺失或超过 metadata.max.age.ms（默认 5 分钟）时才由 Sender 线程通过 leastLoadedNode 发起更新，存在滞后窗口。"
+        }
+      ],
+      "sourceAnchor": "2.2 原理分析",
+      "tags": [
+        "kafka",
+        "生产者",
+        "RecordAccumulator",
+        "Sender线程",
+        "元数据更新",
+        "批量发送"
+      ]
+    },
+    {
+      "id": "kafka.2-3-1a5b61",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第2章 生产者 / 2.3 重要的生产者参数",
+      "title": "Kafka生产者重要参数：可靠性、吞吐量与顺序性权衡",
+      "summary": "本节系统讲解KafkaProducer的关键配置参数，包括acks（0/1/all）在消息可靠性与吞吐量之间的权衡、max.request.size与broker端message.max.bytes的联动约束、retries与retry.backoff.ms构成的重试恢复机制、compression.type压缩换空间策略、linger.ms批量等待对延迟与吞吐的影响，以及request.timeout.ms、缓冲区大小等网络参数。同时指出acks非零且max.in.flight.requests.per.connection大于1时重试会导致分区内消息错序，需将后者设为1以保证顺序性。",
+      "keyConcepts": [
+        "acks与ISR副本确认机制",
+        "max.request.size与message.max.bytes联动",
+        "retries与retry.backoff.ms重试退避",
+        "compression.type消息压缩",
+        "linger.ms批量发送等待",
+        "max.in.flight.requests.per.connection与消息顺序性"
+      ],
+      "prerequisites": [
+        "Kafka分区与副本（leader/follower）基本概念",
+        "ISR（in-sync replicas）机制",
+        "KafkaProducer发送流程与ProducerBatch",
+        "TCP Socket缓冲区与Nagle算法基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "acks配置为整数类型导致生产者初始化失败",
+          "symptom": "启动生产者时抛出ConfigException，提示acks的值无法解析或类型不匹配，客户端无法完成初始化。",
+          "rootCause": "acks参数在Kafka客户端中定义为字符串类型，配置为0或-1时必须写成\"0\"、\"-1\"或\"all\"，直接写整数0会被配置解析器拒绝。"
+        },
+        {
+          "title": "消息超过max.request.size被生产者拒绝发送",
+          "symptom": "发送较大消息时生产者抛出RecordTooLargeException，消息无法发出，业务写入失败。",
+          "rootCause": "消息大小超过max.request.size（默认1MB）限制；若同时broker端message.max.bytes配置小于生产者端，即使生产者放行也会在broker端被拒，两参数未联动校准。"
+        },
+        {
+          "title": "重试导致分区内消息错序",
+          "symptom": "消费者观察到的消息顺序与生产顺序不一致，如binlog类数据出现先后颠倒，造成下游数据错乱。",
+          "rootCause": "acks为非零值且max.in.flight.requests.per.connection大于1时，第一批次发送失败而第二批次成功，重试第一批次后写入顺序被打乱。"
+        },
+        {
+          "title": "瞬时故障下消息直接丢失或抛异常",
+          "symptom": "网络抖动或leader副本选举期间，生产者立即抛出异常，应用侧出现消息发送失败，未获得自动恢复机会。",
+          "rootCause": "retries默认值为0，生产者不对可自愈的临时性异常进行内部重试，直接将异常抛给上层应用。"
+        }
+      ],
+      "sourceAnchor": "2.3 重要的生产者参数",
+      "tags": [
+        "kafka",
+        "生产者",
+        "参数调优",
+        "消息可靠性",
+        "吞吐量",
+        "顺序性"
+      ]
+    },
+    {
+      "id": "kafka.2-4-0c0f9e",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第2章 生产者 / 2.4 总结",
+      "title": "Kafka 生产者客户端架构与使用总结",
+      "summary": "本章总结 Kafka 生产者客户端 KafkaProducer 的整体架构与用法，涵盖配置参数、消息发送方式（发后即忘、同步、异步）、序列化器、分区器与拦截器等核心组件。KafkaProducer 是线程安全的，可在多线程环境中复用，这与有状态、非线程安全的 KafkaConsumer 形成对比。封装良好的客户端能减少重复劳动、提升开发效率与程序健壮性，理解这些组件协作关系是正确使用生产者的前提。",
+      "keyConcepts": [
+        "KafkaProducer 线程安全与多线程复用",
+        "消息发送方式：发后即忘、同步、异步回调",
+        "序列化器 Serializer",
+        "分区器 Partitioner",
+        "拦截器 Interceptor",
+        "KafkaConsumer 非线程安全（有状态）"
+      ],
+      "prerequisites": [
+        "Kafka 基本概念（Broker、Topic、Partition、Record）",
+        "Java 多线程与线程安全基础",
+        "生产者与消费者基本模型"
+      ],
+      "typicalProblems": [
+        {
+          "title": "多线程共享 KafkaProducer 时误加同步或每线程新建实例",
+          "symptom": "高并发下发送吞吐明显下降，或频繁创建 Producer 导致连接数暴涨、元数据反复拉取、内存与文件句柄耗尽。",
+          "rootCause": "未理解 KafkaProducer 本身线程安全可全局复用；错误地在外层加锁串行化发送，或为每个线程新建实例造成资源浪费与连接风暴。"
+        },
+        {
+          "title": "自定义分区器与序列化器配置错误导致消息分布不均或反序列化失败",
+          "symptom": "消息集中写入少数分区造成热点，或消费端报序列化异常、无法解析消息体。",
+          "rootCause": "分区器实现未按 key 正确散列或返回非法分区号；生产端与消费端序列化/反序列化器不匹配，或自定义序列化器未处理 null 与版本兼容。"
+        },
+        {
+          "title": "异步发送未处理回调异常导致消息静默丢失",
+          "symptom": "业务侧认为发送成功，但 Broker 未收到部分消息，且日志中无显式报错。",
+          "rootCause": "使用 send 异步方式却未注册 Callback 处理失败结果，也未关注 Future，发送失败（如超时、缓冲区满）被静默吞掉。"
+        }
+      ],
+      "sourceAnchor": "2.4 总结",
+      "tags": [
+        "kafka",
+        "生产者",
+        "KafkaProducer",
+        "线程安全",
+        "消息发送",
+        "序列化",
+        "分区器",
+        "拦截器"
+      ]
+    },
+    {
+      "id": "kafka.3-1-ce0bf6",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第3章 消费者 / 3.1 消费者与消费组",
+      "title": "消费者与消费组",
+      "summary": "本节阐述Kafka消费者与消费组模型：消费者订阅主题并拉取消息，每个消费者隶属唯一消费组，消息只投递给订阅该主题的每个消费组中的一个消费者，即一个分区在同一消费组内只能被一个消费者消费。消费组内消费者数量变化会触发分区重新分配，消费者数超过分区数时多余消费者将空闲。该模型使消费能力具备横向伸缩性，并同时支持点对点与发布/订阅两种投递模式：同组内为点对点，不同组间为广播。",
+      "keyConcepts": [
+        "消费者（Consumer）",
+        "消费组（Consumer Group）",
+        "分区分配（Partition Assignment）",
+        "group.id 配置",
+        "点对点与发布/订阅模式",
+        "消费能力横向伸缩"
+      ],
+      "prerequisites": [
+        "主题与分区的基本概念",
+        "Kafka生产者与消息存储模型",
+        "消费者客户端基本配置"
+      ],
+      "typicalProblems": [
+        {
+          "title": "消费者数超过分区数导致部分消费者空闲",
+          "symptom": "消费组内新增消费者后，部分消费者（如C7）始终分配不到任何分区，消费位点不推进，监控显示其拉取不到消息。",
+          "rootCause": "Kafka默认分区分配策略要求一个分区只能被同组内一个消费者消费，当消费者个数大于分区个数时，多余消费者无法获得分区分配，因而空闲。"
+        },
+        {
+          "title": "同组多消费者重复消费或漏消费",
+          "symptom": "同一消费组内多个消费者实例处理到相同消息，或部分消息长时间无人消费。",
+          "rootCause": "消费者未正确配置相同的group.id，导致本应同组的实例被划入不同消费组而各自消费全量消息；或组内成员变动触发再均衡期间分区归属混乱。"
+        }
+      ],
+      "sourceAnchor": "3.1 消费者与消费组",
+      "tags": [
+        "Kafka",
+        "消费者",
+        "消费组",
+        "分区分配",
+        "消息投递模式"
+      ]
+    },
+    {
+      "id": "kafka.3-2-ce2f54",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第3章 消费者 / 3.2 客户端开发",
+      "title": "Kafka 消费者客户端开发：参数配置、订阅与反序列化",
+      "summary": "本节围绕新版 Java 消费者客户端 KafkaConsumer 的开发流程展开，依次说明四个必填参数（bootstrap.servers、group.id、key.deserializer、value.deserializer）的含义与常见错误，介绍 subscribe(Collection)、subscribe(Pattern) 与 assign(Collection) 三种订阅方式及其互斥的订阅状态，并讲解内置与自定义反序列化器的实现方式与耦合风险。",
+      "keyConcepts": [
+        "KafkaConsumer 必填参数配置",
+        "subscribe 集合订阅与正则订阅",
+        "assign 手动分区订阅与 TopicPartition",
+        "订阅状态 AUTO_TOPICS/AUTO_PATTERN/USER_ASSIGNED 互斥",
+        "Deserializer 接口与自定义反序列化器",
+        "ConsumerConfig 常量类避免参数名拼写错误"
+      ],
+      "prerequisites": [
+        "Kafka 消费者与消费组基本概念",
+        "KafkaProducer 序列化器与消息格式",
+        "Java 客户端依赖与 Properties 配置"
+      ],
+      "typicalProblems": [
+        {
+          "title": "未设置 group.id 导致消费者启动失败",
+          "symptom": "程序启动即抛出 InvalidGroupIdException，提示 The configured groupId is invalid，消费者无法创建。",
+          "rootCause": "group.id 默认值为空字符串，而新消费者客户端要求消费组名称非空，未显式配置时 KafkaConsumer 构造校验直接失败。"
+        },
+        {
+          "title": "反序列化器只写简单类名导致类找不到",
+          "symptom": "创建消费者时报 ClassNotFoundException 或配置异常，提示无法加载 StringDeserializer。",
+          "rootCause": "key.deserializer 与 value.deserializer 必须填写反序列化器类的全限定名，仅写 StringDeserializer 缺少包路径，客户端无法反射实例化。"
+        },
+        {
+          "title": "混用 subscribe 与 assign 触发状态异常",
+          "symptom": "运行中抛出 IllegalStateException，提示订阅状态冲突，消费逻辑中断。",
+          "rootCause": "AUTO_TOPICS、AUTO_PATTERN 与 USER_ASSIGNED 三种订阅状态互斥，同一消费者实例先后调用 subscribe 与 assign 会破坏状态机约束。"
+        },
+        {
+          "title": "自定义类型上下游反序列化不兼容",
+          "symptom": "消费者拉取消息后反序列化报错或得到字段错乱的对象，上游类型变更后下游消费全面失败。",
+          "rootCause": "上游使用自定义 CompanySerializer，下游必须实现匹配的 CompanyDeserializer，类型结构变更时两端未同步升级，序列化格式与反序列化逻辑不一致。"
+        }
+      ],
+      "sourceAnchor": "3.2 客户端开发",
+      "tags": [
+        "kafka",
+        "consumer",
+        "客户端开发",
+        "反序列化",
+        "订阅模式"
+      ]
+    },
+    {
+      "id": "kafka.3-3-244860",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第3章 消费者 / 3.3 总结",
+      "title": "Kafka 消费者与消费组核心机制总结",
+      "summary": "本章围绕 KafkaConsumer 的正确使用展开，系统梳理了消费者与消费组的概念模型，以及参数配置、主题订阅、反序列化、位移提交、再均衡、消费者拦截器和多线程消费等关键实践要点。章节侧重使用层面的行为约定与配置取舍，而将消费者内部实现原理（如协调器交互、位移管理细节、再均衡协议流程）延后至第7章讲解，形成先会用、再懂原理的学习路径。",
+      "keyConcepts": [
+        "消费者与消费组（Consumer Group）",
+        "位移提交（自动提交与手动提交）",
+        "再均衡（Rebalance）",
+        "反序列化器（Deserializer）",
+        "消费者拦截器（ConsumerInterceptor）",
+        "多线程消费模型"
+      ],
+      "prerequisites": [
+        "Kafka 主题与分区的基本概念",
+        "生产者与消息存储的基础知识",
+        "消费者客户端 API 的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "再均衡期间重复消费或消息丢失",
+          "symptom": "消费组内成员增减或分区数变化触发再均衡后，部分消息被重复处理，或某些位移区间内的消息未被任何消费者处理。",
+          "rootCause": "自动提交位移在再均衡前已提交但消息尚未处理完成，或再均衡后分区归属变化导致新消费者从已提交位移之后开始消费，位移提交时机与处理完成时机不一致。"
+        },
+        {
+          "title": "多线程消费导致位移提交错乱",
+          "symptom": "多线程共享同一个 KafkaConsumer 实例时抛出并发修改异常，或手动提交的位移与实际处理进度不符，出现消息重复消费。",
+          "rootCause": "KafkaConsumer 非线程安全，多线程并发调用 poll 与 commitSync 破坏内部状态；且位移提交基于拉取批次而非实际处理完成位置，处理失败时仍提交了偏移。"
+        },
+        {
+          "title": "反序列化失败导致消费停滞",
+          "symptom": "消费者持续抛出序列化异常并反复拉取同一批消息，分区消费位点无法推进，消费延迟持续增长。",
+          "rootCause": "消费者配置的反序列化器与生产者序列化格式不匹配，或消息体存在脏数据，异常未被捕获处理导致 poll 循环中断且位移未提交。"
+        }
+      ],
+      "sourceAnchor": "3.3 总结",
+      "tags": [
+        "Kafka",
+        "消费者",
+        "消费组",
+        "位移提交",
+        "再均衡",
+        "多线程消费"
+      ]
+    },
+    {
+      "id": "kafka.4-1-bb8fb7",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第4章 主题与分区 / 4.1 主题的管理",
+      "title": "Kafka主题管理：创建、查看、修改与删除",
+      "summary": "本章详细介绍了Kafka主题管理的核心操作，包括创建、查看、修改和删除主题。重点讲解了使用kafka-topics.sh脚本和KafkaAdminClient两种方式，并深入分析了创建主题时的分区副本分配策略，包括手动指定replica-assignment和自动分配（考虑机架信息）。同时强调了主题命名规范、自动创建主题的风险以及ZooKeeper中元数据的存储结构。",
+      "keyConcepts": [
+        "kafka-topics.sh脚本",
+        "KafkaAdminClient",
+        "分区副本分配策略",
+        "replica-assignment参数",
+        "主题命名规范",
+        "ZooKeeper元数据"
+      ],
+      "prerequisites": [
+        "Kafka基本概念（主题、分区、副本）",
+        "ZooKeeper基础知识",
+        "Kafka集群部署与配置"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自动创建主题导致意外主题泛滥",
+          "symptom": "生产者向未创建的主题发送消息时，Kafka自动创建了分区数为1、副本因子为1的主题，导致主题数量激增且配置不符合预期。",
+          "rootCause": "broker端参数auto.create.topics.enable默认为true，且未显式禁用，使得客户端请求未知主题时触发自动创建。"
+        },
+        {
+          "title": "主题命名冲突导致创建失败",
+          "symptom": "创建主题时抛出TopicExistsException异常，提示主题已存在。",
+          "rootCause": "尝试创建的主题名称与集群中已有主题重名，Kafka不允许主题重名。"
+        },
+        {
+          "title": "机架信息不一致导致创建主题失败",
+          "symptom": "执行kafka-topics.sh创建主题时抛出AdminOperationException异常，提示机架信息不一致。",
+          "rootCause": "集群中部分broker配置了broker.rack参数而部分未配置，导致分区副本分配时无法统一处理机架感知。"
+        }
+      ],
+      "sourceAnchor": "4.1 主题的管理",
+      "tags": [
+        "Kafka",
+        "主题管理",
+        "分区副本分配",
+        "kafka-topics.sh",
+        "ZooKeeper"
+      ]
+    },
+    {
+      "id": "kafka.4-2-kafkaadminclient-80b315",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第4章 主题与分区 / 4.2 初识KafkaAdminClient",
+      "title": "KafkaAdminClient 主题管理与合法性验证",
+      "summary": "本节介绍 Kafka 0.11.0.0 起提供的 KafkaAdminClient 工具类，用于以编程方式管理主题、broker、配置与 ACL，替代已过时的 AdminClient 与 AdminUtils。其核心方法包括 createTopics、deleteTopics、listTopics、describeTopics、describeConfigs、alterConfigs 与 createPartitions，内部通过 Kafka 自定义二进制协议（如 CreateTopicRequest/Response）与服务端交互，返回 KafkaFuture 异步结果。同时介绍 broker 端 create.topic.policy.class.name 参数配合自定义 CreateTopicPolicy 实现主题创建合法性校验。",
+      "keyConcepts": [
+        "KafkaAdminClient 编程式管理 API",
+        "NewTopic 与 CreateTopicsResult/KafkaFuture 异步结果",
+        "Kafka 自定义二进制协议请求响应模型",
+        "create.topic.policy.class.name 与 CreateTopicPolicy 接口",
+        "describeConfigs/alterConfigs 配置管理",
+        "createPartitions 动态增加分区"
+      ],
+      "prerequisites": [
+        "Kafka 基本概念：主题、分区、副本因子",
+        "Kafka 客户端与服务端通信基础",
+        "Java 编程与 Future 异步编程模型",
+        "kafka-topics.sh 脚本的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "通过 KafkaAdminClient 创建主题被策略拒绝",
+          "symptom": "客户端调用 createTopics 创建分区数为 4、副本因子为 1 的主题时报错，服务端日志显示主题参数未通过合法性校验，主题创建失败。",
+          "rootCause": "broker 端配置了 create.topic.policy.class.name 指向自定义 CreateTopicPolicy 实现，其 validate 方法按运维规范（如副本因子下限、命名规则）拒绝了不符合要求的主题参数。"
+        },
+        {
+          "title": "管理操作无返回值导致调用方无法获知结果",
+          "symptom": "调用 TopicCommand 的 describeTopic 等方法后终端有输出，但程序调用方拿不到任何信息，无法判断操作成功与否。",
+          "rootCause": "TopicCommand 的 main 方法返回类型为 void，编程模型类似拼接字符串，不向调用者返回有效反馈，因此不适合集成到管理平台中。"
+        },
+        {
+          "title": "未关闭 KafkaAdminClient 导致资源泄漏",
+          "symptom": "长期运行的管理服务中连接数或线程数持续增长，出现资源占用升高甚至连接耗尽。",
+          "rootCause": "使用 KafkaAdminClient 后未调用 close() 方法释放其内部网络连接与线程资源。"
+        }
+      ],
+      "sourceAnchor": "4.2 初识KafkaAdminClient",
+      "tags": [
+        "Kafka",
+        "KafkaAdminClient",
+        "主题管理",
+        "CreateTopicPolicy",
+        "合法性验证",
+        "Java API"
+      ]
+    },
+    {
+      "id": "kafka.4-3-8d31aa",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第4章 主题与分区 / 4.3 分区的管理",
+      "title": "Kafka 分区管理：优先副本选举、分区重分配与复制限流",
+      "summary": "本节围绕 Kafka 分区的运维管理展开：优先副本（AR 列表首个副本）选举用于修复 leader 分布失衡，可通过 auto.leader.rebalance.enable 自动触发或 kafka-perferred-replica-election.sh 手动执行；分区重分配借助 kafka-reassign-partitions.sh 分三步完成，用于 broker 下线与集群扩容场景，本质是先增副本同步数据再删旧副本；复制限流则用于抑制重分配带来的网络与磁盘开销。",
+      "keyConcepts": [
+        "优先副本（preferred replica）与分区平衡",
+        "auto.leader.rebalance.enable 与 leader.imbalance.per.broker.percentage",
+        "kafka-perferred-replica-election.sh 与 path-to-json-file 分批选举",
+        "kafka-reassign-partitions.sh 三步流程（生成方案、执行、verify 验证）",
+        "分区重分配原理：先加新副本同步数据再移除旧副本",
+        "复制限流控制重分配的资源占用"
+      ],
+      "prerequisites": [
+        "Kafka 多副本机制与 AR、ISR 概念",
+        "主题创建时的分区与副本分配算法",
+        "ZooKeeper 中存储的集群元数据",
+        "kafka-topics.sh 等命令行工具的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自动分区平衡在业务高峰期触发导致客户端超时",
+          "symptom": "电商大促波峰期客户端出现请求阻塞、频繁超时，日志显示分区 leader 发生切换",
+          "rootCause": "auto.leader.rebalance.enable 默认为 true，控制器每 300 秒检查一次不平衡率，超过 10% 即自动执行优先副本选举，执行时机不可控，leader 转移引发客户端元数据刷新与短暂不可用"
+        },
+        {
+          "title": "全量优先副本选举因 ZooKeeper 节点数据超限而失败",
+          "symptom": "对大规模集群执行 kafka-perferred-replica-election.sh 不带 path-to-json-file 参数时报错，选举未生效",
+          "rootCause": "选举元数据写入 ZooKeeper 的 /admin/preferred_replica_election 节点，全量分区清单超过默认 1MB 节点大小限制，导致选举失败"
+        },
+        {
+          "title": "broker 下线后分区副本未迁移造成负载倾斜与可用性下降",
+          "symptom": "某 broker 宕机或计划下线后，其分区副本失效但未迁移到其他节点，集群负载不均，单副本分区数据不可用",
+          "rootCause": "Kafka 不会自动将失效节点的分区副本迁移到可用 broker，新增节点也不会自动承接旧主题分区，需手动执行 kafka-reassign-partitions.sh 重分配"
+        },
+        {
+          "title": "分区重分配期间集群网络与磁盘 IO 被打满",
+          "symptom": "执行重分配后集群网络带宽与磁盘 IO 飙升，生产消费延迟明显上升",
+          "rootCause": "重分配本质是全量数据复制，新副本从 leader 拉取全部数据，未分批且未配置复制限流，资源被重分配流量挤占"
+        }
+      ],
+      "sourceAnchor": "4.3 分区的管理",
+      "tags": [
+        "kafka",
+        "分区管理",
+        "优先副本选举",
+        "分区重分配",
+        "复制限流",
+        "负载均衡",
+        "运维"
+      ]
+    },
+    {
+      "id": "kafka.4-4-aa516a",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第4章 主题与分区 / 4.4 如何选择合适的分区数",
+      "title": "第4章 主题与分区 / 4.4 如何选择合适的分区数",
+      "summary": "本节讨论Kafka主题分区数的选择方法。分区是最小并行单元，增加分区可提升生产与消费吞吐量，但实测表明分区数超过某一阈值后吞吐量不升反降，且分区数受文件描述符等系统资源限制，盲目创建大量分区会导致Kafka进程因“Too many open files”崩溃。文中介绍kafka-producer-perf-test.sh与kafka-consumer-perf-test.sh两个性能测试工具及其输出指标，并给出通过ulimit与limits.conf调大文件描述符上限的方法。最终结论是分区数需结合吞吐量测试、key有序性与日志压缩需求、未来扩容空间综合确定。",
+      "keyConcepts": [
+        "分区是最小并行操作单元",
+        "kafka-producer-perf-test.sh 与 kafka-consumer-perf-test.sh 性能测试",
+        "吞吐量随分区数先升后降的临界阈值",
+        "文件描述符上限（ulimit / limits.conf）",
+        "基于key的分区有序性与日志压缩",
+        "分区数创建后只能增加不能减少"
+      ],
+      "prerequisites": [
+        "Kafka基本概念：主题、分区、副本、生产者与消费者",
+        "Kafka生产者acks与批处理等配置",
+        "Linux文件描述符与ulimit机制",
+        "Kafka命令行工具的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "创建大量分区导致Kafka进程崩溃",
+          "symptom": "在一台普通Linux机器上创建包含10000个分区的主题后，Kafka进程消失，jps或ps查不到进程，server.log中出现大量java.io.IOException: Too many open files异常。",
+          "rootCause": "每个分区在broker上都要打开对应的日志段文件等资源，占用文件描述符；Linux默认软限制1024、硬限制4096，分区数增长使进程打开的文件数超过限制，触发EMFILE错误导致进程崩溃。"
+        },
+        {
+          "title": "分区数超过阈值后吞吐量不升反降",
+          "symptom": "使用kafka-producer-perf-test.sh对分区数1至1000的主题做压测，吞吐量在分区数增长初期上升，超过某一临界值后整体吞吐量反而下降，消费者测试也呈现相同趋势。",
+          "rootCause": "分区数增加会带来更多线程、文件句柄、页缓存与请求批处理开销，并加剧broker端资源竞争与抖动；超过临界阈值后管理开销超过并行收益，且该阈值与磁盘、文件系统、I/O调度策略相关，需实测确定。"
+        },
+        {
+          "title": "增加分区破坏基于key的消息顺序",
+          "symptom": "应用依赖相同key的消息进入同一分区以保证有序消费，运行一段时间后对主题扩容分区，发现同一key的消息被分散到不同分区，消费端出现乱序。",
+          "rootCause": "Kafka按key的哈希值对分区总数取模决定目标分区，分区数变化后同一key的映射结果改变，原有分区内有序性被打破；应在创建主题时确定分区数或为key高关联场景预留分区。"
+        }
+      ],
+      "sourceAnchor": "4.4 如何选择合适的分区数",
+      "tags": [
+        "Kafka",
+        "分区数",
+        "性能测试",
+        "吞吐量",
+        "文件描述符",
+        "主题设计"
+      ]
+    },
+    {
+      "id": "kafka.4-5-e0f057",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第4章 主题与分区 / 4.5 总结",
+      "title": "第4章 主题与分区 4.5 总结",
+      "summary": "本章围绕 Kafka 的两大核心概念——主题与分区展开。主题部分涵盖主题的创建、删除、查询、修改及配置管理；分区部分讲解副本机制、优先副本、限流与分区重分配，并讨论分区数设定的考量因素。同时介绍了 KafkaAdminClient 以及 kafka-topics.sh、kafka-configs.sh、kafka-preferred-replica-election.sh、kafka-reassign-partitions.sh、kafka-producer-perf-test.sh、kafka-consumer-perf-test.sh 等运维脚本的使用方法，强调通过实际操作加深理解。",
+      "keyConcepts": [
+        "主题管理（创建/删除/查询/修改）",
+        "主题配置管理",
+        "分区副本与优先副本",
+        "分区重分配与限流",
+        "分区数设定考量",
+        "KafkaAdminClient 与运维脚本"
+      ],
+      "prerequisites": [
+        "Kafka 基本架构与 Broker 概念",
+        "副本与 Leader/Follower 机制",
+        "Kafka 命令行工具基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "分区重分配期间集群带宽被打满导致生产延迟飙升",
+          "symptom": "执行 kafka-reassign-partitions.sh 进行分区副本迁移时，Broker 间网络流量骤增，生产者请求延迟明显上升，部分请求超时。",
+          "rootCause": "分区重分配会触发大量副本数据复制，未设置迁移限流或限流阈值过高，占满 Broker 间网络带宽与磁盘 IO，挤占正常读写请求资源。"
+        },
+        {
+          "title": "优先副本未生效导致 Leader 分布不均",
+          "symptom": "集群中部分 Broker 承载大量分区 Leader，另一些 Broker 几乎无 Leader，读写压力严重倾斜。",
+          "rootCause": "未启用 auto.leader.rebalance.enable 或未手动执行 kafka-preferred-replica-election.sh，Broker 故障恢复后 Leader 未回到优先副本，导致 Leader 分布长期失衡。"
+        },
+        {
+          "title": "分区数设置过多导致端到端延迟升高",
+          "symptom": "主题分区数从数十提升到数百后，生产者与消费者吞吐未明显提升，反而请求延迟上升、Broker 文件句柄与内存压力增大。",
+          "rootCause": "分区数过多会增加 Broker 上的副本数量、文件句柄与元数据开销，并放大副本同步与请求处理开销，超过集群承载能力后整体性能下降。"
+        }
+      ],
+      "sourceAnchor": "4.5 总结",
+      "tags": [
+        "kafka",
+        "主题管理",
+        "分区",
+        "副本",
+        "运维脚本",
+        "限流"
+      ]
+    },
+    {
+      "id": "kafka.5-1-5e5170",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第5章 日志存储 / 5.1 文件目录布局",
+      "title": "Kafka 日志存储之文件目录布局",
+      "summary": "Kafka 以主题为逻辑单位归类消息，主题再划分为分区，每个分区对应一个 Log，物理上表现为名为 <topic>-<partition> 的文件夹。为防止 Log 过大，Log 被切分为多个 LogSegment，每个 LogSegment 由基准偏移量 baseOffset 命名的 .log 日志文件与 .index、.timeindex 两个索引文件组成，名称固定 20 位补零。只有最后一个 activeSegment 可顺序追加写入，满足条件后滚动生成新分段。每个 broker 根目录还包含若干检查点文件与 meta.properties，多根目录时按分区数最少原则选择目录创建分区。",
+      "keyConcepts": [
+        "主题-分区-Log 的层级映射关系",
+        "LogSegment 日志分段与 baseOffset 命名规则",
+        "activeSegment 唯一可写与分段滚动",
+        "偏移量索引 .index 与时间戳索引 .timeindex",
+        "根目录检查点文件与 meta.properties",
+        "多根目录按分区数最少选择"
+      ],
+      "prerequisites": [
+        "Kafka 主题与分区的基本概念",
+        "消息偏移量 offset 的含义",
+        "副本与 broker 的基本架构",
+        "文件系统目录与文件命名基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "分区目录被误删或磁盘挂载丢失导致分区不可用",
+          "symptom": "broker 日志报找不到某分区的日志目录，该分区 leader 切换后副本同步失败，生产者写入该分区持续超时或报 UnknownTopicOrPartitionException。",
+          "rootCause": "Log 在物理上仅以 <topic>-<partition> 文件夹形式存在，运维清理磁盘或挂载点未正确挂载时删除了目录，Kafka 无法从其他路径恢复该分区的日志与索引文件，导致分区数据丢失且无法正常服务。"
+        },
+        {
+          "title": "activeSegment 无法滚动导致单文件过大与检索变慢",
+          "symptom": "某分区目录下 .log 文件体积远超 segment.bytes 配置值，消费按时间戳或偏移量查找明显变慢，日志清理任务迟迟不触发。",
+          "rootCause": "只有最后一个 activeSegment 可写，若 segment.bytes、segment.ms 等滚动条件配置过大或索引文件损坏使滚动判断异常，activeSegment 长期不切换，单个日志文件持续膨胀，索引稀疏导致检索效率下降。"
+        },
+        {
+          "title": "索引文件与日志文件 baseOffset 不一致导致消息读取错乱",
+          "symptom": "消费者按偏移量拉取时返回错误数据或抛出 OffsetOutOfRangeException，日志目录中出现 .swap、.deleted 等残留临时文件。",
+          "rootCause": "LogSegment 的 .log、.index、.timeindex 均以 baseOffset 命名并须严格对应，若 broker 异常宕机或磁盘写入不完整导致三者命名或内容不一致，重建索引时无法正确映射偏移量，读取定位出现偏差。"
+        }
+      ],
+      "sourceAnchor": "5.1 文件目录布局",
+      "tags": [
+        "Kafka",
+        "日志存储",
+        "LogSegment",
+        "文件目录布局",
+        "偏移量索引",
+        "分区"
+      ]
+    },
+    {
+      "id": "kafka.5-2-f6ee6c",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第5章 日志存储 / 5.2 日志格式的演变",
+      "title": "Kafka 日志格式的演变（v0/v1/v2 与消息压缩）",
+      "summary": "本节梳理 Kafka 0.8.x 之后消息（日志）格式从 v0、v1 到 v2 的演进逻辑：v0 由 LOG_OVERHEAD（offset+message size，12B）与 RECORD（crc32、magic、attributes、key/value 长度与内容，最小 14B）组成；v1 增加 timestamp 字段并引入 CreateTime/LogAppendTime 语义，最小长度增至 22B；压缩以整个消息集为单元，外层 wrapper 消息保存内层最后一条消息的绝对位移，消费者按相对位移公式还原。v2 参考 Protocol Buffer 引入 Varints 与 ZigZag 编码，用变长字段压缩冗余、提升存储与网络效率。",
+      "keyConcepts": [
+        "LOG_OVERHEAD 与 RECORD_OVERHEAD 的最小长度约束",
+        "magic 版本号与 attributes 位域（压缩类型、timestamp 类型）",
+        "消息集作为压缩与传输的基本单元（wrapper/inner message）",
+        "绝对位移与相对位移换算公式",
+        "Varints 变长整型与 ZigZag 编码",
+        "CreateTime 与 LogAppendTime 时间戳语义"
+      ],
+      "prerequisites": [
+        "Kafka 分区与日志段（.log 文件）的基本结构",
+        "消息 offset 的逻辑含义",
+        "常见压缩算法 GZIP/SNAPPY/LZ4 的基本概念",
+        "二进制协议字段与字节序（小端）基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "跨版本消息解析失败导致消费者无法拉取数据",
+          "symptom": "升级 broker 后，旧版本消费者拉取消息时报 UnknownMagicByteException 或解析出乱码，消费停滞并反复重连。",
+          "rootCause": "broker 端 log.message.format.version 已提升到新版本，写入的 RECORD 使用更大 magic 值与新增字段（如 v1 的 timestamp），而旧客户端按 v0 固定偏移解析，字段错位导致 crc32 校验失败。"
+        },
+        {
+          "title": "压缩消息 offset 还原错误造成消息重复或丢失",
+          "symptom": "消费压缩主题时，客户端计算出的内层消息绝对位移与预期不符，出现重复消费或跳过部分消息。",
+          "rootCause": "未按 wrapper 消息保存的最后一条内层消息绝对位移与相对位移公式换算，或误将生产者分配的从 0 开始的 inner offset 直接当作分区绝对位移使用。"
+        },
+        {
+          "title": "日志文件体积异常膨胀",
+          "symptom": "相同业务数据量下 .log 文件明显大于预期，磁盘占用与网络传输开销上升。",
+          "rootCause": "消息格式字段冗余或未启用消息集级压缩（compression.type=uncompressed），单条消息压缩效果差，且 v0/v1 固定长度字段与 LOG_OVERHEAD 重复占用空间。"
+        }
+      ],
+      "sourceAnchor": "5.2 日志格式的演变",
+      "tags": [
+        "Kafka",
+        "日志存储",
+        "消息格式",
+        "Varints",
+        "ZigZag",
+        "消息压缩"
+      ]
+    },
+    {
+      "id": "kafka.5-3-dc52a7",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第5章 日志存储 / 5.3 日志索引",
+      "title": "第5章 日志存储 / 5.3 日志索引",
+      "summary": "本节讲解 Kafka 日志分段对应的偏移量索引与时间戳索引。两者均采用稀疏索引，每写入 log.index.interval.bytes（默认4KB）消息才追加一个索引项，并通过 MappedByteBuffer 映射到内存以加速查询。偏移量索引项为8字节（4字节相对偏移量+4字节物理位置），查询时先用 ConcurrentSkipListMap 按 baseOffset 定位分段，再二分查找不大于目标偏移量的索引项后顺序扫描；时间戳索引项为12字节（时间戳+相对偏移量），需先逐段比较最大时间戳定位分段，再经时间戳索引、偏移量索引两级二分定位物理位置。索引文件预分配 log.index.size.max.bytes 空间，切分时裁剪为实际大小。",
+      "keyConcepts": [
+        "稀疏索引（sparse index）与 log.index.interval.bytes",
+        "偏移量索引项：relativeOffset + position（8字节）",
+        "时间戳索引项：timestamp + relativeOffset（12字节）",
+        "ConcurrentSkipListMap 按 baseOffset 定位日志分段",
+        "MappedByteBuffer 内存映射与二分查找",
+        "日志分段切分条件与索引文件预分配/裁剪"
+      ],
+      "prerequisites": [
+        "Kafka 日志分段（LogSegment）与 baseOffset 概念",
+        "消息偏移量 offset 与物理文件位置的关系",
+        "二分查找与跳跃表（ConcurrentSkipListMap）基本结构",
+        "broker 端参数配置（log.segment.bytes、log.index.size.max.bytes 等）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "时间戳索引缺失导致按时间查询消息失败或定位错误",
+          "symptom": "使用 kafka-consumer 按时间戳（offsetsForTimes）查询分区偏移量时返回 -1 或定位到明显偏早/偏晚的消息，消费端从错误位置开始消费。",
+          "rootCause": "生产者使用 CreateTime 时间戳类型且多个时钟不同的生产者同时写入同一分区，导致消息时间戳非单调递增；时间戳索引项要求 timestamp 严格大于前一项否则不予追加，索引项缺失后按时间二分查找只能命中不大于目标时间戳的最大索引项，进而定位偏差。"
+        },
+        {
+          "title": "活跃日志分段索引文件占用空间异常偏大",
+          "symptom": "topic 分区目录下当前活跃分段的 .index/.timeindex 文件大小恒为 log.index.size.max.bytes（默认10MB），即使实际消息量很小，磁盘占用远超预期。",
+          "rootCause": "Kafka 创建索引文件时按 log.index.size.max.bytes 预分配空间，只有索引文件切分时才裁剪为实际数据大小；活跃分段对应索引文件始终为预分配大小，属于设计行为而非泄漏，需通过调小该参数或等待 roll 切分来缓解。"
+        },
+        {
+          "title": "索引文件大小非索引项整数倍引发解析异常",
+          "symptom": "使用 kafka-dump-log.sh 解析 .index 或 .timeindex 文件时报错或输出错位，索引项边界对不齐。",
+          "rootCause": "broker 端 log.index.size.max.bytes 被配置为不是索引项大小整数倍的值（如67），Kafka 内部会向下取整为8或12的整数倍（64/60），若人工构造或外部工具按原始配置值解析，则索引项边界错位导致解析失败。"
+        }
+      ],
+      "sourceAnchor": "5.3 日志索引",
+      "tags": [
+        "kafka",
+        "日志存储",
+        "稀疏索引",
+        "偏移量索引",
+        "时间戳索引",
+        "LogSegment"
+      ]
+    },
+    {
+      "id": "kafka.5-4-5ccfbd",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第5章 日志存储 / 5.4 日志清理",
+      "title": "Kafka 日志清理：日志删除与日志压缩",
+      "summary": "Kafka 通过 log.cleanup.policy 控制日志清理，默认 delete 策略按时间、大小或起始偏移量周期性删除过期日志分段，删除时先移出跳跃表并重命名 .deleted 再延迟删除；compact 策略则按消息 key 保留最新 value，借助 cleaner checkpoint 划分 clean/dirty 区，用 SkimpyOffsetMap 两遍扫描完成去重，适用于状态恢复与 __consumer_offsets 等场景。",
+      "keyConcepts": [
+        "日志删除（Log Retention）",
+        "日志压缩（Log Compaction）",
+        "log.cleanup.policy 与 cleanup.policy",
+        "活跃日志分段 activeSegment",
+        "清理检查点 cleaner checkpoint",
+        "SkimpyOffsetMap 与污浊率 dirtyRatio"
+      ],
+      "prerequisites": [
+        "Kafka 分区副本与 Log、日志分段（LogSegment）结构",
+        "日志分段文件与偏移量索引、时间戳索引文件",
+        "broker 端与主题端参数配置机制",
+        "消息 key 与 offset 语义"
+      ],
+      "typicalProblems": [
+        {
+          "title": "日志保留时间已到但磁盘空间未释放",
+          "symptom": "log.retention.hours 设为较小值后，磁盘占用仍持续增长，日志目录中可见大量以 .deleted 为后缀的文件长时间未消失。",
+          "rootCause": "日志分段过期判断依据时间戳索引中最大时间戳而非文件 lastModifiedTime，且删除需经延迟任务按 file.delete.delay.ms（默认 60000ms）执行；若清理周期 log.retention.check.interval.ms 较大或延迟任务积压，.deleted 文件不会立即释放空间。"
+        },
+        {
+          "title": "开启 compact 后同 key 旧消息仍可被消费",
+          "symptom": "主题 cleanup.policy 设为 compact 后，消费者仍能读到同一 key 的多个历史 value，日志未按预期合并。",
+          "rootCause": "Log Compaction 仅清理 dirty 区且 activeSegment 不参与清理，同时受 log.cleaner.min.cleanable.ratio（默认 0.5）限制，污浊率不足或清理线程 log.cleaner.thread 不足时不会触发清理；此外消息 key 为 null 时无法按 key 去重。"
+        },
+        {
+          "title": "日志清理线程内存不足导致清理停滞",
+          "symptom": "broker 日志中出现清理相关异常或清理进度长期不推进，SkimpyOffsetMap 可映射的 key 数量远低于预期。",
+          "rootCause": "每个清理线程的 SkimpyOffsetMap 内存为 log.cleaner.dedupe.buffer.size/log.cleaner.thread，默认约 128MB，按每项 24B 与负载因子 0.9 仅能容纳约 500 万 key；key 基数过大时哈希冲突频繁、清理效率骤降，需调大缓冲区或增加清理线程。"
+        }
+      ],
+      "sourceAnchor": "5.4 日志清理",
+      "tags": [
+        "Kafka",
+        "日志存储",
+        "日志清理",
+        "Log Compaction",
+        "Log Retention",
+        "broker 参数"
+      ]
+    },
+    {
+      "id": "kafka.5-5-685599",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第5章 日志存储 / 5.5 磁盘存储",
+      "title": "Kafka 日志存储之磁盘存储：页缓存、磁盘 I/O 与零拷贝",
+      "summary": "本章剖析 Kafka 以磁盘持久化仍能保持高吞吐的底层原因：日志文件只允许尾部追加、不允许修改，属于顺序写盘，配合操作系统页缓存把磁盘访问转为内存访问，并由内核回写脏页；同时借助零拷贝（sendfile/FileChannel.transferTo）让数据从页缓存直接送达网卡，省去内核态与用户态之间的两次复制和上下文切换。章节还梳理了标准 I/O、文件 I/O、O_DIRECT 等磁盘 I/O 路径，以及 NOOP、CFQ、DEADLINE、ANTICIPATORY 四种调度策略的取舍，并给出 vm.dirty_ratio、vm.swappiness、文件系统选型等调优建议。",
+      "keyConcepts": [
+        "顺序追加写与日志不可变性",
+        "页缓存（pagecache）与脏页回写",
+        "零拷贝（sendfile / FileChannel.transferTo）",
+        "磁盘 I/O 路径与 O_DIRECT",
+        "I/O 调度算法（NOOP/CFQ/DEADLINE/ANTICIPATORY）",
+        "vm.dirty_ratio、vm.swappiness 等内核参数"
+      ],
+      "prerequisites": [
+        "Kafka 分区与副本的基本概念",
+        "日志段（LogSegment）与日志文件组织结构",
+        "Linux 虚拟内存与文件系统基础",
+        "Java NIO 与 FileChannel 基本用法"
+      ],
+      "typicalProblems": [
+        {
+          "title": "Kafka 写入吞吐骤降且 iowait 飙升",
+          "symptom": "生产集群写入延迟从毫秒级升至数百毫秒，Broker 磁盘 util 接近 100%，top 中 wa（iowait）占比很高，但 CPU 使用率并不高。",
+          "rootCause": "页缓存脏页比例超过 vm.dirty_ratio，内核同步回刷脏页并阻塞新的写请求；若同时存在 swap 交换或使用 CFQ 调度器处理大量随机小 I/O，回刷与寻道开销进一步放大，写入被拖慢。"
+        },
+        {
+          "title": "Broker 重启后消费延迟短时暴涨",
+          "symptom": "Broker 进程重启完成后，消费者拉取消息出现明显延迟和抖动，磁盘读 I/O 激增，数分钟后才恢复平稳。",
+          "rootCause": "进程内缓存随重启丢失，而页缓存虽由操作系统保留，但若此前脏页未及时回刷或缓存已被内存压力回收，重启后大量读请求需回落到物理磁盘，形成冷读风暴；未使用零拷贝或读路径经过用户态缓冲时复制开销更大。"
+        },
+        {
+          "title": "消息已确认写入却因掉电丢失",
+          "symptom": "生产者收到 ack 后机器意外断电，重启后发现部分已确认消息缺失，副本同步正常但单副本数据不完整。",
+          "rootCause": "消息仅写入页缓存即返回成功，尚未由内核回刷到磁盘；若未配置 log.flush.interval.messages/ms 等强制刷盘参数，且副本数或 min.insync.replicas 配置不足，掉电时页缓存中的脏数据丢失。"
+        }
+      ],
+      "sourceAnchor": "5.5 磁盘存储",
+      "tags": [
+        "Kafka",
+        "日志存储",
+        "页缓存",
+        "零拷贝",
+        "磁盘I/O",
+        "I/O调度",
+        "性能调优"
+      ]
+    },
+    {
+      "id": "kafka.5-6-e78a01",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第5章 日志存储 / 5.6 总结",
+      "title": "Kafka 日志存储机制总结",
+      "summary": "本章系统梳理了 Kafka 存储层的核心机制：分区日志以分段（LogSegment）文件组织，每段包含日志文件、偏移量索引与时间戳索引；消息采用批量压缩的 RecordBatch 格式并支持 v0/v1/v2 多种版本；日志清理提供 delete 与 compact 两种策略，配合活跃段滚动、文件切分与底层页缓存、顺序写、零拷贝等物理存储优化，共同支撑高吞吐与低延迟。理解这些机理是掌握副本同步、故障恢复与消费位点管理的前提。",
+      "keyConcepts": [
+        "日志分段（LogSegment）与基准偏移量",
+        "偏移量索引与时间戳索引文件",
+        "日志清理策略：删除与压缩（compact）",
+        "RecordBatch 消息格式与压缩编码",
+        "顺序写、页缓存与零拷贝",
+        "日志文件切分与滚动条件"
+      ],
+      "prerequisites": [
+        "Kafka 主题与分区的基本概念",
+        "生产者与消费者的基本工作流程",
+        "文件系统与磁盘 I/O 基础知识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "日志段索引文件损坏导致 Broker 启动失败",
+          "symptom": "Broker 重启时日志目录下出现 .index 或 .timeindex 文件解析异常，启动日志报 CorruptIndexException 或 KafkaStorageException，对应分区不可用。",
+          "rootCause": "Broker 非正常宕机（如断电、kill -9）时索引文件写入未落盘，索引条目与日志文件偏移不一致；Kafka 虽会在启动时重建索引，但若日志段本身被截断或索引文件长度异常，重建逻辑无法完成，需手动删除索引文件触发重建。"
+        },
+        {
+          "title": "日志清理策略配置不当导致磁盘写满",
+          "symptom": "集群磁盘使用率持续攀升直至 Broker 抛出日志目录空间不足告警，生产者出现 NotEnoughReplicas 或超时，部分分区离线。",
+          "rootCause": "主题 cleanup.policy 误配为 compact 且未设置 retention.ms/retention.bytes，或 delete 策略下 segment.ms 与 retention 检查周期不匹配，导致过期日志段长期不被删除；同时活跃段因未达到 segment.bytes 阈值无法滚动，旧数据无法被清理。"
+        },
+        {
+          "title": "消息时间戳索引失效导致按时间消费定位错误",
+          "symptom": "消费者使用 offsetsForTimes 按时间戳查询位点时返回 -1 或定位到错误偏移，回溯消费数据缺失。",
+          "rootCause": "生产者使用 CreateTime 且客户端时钟漂移，或 Broker 端 log.message.timestamp.type 配置为 LogAppendTime 与业务预期不符；时间戳索引仅记录每个日志段内稀疏的时间戳-偏移映射，若目标时间落在索引粒度间隙或段被清理，查询即失败。"
+        }
+      ],
+      "sourceAnchor": "5.6 总结",
+      "tags": [
+        "kafka",
+        "日志存储",
+        "日志索引",
+        "日志清理",
+        "存储优化"
+      ]
+    },
+    {
+      "id": "kafka.6-1-849829",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第6章 深入服务端 / 6.1 协议设计",
+      "title": "Kafka 协议设计：二进制请求/响应结构与版本演进",
+      "summary": "Kafka 自定义了一组基于 TCP 的二进制协议，2.0.0 版本共包含 43 种协议类型，每种类型都由固定结构的请求头（api_key、api_version、correlation_id、client_id）加不同结构的请求体，以及仅含 correlation_id 的响应头加响应体组成，所有域构建于 int8/int16/int32/int64/string/bytes/array 等基本类型之上。以 ProduceRequest/ProduceResponse（api_key=0，已演进至 V6）和 FetchRequest/FetchResponse（api_key=1，已演进至 V8）为例，消息写入与拉取均细化到分区层级，请求与响应按分区一一对应；客户端按主题、分区归类 ProducerBatch 以减轻服务端转换负担，Fetch 协议自 1.1.0 引入 session_id、epoch 与 forgotten_topics_data 支持增量拉取，节省大规模分区场景下的固定带宽开销。",
+      "keyConcepts": [
+        "二进制协议与请求头/响应头固定结构",
+        "api_key 与 api_version 协议类型及版本协商",
+        "correlation_id 请求响应关联机制",
+        "ProduceRequest/ProduceResponse 分区级消息写入",
+        "FetchRequest/FetchResponse 与 fetch session 增量拉取",
+        "协议基本数据类型（int8/int16/int32/int64/string/bytes/array）"
+      ],
+      "prerequisites": [
+        "TCP 网络编程与二进制协议编解码基础",
+        "Kafka 生产者发送流程与 RecordAccumulator、Sender 线程机制",
+        "Kafka 分区、副本与消费者拉取模型",
+        "字节序与网络字节流序列化基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "客户端与服务端 api_version 不匹配导致请求被拒绝",
+          "symptom": "生产者或消费者连接 Broker 后立即抛出 UnsupportedVersionException 或收到 UNSUPPORTED_VERSION 错误码，消息无法发送或拉取，而网络连通性正常。",
+          "rootCause": "客户端依据 api_version 选择请求结构，当客户端库版本高于 Broker 支持的协议版本上限（如旧 Broker 不支持 Fetch V8 的 session_id 域）时，请求头中的 api_version 超出服务端可解析范围，服务端无法按对应结构解码请求体而直接拒绝。"
+        },
+        {
+          "title": "Fetch 增量会话状态错乱导致分区消息拉取停滞",
+          "symptom": "消费者或 follower 副本长时间拉取不到新消息，日志中出现 fetch session 相关错误，重新建立连接后短暂恢复又复发。",
+          "rootCause": "FetchRequest 使用 session_id 与 epoch 维护增量拉取链路，当会话在服务端过期或 epoch 不一致时，客户端仍发送 topics 为空的增量请求，服务端无法还原完整的分区拉取状态，导致部分分区不被返回；需通过全量 FetchRequest 重建会话。"
+        },
+        {
+          "title": "correlation_id 复用导致响应错配",
+          "symptom": "自定义协议客户端在高并发流水线发送时偶发收到与请求不匹配的响应，出现解析异常或消息被错误确认。",
+          "rootCause": "客户端在未收到响应前复用同一 correlation_id 发送多个在途请求，或响应头解析偏移错误，使响应无法与请求正确配对，破坏了请求-响应关联语义。"
+        }
+      ],
+      "sourceAnchor": "6.1 协议设计",
+      "tags": [
+        "Kafka",
+        "协议设计",
+        "二进制协议",
+        "ProduceRequest",
+        "FetchRequest",
+        "版本演进"
+      ]
+    },
+    {
+      "id": "kafka.6-2-ae2373",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第6章 深入服务端 / 6.2 时间轮",
+      "title": "Kafka 时间轮（TimingWheel）与 SystemTimer 延时机制",
+      "summary": "Kafka 服务端存在延时生产、延时拉取、延时删除等大量延时操作，为避免 JDK Timer/DelayQueue 插入删除 O(nlogn) 的开销，Kafka 自定义 SystemTimer，以数组加双向环形链表实现时间轮，使任务插入与删除降为 O(1)。单层时间轮由 tickMs、wheelSize 决定总体跨度 interval，表盘指针 currentTime 划分到期与未到期区间；超出跨度的大延时任务进入 tickMs 逐层放大的层级时间轮，到期时逐级降级直至真正执行。时间推进则借助 DelayQueue 由 ExpiredOperationReaper 线程精准驱动，避免空推进，二者分工互补。",
+      "keyConcepts": [
+        "时间轮 TimingWheel（tickMs、wheelSize、interval、currentTime）",
+        "TimerTaskList 双向环形链表与 TimerTaskEntry/TimerTask",
+        "层级时间轮与任务降级（overflowWheel）",
+        "DelayQueue 辅助时间推进与 ExpiredOperationReaper 线程",
+        "哨兵节点与 currentTime 按 tickMs 取整修剪",
+        "插入删除 O(1) 与 JDK Timer/DelayQueue 的 O(nlogn) 对比"
+      ],
+      "prerequisites": [
+        "Java 数组与双向链表等基础数据结构",
+        "时间复杂度分析与环形队列概念",
+        "JDK DelayQueue、Timer 的基本用法与局限",
+        "Kafka 延时生产、延时拉取、延时删除等延时操作场景"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大量延时任务导致定时器性能瓶颈",
+          "symptom": "Broker 上延时生产、延时拉取请求量增大时，延时操作调度线程 CPU 占用升高，请求处理延迟抖动明显，P99 延时上升。",
+          "rootCause": "若采用 JDK Timer 或 DelayQueue 直接存放每个延时任务，插入与删除平均时间复杂度为 O(nlogn)，任务规模增大后堆调整与锁竞争成为瓶颈，无法满足 Kafka 高性能要求。"
+        },
+        {
+          "title": "大延时任务无法被正确调度或内存膨胀",
+          "symptom": "设置数百毫秒乃至数十万毫秒的延时任务时，任务迟迟不触发，或为覆盖大跨度而扩大 wheelSize 导致内存占用剧增、推进效率下降。",
+          "rootCause": "单层时间轮总体跨度仅为 tickMs×wheelSize，超出跨度的任务若靠扩大 wheelSize 硬扛会占用大量内存并拉低效率；正确做法是引入层级时间轮，将超期任务放入上层并在到期时逐级降级。"
+        },
+        {
+          "title": "时间轮推进不精准造成空推进或任务延迟",
+          "symptom": "定时任务到期时间不准确，或调度线程频繁空转，CPU 被无谓消耗，长延时任务触发时刻偏差较大。",
+          "rootCause": "若采用固定频率（如每秒）推进时间轮，两次到期任务之间会执行大量空推进；Kafka 应以 DelayQueue 按 TimerTaskList 的 expiration 排序驱动 ExpiredOperationReaper 线程精准推进，而非定时轮询。"
+        }
+      ],
+      "sourceAnchor": "6.2 时间轮",
+      "tags": [
+        "kafka"
+      ]
+    },
+    {
+      "id": "kafka.6-3-4b84bb",
+      "bookId": "kafka-kafka-336831",
+      "bookTitle": "深入理解Kafka：核心设计与实践原理",
+      "domain": "kafka",
+      "chapterPath": "第6章 深入服务端 / 6.3 延时操作",
+      "title": "Kafka 延时操作：DelayedProduce 与 DelayedFetch 机制",
+      "summary": "本节讲解 Kafka 服务端为处理需要等待外部条件满足的请求而设计的延时操作机制。当生产者 acks=-1 时，leader 写入本地日志后需等待 ISR 全部副本同步完成才能响应，为此创建 DelayedProduce 并交由 DelayedOperationPurgatory 管理；同理，拉取请求收集不到 fetch.min.bytes 消息时创建 DelayedFetch。延时操作由超时（SystemTimer 时间轮驱动）或外部事件（HW 增长、日志追加、LSO 增长）触发完成，兼顾响应正确性与资源效率。",
+      "keyConcepts": [
+        "DelayedProduce 延时生产操作",
+        "DelayedFetch 延时拉取操作",
+        "DelayedOperationPurgatory 延时操作管理器",
+        "SystemTimer 与时间轮 TimingWheel",
+        "外部事件触发（HW/LSO 增长、日志追加）",
+        "acks=-1 与 ISR 全部确认"
+      ],
+      "prerequisites": [
+        "Kafka 副本机制与 ISR 集合",
+        "HW（高水位）与 LEO 概念",
+        "时间轮 TimingWheel 与 ExpiredOperationReaper 收割机线程",
+        "生产者 acks 与 request.timeout.ms 参数",
+        "消费者 fetch.min.bytes 与拉取流程"
+      ],
+      "typicalProblems": [
+        {
+          "title": "acks=-1 生产请求频繁超时",
+          "symptom": "生产者发送消息后长时间阻塞，最终抛出 TimeoutException，日志显示 request.timeout.ms（默认 30s）超时，消息实际已写入 leader 但客户端未收到成功响应。",
+          "rootCause": "ISR 中某个 follower 副本同步滞后，未能在超时时间内拉取到对应消息，HW 未增长到所需位置，DelayedProduce 无法被外部事件触发完成，只能由定时器超时强制完成并返回超时异常。"
+        },
+        {
+          "title": "follower 空拉取导致 CPU 与网络空转",
+          "symptom": "leader 无新消息写入时，follower 持续发送 FetchRequest 并立即收到空响应，集群网络与 broker CPU 出现无谓消耗。",
+          "rootCause": "未启用延时拉取机制或 fetch.min.bytes 配置过小，leader 收集不到足够消息便立即返回空结果，follower 随即再次发起拉取，形成高频空轮询。"
+        },
+        {
+          "title": "read_committed 消费者拉取延迟异常",
+          "symptom": "消费者设置 isolation.level=read_committed 后，已提交事务的消息仍长时间不可见，拉取响应明显滞后于生产进度。",
+          "rootCause": "消费者延时拉取的外部事件由 HW 增长切换为 LSO 增长触发，存在未提交事务消息时 LSO 停滞不前，DelayedFetch 只能等待超时或事务提交后才完成。"
+        }
+      ],
+      "sourceAnchor": "6.3 延时操作",
+      "tags": [
+        "Kafka",
+        "延时操作",
+        "DelayedProduce",
+        "DelayedFetch",
+        "时间轮",
+        "副本同步",
+        "服务端原理"
+      ]
+    }
+  ]
+}

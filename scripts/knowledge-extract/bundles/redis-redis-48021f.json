@@ -1,0 +1,1138 @@
+{
+  "book": {
+    "id": "redis-redis-48021f",
+    "title": "Redis设计与实现",
+    "domain": "redis",
+    "author": "黄健宏 著",
+    "sourceType": "epub",
+    "sourcePath": "book/Redis设计与实现 (黄健宏) (Z-Library).epub",
+    "version": "1.0"
+  },
+  "cards": [
+    {
+      "id": "redis.topic-ff3b4eb1",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "第1章 引言",
+      "title": "第1章 引言",
+      "summary": "本章介绍《Redis设计与实现》的写作目标与阅读方法：面向希望理解Redis内部构造与运作机制、但不一定研读源码的读者，以高层次视角讲解Redis大多数单机功能与全部多机功能的核心数据结构与关键算法思想。掌握这些原理有助于更高效地使用Redis；若需深入底层细节，可结合RedisBook.com提供的详细注释源码，先读功能原理再读对应实现代码，以加快理解。",
+      "keyConcepts": [
+        "Redis单机功能实现原理",
+        "Redis多机功能实现原理",
+        "核心数据结构",
+        "关键算法思想",
+        "原理与源码对照阅读"
+      ],
+      "prerequisites": [
+        "基本了解Redis的常用命令与使用场景",
+        "具备基础的数据结构知识（如链表、哈希表、跳表）",
+        "了解基本的网络编程与操作系统概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "仅凭命令语义误判Redis行为导致性能退化",
+          "symptom": "线上使用某Redis命令时响应时间突然从毫秒级升至数百毫秒，QPS明显下降，但命令本身返回结果正确。",
+          "rootCause": "开发者只按命令的高层语义使用Redis，不了解其底层数据结构与算法复杂度（如某些操作在大集合上为O(N)），在数据量增长后触发慢操作，阻塞单线程事件循环。"
+        },
+        {
+          "title": "多机功能配置不当引发数据不一致",
+          "symptom": "主从切换或故障转移后，部分已写入的键丢失或读到旧值，业务出现短暂数据不一致。",
+          "rootCause": "未理解Redis复制、哨兵与集群的异步复制及故障转移机制原理，误以为写入即强一致，在主从延迟窗口内依赖了尚未同步的数据。"
+        }
+      ],
+      "sourceAnchor": "第1章 引言",
+      "tags": [
+        "Redis",
+        "实现原理",
+        "数据结构",
+        "算法思想",
+        "学习路径"
+      ]
+    },
+    {
+      "id": "redis.1-1-redis-4a7901",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "1.1 Redis版本说明",
+      "title": "Redis版本说明与版本兼容性",
+      "summary": "本节说明《Redis设计与实现》以Redis 2.9（即Redis 3.0开发版）为基准编写。由于Redis 3.0的更新集中在多机集群功能，单机功能与2.6、2.8基本一致，且Redis通常渐进式增加功能而很少大幅修改已有功能，因此本书内容对2.6至3.0乃至之后几个版本均适用。理解这一版本脉络有助于读者判断书中原理在自身部署版本上的适用边界。",
+      "keyConcepts": [
+        "Redis 2.9与3.0开发版关系",
+        "单机功能与多机功能的版本分界",
+        "渐进式功能演进策略",
+        "向后兼容性",
+        "版本适用边界判断"
+      ],
+      "prerequisites": [
+        "了解Redis基本数据结构与命令",
+        "具备Redis单机部署与使用经验"
+      ],
+      "typicalProblems": [
+        {
+          "title": "按新版本文档配置旧版本实例导致启动失败",
+          "symptom": "在Redis 2.8实例上使用仅3.0支持的配置项或命令，服务启动报错或命令返回unknown command，业务连接中断。",
+          "rootCause": "Redis 3.0新增的多机集群相关配置与命令在2.6/2.8中并不存在，而单机功能虽基本一致，但配置项与命令集合仍随版本渐进扩展，直接套用高版本文档会引入不存在的参数。"
+        },
+        {
+          "title": "误以为单机行为随大版本变化而重复调优",
+          "symptom": "团队从Redis 2.8升级到3.0后，按新版本重新调整单机持久化与内存参数，结果性能与预期不符，排查耗费大量时间。",
+          "rootCause": "未理解Redis 3.0更新主要集中于多机功能，单机功能与2.6/2.8基本相同，单机层面的原理与调优结论可直接沿用，重复调优反而引入偏差。"
+        }
+      ],
+      "sourceAnchor": "1.1 Redis版本说明",
+      "tags": [
+        "redis",
+        "版本兼容性",
+        "redis-3.0",
+        "单机功能",
+        "多机功能"
+      ]
+    },
+    {
+      "id": "redis.1-2-67ae82",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "1.2 章节编排",
+      "title": "Redis设计与实现 1.2 章节编排",
+      "summary": "本节介绍《Redis设计与实现》全书四部分结构：第一部分剖析字符串、列表、哈希、集合、有序集合五种对象及其底层数据结构；第二部分讲解单机数据库实现，含数据库、RDB/AOF持久化、事件、客户端与服务器；第三部分讲解多机功能，含复制、Sentinel与集群；第四部分讲解发布订阅、事务、Lua脚本、排序、位数组、慢查询日志与监视器等独立功能模块。",
+      "keyConcepts": [
+        "五种值对象（字符串、列表、哈希、集合、有序集合）",
+        "底层数据结构与对象功能性能的关系",
+        "RDB与AOF持久化",
+        "文件事件与时间事件",
+        "主从复制、Sentinel与集群",
+        "事务、Lua脚本与发布订阅"
+      ],
+      "prerequisites": [
+        "Redis基本命令使用经验",
+        "C语言基础与数据结构常识",
+        "了解键值数据库基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大key导致主从复制延迟与内存膨胀",
+          "symptom": "从节点复制偏移量长时间落后主节点，主节点内存占用持续上涨，INFO replication显示master_link_status正常但延迟指标不断增大。",
+          "rootCause": "值对象为超大列表或哈希，底层使用linkedlist或hashtable且元素数量巨大，主从复制时生成并传输巨大的RDB快照或命令流，网络与内存开销超出预期。"
+        },
+        {
+          "title": "AOF重写期间内存与磁盘IO飙升",
+          "symptom": "执行BGREWRITEAOF后服务器内存短时翻倍，磁盘写入IO接近饱和，客户端命令延迟明显上升。",
+          "rootCause": "AOF重写通过fork子进程基于写时复制生成新AOF文件，重写期间主进程持续写入导致大量页面复制，同时子进程全量写盘，未评估数据量与磁盘能力。"
+        },
+        {
+          "title": "慢查询日志缺失导致性能问题难以定位",
+          "symptom": "线上偶发命令超时，但SLOWLOG GET返回为空，无法找到耗时命令。",
+          "rootCause": "slowlog-log-slower-than配置过大或为负数关闭了慢查询记录，且slowlog-max-len过小导致日志被快速淘汰，未按实际延迟阈值配置。"
+        }
+      ],
+      "sourceAnchor": "1.2 章节编排",
+      "tags": [
+        "redis",
+        "数据结构",
+        "持久化",
+        "复制",
+        "集群",
+        "事务",
+        "性能诊断"
+      ]
+    },
+    {
+      "id": "redis.1-3-874473",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "1.3 推荐的阅读方法",
+      "title": "Redis设计与实现 1.3 推荐的阅读方法",
+      "summary": "本节给出《Redis设计与实现》的推荐阅读路径：由于单机功能是多机功能的子集，所有读者都应先读第一部分与第二部分，掌握数据结构与单机数据库实现等通用知识；使用多机功能的读者再顺序阅读第三部分，仅用单机的读者可直接跳到第四部分。前三部分采用自底向上的写法，后章假设前章概念已介绍且不再重复，因此建议按顺序阅读；第四部分各章相互独立，可按兴趣选读，且除第20章一节外基本不涉及多机内容。",
+      "keyConcepts": [
+        "单机功能是多机功能的子集",
+        "自底向上的章节组织方式",
+        "概念不重复介绍与顺序阅读",
+        "多机功能（复制、Sentinel、集群）",
+        "独立章节的按需选读"
+      ],
+      "prerequisites": [
+        "Redis基本数据结构（字符串、列表、哈希、集合、有序集合）",
+        "单机数据库实现（RDB/AOF持久化、事件循环）",
+        "对Redis客户端与服务端交互的基本认识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "跳读多机章节导致复制与集群概念断层",
+          "symptom": "读者直接阅读第三部分复制、Sentinel与集群章节时，对主从同步中的命令传播、偏移量、故障转移判定等描述难以理解，需要反复回翻前文。",
+          "rootCause": "前三部分采用自底向上写法，后章默认前章概念已介绍且不再重复，跳过单机数据库与事件处理等基础章节会造成前置知识缺失。"
+        },
+        {
+          "title": "误将第四部分章节当作依赖多机功能",
+          "symptom": "仅使用单机Redis的读者因担心缺少多机知识而跳过第四部分，或阅读时对独立章节中出现的多机内容产生困惑。",
+          "rootCause": "未注意到第四部分各章相互独立，且除第20章一节外均不涉及多机功能，可在读完第一、二部分后直接按兴趣选读。"
+        }
+      ],
+      "sourceAnchor": "1.3 推荐的阅读方法",
+      "tags": [
+        "Redis",
+        "阅读方法",
+        "学习路径",
+        "章节结构",
+        "多机功能"
+      ]
+    },
+    {
+      "id": "redis.1-4-869b30",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "1.4 行文规则",
+      "title": "Redis设计与实现 1.4 行文规则",
+      "summary": "本节说明《Redis设计与实现》全书统一的书写约定：首次引用源码文件中的名字时采用 file/name 格式（如 redis.c/main），首次引用标准库头文件中的名字时采用 <file>/name 格式（如 <unistd.h>/write），此后省略文件名前缀；引用结构体属性采用 struct.property 格式（如 redisDb.expires）；除特别说明外，算法复杂度均指最坏情形复杂度；代码以 C 语言展示真实源码、以 Python 伪代码描述复杂流程，伪代码中 server 与 client 分别代表服务器状态与客户端状态。掌握这些约定有助于准确阅读后续章节的源码分析。",
+      "keyConcepts": [
+        "file/name 源码名字引用格式",
+        "<file>/name 标准库头文件引用格式",
+        "struct.property 结构属性引用格式",
+        "最坏情形算法复杂度约定",
+        "C 源码与 Python 伪代码混用",
+        "server/client 全局状态变量"
+      ],
+      "prerequisites": [
+        "C 语言基础语法与头文件机制",
+        "Redis 基本数据结构与命令使用经验",
+        "算法复杂度（大 O 表示法）基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "按书中 file/name 写法在源码中检索不到符号",
+          "symptom": "读者在 Redis 源码中直接搜索 redis.c/main 或 redis.h/redisDb 这类带斜杠的写法，结果为零匹配，误以为源码版本不符或文件缺失。",
+          "rootCause": "file/name 只是本书为标明名字出处而采用的书写约定，并非源码中的真实标识符；源码中函数与结构体均以裸名字定义，斜杠仅用于首次引用时标注所在文件。"
+        },
+        {
+          "title": "误把最坏复杂度当作平均性能做容量规划",
+          "symptom": "依据书中标注的复杂度设计缓存容量与超时阈值，线上却在特定键分布下出现命令耗时远超预期、请求堆积甚至超时雪崩。",
+          "rootCause": "书中除额外说明外一律给出最坏情形复杂度，而实际业务常按平均情形估算；当哈希冲突加剧、跳表层级退化或集合操作涉及全量遍历时，真实耗时向最坏界靠拢，导致容量与延迟预估失效。"
+        },
+        {
+          "title": "混淆 Python 伪代码与真实 Redis 实现",
+          "symptom": "读者试图在 Redis 源码中查找伪代码里的 server 与 client 全局变量定义，或直接照搬伪代码逻辑实现功能，结果行为与真实服务器不一致。",
+          "rootCause": "书中较长流程使用 Python 伪代码描述，server 与 client 是为简化表达而设的抽象全局变量，分别对应 redisServer 与 redisClient 结构实例，并非源码中可直接引用的符号，伪代码也省略了锁、事件循环与错误处理等真实细节。"
+        }
+      ],
+      "sourceAnchor": "1.4 行文规则",
+      "tags": [
+        "redis",
+        "阅读约定",
+        "源码分析",
+        "技术写作",
+        "复杂度"
+      ]
+    },
+    {
+      "id": "redis.topic-388c9179",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "第2章 简单动态字符串",
+      "title": "第2章 简单动态字符串（SDS）",
+      "summary": "本章介绍 Redis 自研的简单动态字符串（SDS）。Redis 不直接使用以空字符结尾的 C 字符串，只在日志等字符串字面量场景使用 C 字符串；凡需保存或修改字符串值（如 SET 的键与值、RPUSH 列表元素）以及用作缓冲区（AOF 缓冲区、客户端输入缓冲区）时，底层均采用 SDS。SDS 通过记录长度与预分配空间，克服 C 字符串获取长度需遍历、易缓冲区溢出、修改需重分配等缺陷，是 Redis 字符串对象的基础实现。",
+      "keyConcepts": [
+        "简单动态字符串（SDS）",
+        "C 字符串与 SDS 的差异",
+        "SDS 的 len 与 free 字段",
+        "空间预分配与惰性释放",
+        "二进制安全",
+        "SDS 作为缓冲区（AOF 缓冲区、客户端输入缓冲区）"
+      ],
+      "prerequisites": [
+        "C 语言字符串与内存管理基础",
+        "Redis 基本数据类型与常用命令（SET、RPUSH）",
+        "Redis 键值对与对象模型的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "C 字符串拼接导致缓冲区溢出",
+          "symptom": "使用 strcat 向未预留足够空间的 C 字符串追加内容时，越界写入相邻内存，造成数据被覆盖甚至进程崩溃。",
+          "rootCause": "C 字符串不记录自身长度与剩余空间，拼接前无法判断容量是否足够，缺少边界检查。"
+        },
+        {
+          "title": "获取字符串长度需 O(N) 遍历",
+          "symptom": "高频调用 strlen 统计长字符串长度时 CPU 开销明显上升，命令响应变慢。",
+          "rootCause": "C 字符串以空字符结尾标识长度，只能逐字节扫描，无法常数时间获得长度。"
+        },
+        {
+          "title": "频繁修改字符串引发大量内存重分配",
+          "symptom": "对字符串值频繁追加或截断时，内存分配器调用次数激增，吞吐下降并产生内存碎片。",
+          "rootCause": "C 字符串每次增长或缩短都需重新分配内存，缺少预分配与惰性释放策略。"
+        }
+      ],
+      "sourceAnchor": "第2章 简单动态字符串",
+      "tags": [
+        "Redis",
+        "SDS",
+        "数据结构",
+        "字符串",
+        "内存管理"
+      ]
+    },
+    {
+      "id": "redis.2-1-sds-49b409",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "2.1 SDS的定义",
+      "title": "Redis SDS 的定义与结构",
+      "summary": "本节介绍 Redis 动态字符串 SDS 的底层结构 sdshdr，它由 len、free 和 buf 三个字段组成：len 记录已使用字节数即字符串长度，free 记录未分配的空闲字节数，buf 为保存字符的字节数组。SDS 仍遵循 C 字符串以空字符结尾的惯例，但空字符不计入 len，且由 SDS 函数自动维护，因此可直接复用部分 C 字符串库函数（如 printf）。示例中保存 \"Redis\" 的 SDS 在 free 为 0 与 free 为 5 两种形态下对比，为后续说明未使用空间的作用做铺垫。",
+      "keyConcepts": [
+        "sdshdr 结构体",
+        "len 已使用字节数",
+        "free 未使用字节数",
+        "buf 字节数组",
+        "空字符结尾惯例",
+        "二进制安全与 C 字符串兼容"
+      ],
+      "prerequisites": [
+        "C 语言结构体与字符数组",
+        "C 字符串以 \\0 结尾的表示方式",
+        "动态内存分配基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "直接按 C 字符串方式修改 SDS 导致长度字段不一致",
+          "symptom": "对 sds 的 buf 直接调用 strcat 或 memcpy 追加内容后，sdslen 返回的长度仍为旧值，后续 GET 返回被截断或包含残留数据。",
+          "rootCause": "SDS 的 len 与 free 由 SDS 专用函数维护，绕过 API 直接操作 buf 不会更新 len，导致长度元数据与实际内容不一致。"
+        },
+        {
+          "title": "误将 len 当作包含结尾空字符的长度",
+          "symptom": "按 len+1 计算缓冲区大小或拷贝长度时出现越界写或末尾多拷贝一个 \\0，引发内存破坏或协议解析异常。",
+          "rootCause": "SDS 的 len 只统计有效字符字节，结尾空字符额外分配且不计入 len，调用方若按 C 字符串习惯理解长度就会多算一字节。"
+        }
+      ],
+      "sourceAnchor": "2.1 SDS的定义",
+      "tags": [
+        "redis",
+        "sds",
+        "数据结构",
+        "字符串",
+        "C语言"
+      ]
+    },
+    {
+      "id": "redis.2-2-sds-c-095b42",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "2.2 SDS与C字符串的区别",
+      "title": "SDS与C字符串的区别",
+      "summary": "本节对比Redis简单动态字符串SDS与C字符串的差异：C字符串以空字符结尾且不记录长度，获取长度需O(N)遍历，拼接时易缓冲区溢出，每次修改都要内存重分配；SDS通过len与free属性实现O(1)取长度、自动扩容防溢出、空间预分配与惰性释放减少重分配，并因按len判断结尾而具备二进制安全，同时保留末尾空字符以复用部分C字符串函数。",
+      "keyConcepts": [
+        "SDS的len与free属性",
+        "常数复杂度获取字符串长度",
+        "缓冲区溢出防护与自动扩容",
+        "空间预分配策略（1MB阈值）",
+        "惰性空间释放",
+        "二进制安全（binary-safe）"
+      ],
+      "prerequisites": [
+        "C语言字符串与字符数组表示",
+        "动态内存分配与内存重分配概念",
+        "Redis字符串键的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "C字符串拼接导致相邻数据被覆盖",
+          "symptom": "对未预留足够空间的C字符串执行strcat拼接后，内存中紧邻的另一个字符串内容被意外改写，出现数据错乱或程序崩溃。",
+          "rootCause": "C字符串不记录自身长度，strcat默认目标缓冲区已足够大，不做容量检查，超出部分直接写入相邻内存造成缓冲区溢出。"
+        },
+        {
+          "title": "频繁append引发内存重分配性能抖动",
+          "symptom": "对长字符串键高频执行APPEND等增长操作时，Redis出现周期性延迟升高，CPU时间大量消耗在内存分配与拷贝上。",
+          "rootCause": "若像C字符串那样每次修改都按实际长度重新分配内存，增长与缩短都触发内存重分配和系统调用，在频繁修改场景下开销累积成性能瓶颈。"
+        },
+        {
+          "title": "二进制数据被空字符截断",
+          "symptom": "向字符串键写入含\\0的图片或序列化数据后，读回的内容在第一个空字符处被截断，长度与写入值不一致。",
+          "rootCause": "C字符串以空字符作为结束标志，函数遇到首个\\0即认为字符串结束；若底层未采用按len计数的二进制安全表示，就无法保存任意二进制数据。"
+        }
+      ],
+      "sourceAnchor": "2.2 SDS与C字符串的区别",
+      "tags": [
+        "redis",
+        "SDS",
+        "字符串",
+        "内存管理",
+        "二进制安全"
+      ]
+    },
+    {
+      "id": "redis.2-4-b1a5f0",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "2.4 重点回顾",
+      "title": "Redis 简单动态字符串 SDS 重点回顾",
+      "summary": "本节回顾 Redis 字符串对象的底层实现：Redis 仅在字面量场景使用 C 字符串，绝大多数字符串值由 SDS（简单动态字符串）表示。相比 C 字符串，SDS 通过 len 字段实现 O(1) 长度获取，借助 free 字段与空间预分配、惰性释放策略减少内存重分配，并在追加前检查剩余空间以杜绝缓冲区溢出；同时以长度而非 '\\0' 判断结尾，保证二进制安全，并保留与部分 C 字符串函数的兼容性。",
+      "keyConcepts": [
+        "SDS 简单动态字符串",
+        "len 与 free 字段",
+        "常数复杂度获取长度",
+        "空间预分配与惰性空间释放",
+        "二进制安全",
+        "缓冲区溢出防护"
+      ],
+      "prerequisites": [
+        "C 字符串以 '\\0' 结尾的表示方式",
+        "动态内存分配 malloc/realloc 基本概念",
+        "Redis 字符串类型的基本命令使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "存储含 '\\0' 的二进制数据被截断",
+          "symptom": "通过 SET 写入图片、序列化对象等含 0x00 字节的二进制数据后，GET 取回的内容长度变短，'\\0' 之后的数据全部丢失。",
+          "rootCause": "若使用以 '\\0' 作为结束符的 C 字符串实现，strlen 等函数会在首个空字符处停止；SDS 以 len 字段记录真实长度从而避免该问题，而自行封装或误用 C 字符串接口会重新引入截断。"
+        },
+        {
+          "title": "高频 APPEND 导致内存重分配抖动",
+          "symptom": "对同一 key 反复执行 APPEND 追加小片段时，CPU 出现周期性尖峰，延迟抖动明显，内存分配器调用频繁。",
+          "rootCause": "每次追加都按实际长度精确 realloc 会触发大量内存拷贝；SDS 通过空间预分配（扩容时额外分配冗余空间）与惰性空间释放减少重分配次数，若绕过 SDS 或频繁触发缩容则失去该优化。"
+        },
+        {
+          "title": "拼接字符串造成缓冲区溢出",
+          "symptom": "在未预留空间的缓冲区上执行 strcat 式拼接后，相邻内存数据被覆盖，出现数据错乱甚至进程崩溃。",
+          "rootCause": "C 字符串拼接不检查目标缓冲区剩余容量；SDS 在修改前检查 free 字段，空间不足时先扩容再写入，从根本上杜绝溢出。"
+        }
+      ],
+      "sourceAnchor": "2.4 重点回顾",
+      "tags": [
+        "redis",
+        "SDS",
+        "字符串",
+        "内存管理",
+        "二进制安全"
+      ]
+    },
+    {
+      "id": "redis.2-5-58b408",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "2.5 参考资料",
+      "title": "Redis 简单动态字符串（SDS）与二进制安全字符串实现参考",
+      "summary": "本节为《Redis设计与实现》第2章关于简单动态字符串（SDS）的参考资料汇总，指向通用可重用字符串实现、二进制安全定义、空字符结尾字符串的历史来源以及C标准库字符串API的实现。通过这些资料可以理解Redis为何不直接使用C字符串，而设计带长度字段、预分配空间且二进制安全的SDS，从而支持O(1)长度获取、避免缓冲区溢出并保存任意二进制数据。",
+      "keyConcepts": [
+        "简单动态字符串 SDS",
+        "二进制安全 binary safe",
+        "空字符结尾字符串 null-terminated string",
+        "C 标准库字符串 API",
+        "通用可重用字符串实现",
+        "缓冲区溢出与长度字段"
+      ],
+      "prerequisites": [
+        "C 语言基础与指针",
+        "字符串在内存中的表示",
+        "动态内存分配 malloc/free"
+      ],
+      "typicalProblems": [
+        {
+          "title": "用 C 字符串保存含 \\0 的二进制数据导致截断",
+          "symptom": "向 Redis 写入包含 0x00 字节的图片或序列化数据后，读回内容在第一个空字符处被截断，长度变短且数据损坏。",
+          "rootCause": "使用以空字符结尾的 C 字符串表示数据，strlen 等函数在遇到 \\0 时即认为字符串结束，无法保存任意二进制内容；SDS 通过独立 len 字段记录真实长度实现二进制安全。"
+        },
+        {
+          "title": "字符串拼接未检查容量造成缓冲区溢出",
+          "symptom": "频繁执行 APPEND 或拼接操作后进程崩溃或相邻内存数据被覆盖，出现随机内存错误。",
+          "rootCause": "C 字符串拼接依赖调用方预先分配足够空间，缺少长度与剩余空间检查；SDS 在追加前检查 free 空间并按需扩容，避免越界写入。"
+        }
+      ],
+      "sourceAnchor": "2.5 参考资料",
+      "tags": [
+        "redis",
+        "sds",
+        "字符串",
+        "二进制安全",
+        "C语言",
+        "内存管理"
+      ]
+    },
+    {
+      "id": "redis.topic-2d8904eb",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "第3章 链表",
+      "title": "第3章 链表",
+      "summary": "本章介绍Redis自建的链表实现。由于C语言没有内置链表，Redis自行构建了双向无环链表，用于列表键的底层实现之一（元素多或字符串较长时）、发布与订阅、慢查询、监视器、客户端状态保存及输出缓冲区等场景。本章说明链表与节点的结构定义及相应API，链表基本概念可参考经典算法教材。",
+      "keyConcepts": [
+        "双向无环链表（listNode 带 prev/next 指针）",
+        "list 结构体：头尾指针、长度计数器、节点复制/释放/比较函数指针",
+        "列表键的底层实现之一（元素多或字符串长时由链表编码）",
+        "链表在发布订阅、慢查询、监视器中的应用",
+        "客户端输出缓冲区（output buffer）使用链表构建"
+      ],
+      "prerequisites": [
+        "C语言结构体与指针基础",
+        "链表基本概念（节点、头尾指针、遍历）",
+        "Redis基本数据类型与列表键概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "遍历链表时未使用长度计数器导致性能退化",
+          "symptom": "对超大列表键执行遍历类操作时耗时随元素数量线性增长，且与预期 O(1) 获取长度的行为不符，监控显示命令延迟明显升高。",
+          "rootCause": "实现中未利用 list 结构体维护的 len 字段，而是通过 next 指针逐节点计数或遍历，使本应 O(1) 的长度获取与边界判断退化为 O(N)，在大链表上放大为性能瓶颈。"
+        },
+        {
+          "title": "节点复制函数缺失导致值语义错误",
+          "symptom": "向链表插入字符串节点后，修改原字符串内容，链表中已存节点的值随之改变，出现数据被意外篡改的现象。",
+          "rootCause": "创建链表时未设置或错误设置节点的 dup 复制函数，节点直接保存外部指针而非深拷贝值，外部内存变化影响链表内部数据，违背链表应独立持有节点值的约定。"
+        },
+        {
+          "title": "释放链表时未逐节点释放造成内存泄漏",
+          "symptom": "频繁创建和销毁链表后，Redis 进程 RSS 持续上涨不回落，长时间运行后内存占用异常偏高。",
+          "rootCause": "销毁链表时只释放了 list 结构体本身，未遍历调用各节点的 free 函数释放 listNode 及其 value，导致节点内存泄漏，在发布订阅、客户端缓冲区等高频场景下累积明显。"
+        }
+      ],
+      "sourceAnchor": "第3章 链表",
+      "tags": [
+        "redis",
+        "数据结构",
+        "链表",
+        "底层实现",
+        "C语言"
+      ]
+    },
+    {
+      "id": "redis.3-1-11fb67",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "3.1 链表和链表节点的实现",
+      "title": "Redis 双端链表与 listNode/list 结构实现",
+      "summary": "本节讲解 Redis 底层双端链表 adlist 的实现：listNode 通过 prev/next 指针与 void* value 组成节点，list 结构持有 head、tail、len 以及 dup、free、match 三个类型特定函数，从而支持多态存储。该实现具备双端 O(1) 取前后驱、无环以 NULL 结尾、O(1) 取表头表尾与长度等特性，是列表键、发布订阅、慢查询日志等模块的基础数据结构。",
+      "keyConcepts": [
+        "listNode 双端节点结构（prev/next/value）",
+        "list 链表持有结构（head/tail/len）",
+        "多态实现：dup、free、match 函数指针",
+        "双端无环链表",
+        "O(1) 长度计数与首尾访问"
+      ],
+      "prerequisites": [
+        "C 语言结构体与指针",
+        "void* 泛型与函数指针",
+        "动态内存分配与释放"
+      ],
+      "typicalProblems": [
+        {
+          "title": "链表节点 value 释放导致内存泄漏或重复释放",
+          "symptom": "Redis 长时间运行后内存持续增长，或删除大量列表元素时进程崩溃并出现 double free 报错。",
+          "rootCause": "创建 list 时未正确设置 free 回调，或不同 list 实例共用同一 value 指针却各自注册了 free，导致节点值未被释放或被释放两次。"
+        },
+        {
+          "title": "遍历链表时未以 NULL 为终点造成越界访问",
+          "symptom": "遍历链表过程中偶发段错误，尤其在表尾节点之后继续访问 next 指针时崩溃。",
+          "rootCause": "实现者误以为链表有环或依赖 len 之外的条件终止循环，而表尾节点 next 为 NULL，未判空即解引用。"
+        },
+        {
+          "title": "多态 match 函数缺失导致查找失败",
+          "symptom": "向链表插入元素后按值查找始终返回未找到，链表长度正常但业务逻辑异常。",
+          "rootCause": "list 的 match 回调未设置或实现有误，比较时直接比较指针地址而非节点值内容，导致值相等的节点无法匹配。"
+        }
+      ],
+      "sourceAnchor": "3.1 链表和链表节点的实现",
+      "tags": [
+        "redis",
+        "数据结构",
+        "链表",
+        "adlist",
+        "C语言",
+        "多态"
+      ]
+    },
+    {
+      "id": "redis.3-3-18aa19",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "3.3 重点回顾",
+      "title": "Redis 链表实现重点回顾",
+      "summary": "本节回顾 Redis 自建双端无环链表的核心设计：链表节点由 listNode 结构表示，每个节点持有 prev 与 next 两个指针，因此是双端链表；链表本身由 list 结构管理，记录表头指针、表尾指针与链表长度，使头尾操作与长度获取均为 O(1)；表头节点的 prev 与表尾节点的 next 均指向 NULL，故为无环链表；通过为链表设置不同的类型特定函数（如复制、释放、比较），同一套链表结构可保存各种类型的值。链表被广泛用于实现列表键、发布与订阅、慢查询、监视器等 Redis 内部功能。",
+      "keyConcepts": [
+        "listNode 双端节点结构（prev/next 指针）",
+        "list 结构：表头指针、表尾指针与长度字段",
+        "无环链表：头尾指针指向 NULL",
+        "类型特定函数实现多态存储",
+        "链表作为列表键、发布订阅、慢查询、监视器的底层结构"
+      ],
+      "prerequisites": [
+        "C 语言结构体与指针基础",
+        "双向链表的基本概念与操作",
+        "Redis 基本数据结构与对象模型"
+      ],
+      "typicalProblems": [
+        {
+          "title": "遍历链表时未判空导致越界崩溃",
+          "symptom": "在扩展或修改 Redis 内部链表相关代码后，遍历链表过程中进程出现段错误（segfault），或访问到非法内存地址导致 Redis 崩溃重启。",
+          "rootCause": "Redis 链表为无环链表，表尾节点的 next 指针为 NULL，遍历时若未以 NULL 作为终止条件，或误以为链表首尾相连而循环访问 next，就会解引用空指针或越界访问。"
+        },
+        {
+          "title": "直接修改链表长度字段导致长度与实际节点数不一致",
+          "symptom": "对链表执行插入或删除后，通过 listLength 获取的长度与实际遍历得到的节点数不符，依赖长度的操作（如按索引查找、范围查询）返回错误结果。",
+          "rootCause": "list 结构中的 len 字段需在节点增删时同步维护，若绕过封装函数直接操作 listNode 指针而未更新 len，长度信息就会与实际链表脱节。"
+        },
+        {
+          "title": "未设置类型特定函数导致释放链表时内存泄漏",
+          "symptom": "频繁创建和释放保存复杂对象（如字符串值）的链表后，Redis 进程内存持续增长不回落，长时间运行后内存占用异常偏高。",
+          "rootCause": "list 结构通过类型特定函数释放节点值，若创建链表时未正确设置 free 等函数指针，释放链表时只回收 listNode 而节点所指向的值内存未被释放，造成泄漏。"
+        }
+      ],
+      "sourceAnchor": "3.3 重点回顾",
+      "tags": [
+        "redis",
+        "数据结构",
+        "链表",
+        "双端链表",
+        "底层实现"
+      ]
+    },
+    {
+      "id": "redis.topic-e5e450f8",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "第4章 字典",
+      "title": "第4章 字典",
+      "summary": "本章介绍 Redis 自建的字典（符号表/关联数组/映射）实现。字典用于保存唯一键到值的映射，是 Redis 数据库的底层数据结构，SET/GET 等增删改查操作都构建于字典之上；当哈希键包含较多键值对或元素为较长字符串时，哈希键也以字典作为底层实现。本章讲解字典的结构与操作 API，不重复介绍哈希表基础算法。",
+      "keyConcepts": [
+        "字典（符号表/关联数组/映射）",
+        "键值对与键唯一性",
+        "Redis 数据库的字典底层实现",
+        "哈希键的字典编码",
+        "字典操作 API"
+      ],
+      "prerequisites": [
+        "哈希表与哈希函数基础",
+        "链地址法等冲突解决策略",
+        "C 语言结构体与指针",
+        "Redis 基本命令（SET、HLEN、HGETALL）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大哈希键触发字典扩容导致延迟抖动",
+          "symptom": "对包含大量字段的哈希键执行 HGETALL 或批量写入时，个别请求耗时明显升高，出现周期性延迟毛刺。",
+          "rootCause": "哈希键元素增多后底层字典负载因子升高，触发 rehash 与渐进式迁移，期间需同时操作两个哈希表并分批搬迁桶，单次操作开销上升。"
+        },
+        {
+          "title": "哈希冲突严重导致查询退化",
+          "symptom": "哈希键字段数量不大但读写变慢，相同桶上的键值对形成长链，查找需遍历链表。",
+          "rootCause": "哈希函数分布不均或表容量过小使大量键落入同一桶，冲突链过长，平均查找复杂度从常数级退化为线性级。"
+        }
+      ],
+      "sourceAnchor": "第4章 字典",
+      "tags": [
+        "redis",
+        "字典",
+        "哈希表",
+        "数据结构",
+        "数据库实现"
+      ]
+    },
+    {
+      "id": "redis.4-1-d0ac7e",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "4.1 字典的实现",
+      "title": "Redis 字典的底层实现：哈希表、哈希表节点与 dict 结构",
+      "summary": "本节剖析 Redis 字典的三层结构：dictht 哈希表用 table 数组、size、sizemask 与 used 描述桶数组及元素数量，索引由哈希值与 sizemask 相与得到；dictEntry 节点以 key、联合体 v 和 next 指针保存键值对，并用链地址法解决哈希冲突；dict 结构通过 dictType 函数指针与 privdata 实现多态，内置 ht[2] 双哈希表与 rehashidx 以支持渐进式 rehash。",
+      "keyConcepts": [
+        "dictht 哈希表结构（table/size/sizemask/used）",
+        "dictEntry 哈希表节点与 next 链地址法解决冲突",
+        "dict 结构与 ht[2] 双哈希表设计",
+        "dictType 多态函数指针与 privdata 私有数据",
+        "rehashidx 渐进式 rehash 进度标记"
+      ],
+      "prerequisites": [
+        "哈希表与哈希函数基本原理",
+        "链地址法解决哈希冲突",
+        "C 语言结构体、指针与联合体（union）",
+        "Redis 基本数据类型与键值对模型"
+      ],
+      "typicalProblems": [
+        {
+          "title": "哈希冲突链过长导致单键查询退化为线性扫描",
+          "symptom": "某 Redis 实例中部分热点 key 的 GET/HGET 延迟从微秒级升至数百微秒，慢查询日志出现大量命令耗时突增，CPU 使用率升高但 QPS 无明显变化。",
+          "rootCause": "大量键的哈希值经 sizemask 取模后落入同一桶，dictEntry 的 next 链被拉长；在未触发 rehash 或负载因子未达阈值时，查找需沿链表逐节点比较 key，时间复杂度由 O(1) 退化为 O(n)。"
+        },
+        {
+          "title": "大字典扩容时出现周期性延迟毛刺",
+          "symptom": "写入量大的实例每隔一段时间出现数十毫秒的命令延迟尖峰，期间部分客户端超时重连，监控显示 used 接近 size 且内存占用阶梯上升。",
+          "rootCause": "字典 used/size 超过负载因子触发扩容，若一次性完成 ht[0] 到 ht[1] 的全量迁移会长时间占用主线程；未正确利用 rehashidx 进行分步渐进式 rehash，导致单次操作阻塞事件循环。"
+        },
+        {
+          "title": "sizemask 与 size 不一致造成键定位错误",
+          "symptom": "自定义或二次开发的字典模块中出现部分键写入后无法查回，SCAN 遍历结果与预期键集合不符，且问题随数据量增长而加剧。",
+          "rootCause": "代码在调整哈希表大小时只更新了 size 而遗漏同步 sizemask=size-1，索引计算 h & sizemask 落到错误桶位，写入与查找使用不同掩码导致键值对“丢失”。"
+        }
+      ],
+      "sourceAnchor": "4.1 字典的实现",
+      "tags": [
+        "redis",
+        "字典",
+        "哈希表",
+        "dictEntry",
+        "链地址法",
+        "渐进式rehash",
+        "数据结构"
+      ]
+    },
+    {
+      "id": "redis.4-2-e4a6e6",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "4.2 哈希算法",
+      "title": "Redis 字典的哈希算法与索引定位",
+      "summary": "本节讲解 Redis 字典在插入键值对时如何定位存储位置：先调用 dict->type->hashFunction(key) 计算键的哈希值，再用 hash & dict->ht[x].sizemask 得到哈希表数组索引，从而把 dictEntry 放入对应桶。由于 sizemask 恒为哈希表大小减一且大小为 2 的幂，按位与等价于取模但更快。Redis 在字典作为数据库键空间或哈希键底层实现时采用 MurmurHash2，它对规律性输入仍有良好随机分布且速度很快。",
+      "keyConcepts": [
+        "哈希函数 hashFunction",
+        "sizemask 与按位与索引计算",
+        "哈希表数组与 dictEntry 桶",
+        "MurmurHash2 算法",
+        "2 的幂扩容与掩码取模"
+      ],
+      "prerequisites": [
+        "Redis 字典 dict 结构（ht[0]/ht[1]、sizemask、used）",
+        "C 语言指针与结构体",
+        "哈希表基本概念（哈希值、桶、冲突）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义哈希函数分布不均导致桶内链表过长",
+          "symptom": "字典查询耗时随键数量线性上升，INFO 或慢查询显示单次 HGET 明显变慢，部分桶的 dictEntry 链表长度远超平均值。",
+          "rootCause": "dict->type->hashFunction 实现质量差或输入键高度规律（如连续整数、相同前缀），哈希值低位集中，与 sizemask 相与后大量落入同一索引，冲突链被拉长。"
+        },
+        {
+          "title": "sizemask 与哈希表大小不一致导致索引越界或错位",
+          "symptom": "插入键值对后读取不到数据，或程序访问哈希表数组时出现越界崩溃、数据被写到错误桶。",
+          "rootCause": "哈希表大小不是 2 的幂，或扩容/缩容后未同步更新 sizemask，使 hash & sizemask 的结果超出数组下标范围或与预期索引不符。"
+        },
+        {
+          "title": "扩容期间新旧表索引不一致造成查找失败",
+          "symptom": "rehash 进行中部分键在 ht[0] 查不到，需多次操作或 rehash 完成后才恢复，表现为间歇性 miss。",
+          "rootCause": "查找时只按 ht[0].sizemask 计算索引，未按 rehash 规则同时检查 ht[1]，而新插入节点已落到 ht[1] 的不同索引上。"
+        }
+      ],
+      "sourceAnchor": "4.2 哈希算法",
+      "tags": [
+        "redis",
+        "字典",
+        "哈希算法",
+        "MurmurHash2",
+        "sizemask",
+        "数据结构"
+      ]
+    },
+    {
+      "id": "redis.4-3-4c5fa9",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "4.3 解决键冲突",
+      "title": "Redis 哈希表键冲突的链地址法解决",
+      "summary": "本节讲解 Redis 字典底层哈希表在多个键被映射到同一索引时如何解决冲突。Redis 采用链地址法：每个 dictEntry 节点带有 next 指针，冲突节点通过 next 串成单向链表。由于链表未维护尾指针，为提升速度，新节点总是插入链表表头，插入复杂度为 O(1)，因此同一桶内节点顺序与插入顺序相反。该设计使冲突处理简单高效，但链表过长会退化为线性查找，这也是 Redis 后续引入 rehash 与渐进式扩容的重要动因。",
+      "keyConcepts": [
+        "链地址法（separate chaining）",
+        "dictEntry 的 next 指针",
+        "哈希冲突（collision）",
+        "头插法 O(1) 插入",
+        "哈希桶索引"
+      ],
+      "prerequisites": [
+        "哈希表基本结构与哈希函数",
+        "字典 dict 与 dictht 结构",
+        "指针与单向链表"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大量键冲突导致单次查询延迟飙升",
+          "symptom": "写入大量键后，GET/HSET 等操作偶发耗时从微秒级升至毫秒级，慢查询日志出现大量命令，CPU 占用升高但 QPS 下降。",
+          "rootCause": "哈希函数分布不均或哈希表长期未扩容，使大量键落入同一索引，链地址法形成的链表过长，查找从 O(1) 退化为 O(n) 遍历链表。"
+        },
+        {
+          "title": "哈希表负载因子过高引发集中 rehash 卡顿",
+          "symptom": "业务高峰期 Redis 出现周期性延迟毛刺，INFO 显示哈希表 used/size 比值接近或超过 1，且伴随大量冲突链。",
+          "rootCause": "冲突节点持续增加使负载因子升高，触发扩容与 rehash；若一次性迁移大量桶，主线程被长时间占用，造成请求阻塞与延迟抖动。"
+        }
+      ],
+      "sourceAnchor": "4.3 解决键冲突",
+      "tags": [
+        "redis",
+        "哈希表",
+        "链地址法",
+        "键冲突",
+        "dictEntry"
+      ]
+    },
+    {
+      "id": "redis.4-4-rehash",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "4.4 rehash",
+      "title": "Redis 字典 rehash 机制",
+      "summary": "Redis 字典使用 ht[0] 与 ht[1] 两个哈希表完成 rehash：扩展时 ht[1] 大小取第一个大于等于 ht[0].used*2 的 2 的幂，收缩时取第一个大于等于 ht[0].used 的 2 的幂；随后把 ht[0] 全部键值对重新计算哈希并迁移到 ht[1]，再释放 ht[0]、把 ht[1] 提升为 ht[0] 并新建空白 ht[1]。触发条件由负载因子决定：无 BGSAVE/BGREWRITEAOF 时负载因子≥1 即扩展，有子进程时阈值提高到 5 以避免写时复制带来的额外内存写入；负载因子小于 0.1 时执行收缩。",
+      "keyConcepts": [
+        "ht[0] 与 ht[1] 双哈希表结构",
+        "负载因子 load_factor = used / size",
+        "扩展阈值 1 与 5（BGSAVE/BGREWRITEAOF 期间）",
+        "收缩阈值 0.1",
+        "2 的幂次容量分配",
+        "写时复制（copy-on-write）与子进程内存优化"
+      ],
+      "prerequisites": [
+        "哈希表与链地址法冲突处理",
+        "Redis 字典 dict 数据结构（dictht、dictEntry）",
+        "BGSAVE 与 BGREWRITEAOF 持久化命令",
+        "操作系统写时复制（COW）机制"
+      ],
+      "typicalProblems": [
+        {
+          "title": "BGSAVE 期间大量写入导致内存暴涨",
+          "symptom": "执行 BGSAVE 期间写入量较大时，Redis 实例内存占用快速上升，甚至触发 OOM 或 swap，主进程 RSS 明显高于 used_memory 统计值。",
+          "rootCause": "BGSAVE 通过 fork 子进程并依赖写时复制，子进程存在期间 rehash 扩展阈值被提高到负载因子 5，哈希表长期维持高负载，写入触发的内存页复制与哈希表扩容叠加，造成实际物理内存翻倍。"
+        },
+        {
+          "title": "删除大量键后内存不释放",
+          "symptom": "批量 DEL 大量键后 used_memory 下降，但实例 RSS 长期不回落，INFO memory 中 mem_fragmentation_ratio 持续偏高。",
+          "rootCause": "哈希表收缩仅在负载因子小于 0.1 时触发，且收缩需重新分配并迁移全部节点；若删除后负载因子未低于阈值或长期存在 BGSAVE 子进程，ht[0].size 保持原容量，已释放的桶数组空间不会归还操作系统。"
+        },
+        {
+          "title": "rehash 期间出现明显延迟毛刺",
+          "symptom": "键数量达到阈值时，命令延迟出现毫秒级尖峰，慢查询日志中出现耗时较长的写命令。",
+          "rootCause": "rehash 需为 ht[1] 分配新桶数组并逐桶迁移全部键值对，迁移过程占用主线程；当哈希表规模较大时单次 rehash 的分配与搬迁开销集中释放，阻塞事件循环。"
+        }
+      ],
+      "sourceAnchor": "4.4 rehash",
+      "tags": [
+        "redis",
+        "字典",
+        "rehash",
+        "哈希表",
+        "负载因子",
+        "内存管理"
+      ]
+    },
+    {
+      "id": "redis.4-5-rehash-dbdfb3",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "4.5 渐进式rehash",
+      "title": "Redis 渐进式 rehash",
+      "summary": "Redis 字典在扩容或收缩时，需要把 ht[0] 中的键值对迁移到 ht[1]。若一次性迁移数百万乃至数亿个键值对，庞大的计算量会让服务器长时间阻塞。为此 Redis 采用渐进式 rehash：先为 ht[1] 分配空间，用 rehashidx 记录迁移进度，此后每次对字典执行增删改查时顺带迁移 rehashidx 索引上的一个桶，完成后将其加一，全部迁移完毕后置为 -1。迁移期间查找、删除、更新同时作用于两张表，新增键值对只写入 ht[1]，从而把 rehash 开销均摊到多次操作中，避免集中式 rehash 造成的服务停顿。",
+      "keyConcepts": [
+        "渐进式 rehash",
+        "rehashidx 索引计数器",
+        "ht[0] 与 ht[1] 双哈希表",
+        "均摊迁移开销",
+        "迁移期间双表查找",
+        "新键只写入 ht[1]"
+      ],
+      "prerequisites": [
+        "Redis 字典（dict）数据结构",
+        "哈希表负载因子与扩容/收缩触发条件",
+        "哈希函数与键值对桶索引计算"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大 key 字典扩容导致单次命令延迟尖峰",
+          "symptom": "对保存数百万键的哈希对象执行 HSET 或 DEL 时，偶发单条命令耗时从微秒级升至数十毫秒甚至上百毫秒，客户端出现超时告警。",
+          "rootCause": "若未启用渐进式 rehash 或迁移步长过大，扩容时需一次性迁移大量桶，计算量集中在该条命令上，阻塞事件循环。"
+        },
+        {
+          "title": "rehash 期间读取旧表数据出现短暂不一致",
+          "symptom": "迁移进行中，客户端查询某键在 ht[0] 已删除但 ht[1] 尚未写入时返回空，或更新操作只作用于一张表导致读到旧值。",
+          "rootCause": "实现未遵循迁移期间查找、删除、更新需同时作用于 ht[0] 与 ht[1] 的规则，或新键错误地写入 ht[0] 破坏了只减不增的约束。"
+        },
+        {
+          "title": "rehashidx 未正确复位导致字典长期处于迁移态",
+          "symptom": "字典长期同时持有两张哈希表，内存占用约为正常值的两倍，且 INFO 显示哈希表数量异常。",
+          "rootCause": "迁移完成后未将 rehashidx 置为 -1 并释放 ht[0]，使字典一直停留在渐进式 rehash 中间状态。"
+        }
+      ],
+      "sourceAnchor": "4.5 渐进式rehash",
+      "tags": [
+        "redis",
+        "字典",
+        "哈希表",
+        "渐进式rehash",
+        "性能优化"
+      ]
+    },
+    {
+      "id": "redis.4-7-fc6c92",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "4.7 重点回顾",
+      "title": "Redis 字典与渐进式 rehash 重点回顾",
+      "summary": "本章回顾 Redis 字典的核心实现：字典是数据库与哈希键的底层结构，内部由两张哈希表组成，平时使用其中一张，另一张仅在 rehash 期间使用；键哈希值由 MurmurHash2 计算，冲突通过链地址法以单向链表解决；哈希表扩展或收缩时，需将旧表键值对迁移到新表，且采用渐进式 rehash 分多次完成，避免一次性迁移造成长时间阻塞。",
+      "keyConcepts": [
+        "字典（dict）作为数据库与哈希键的底层实现",
+        "双哈希表结构：一张日常使用，一张用于 rehash",
+        "MurmurHash2 哈希算法",
+        "链地址法解决哈希冲突",
+        "渐进式 rehash（分步迁移键值对）",
+        "哈希表扩展与收缩触发条件"
+      ],
+      "prerequisites": [
+        "哈希表基本概念与负载因子",
+        "链地址法冲突处理原理",
+        "Redis 基本数据结构（数据库、哈希键）",
+        "渐进式操作与事件循环模型"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大哈希键删除或扩容导致 Redis 主线程卡顿",
+          "symptom": "对包含数百万元素的哈希键执行 HGETALL 或 DEL 时，Redis 出现数百毫秒到数秒的响应停顿，客户端超时告警。",
+          "rootCause": "哈希表一次性 rehash 或释放大量键值对会长时间占用主线程，虽字典采用渐进式 rehash，但单次操作仍可能触发批量迁移或大对象释放，阻塞事件循环。"
+        },
+        {
+          "title": "哈希冲突严重导致查询性能下降",
+          "symptom": "哈希键元素数量增长后，HGET 平均耗时明显上升，CPU 使用率升高，但内存未见异常。",
+          "rootCause": "MurmurHash2 结果分布不均或哈希表负载因子过高，链地址法形成的单向链表过长，查找退化为线性遍历。"
+        },
+        {
+          "title": "rehash 期间内存占用翻倍触发 OOM",
+          "symptom": "哈希表扩容过程中 Redis 内存使用量接近翻倍，实例触发 maxmemory 淘汰或 OOM 告警。",
+          "rootCause": "渐进式 rehash 期间新旧两张哈希表同时存在，旧表尚未完全迁移，两表键值对并存导致内存峰值升高。"
+        }
+      ],
+      "sourceAnchor": "4.7 重点回顾",
+      "tags": [
+        "redis",
+        "字典",
+        "哈希表",
+        "渐进式rehash",
+        "MurmurHash2",
+        "链地址法"
+      ]
+    },
+    {
+      "id": "redis.topic-3cdb524c",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "第5章 跳跃表",
+      "title": "第5章 跳跃表",
+      "summary": "跳跃表是一种通过多层指针实现快速访问的有序数据结构，平均查找复杂度为O(logN)，最坏为O(N)，效率可与平衡树媲美且实现更简单。Redis仅在有序集合键和集群节点内部数据结构两处使用跳跃表：当有序集合元素较多或成员字符串较长时，底层由跳跃表实现，节点按分值排序保存成员与分值。本章介绍Redis跳跃表实现及操作API，不涉及跳跃表基础算法。",
+      "keyConcepts": [
+        "跳跃表（skiplist）多层指针结构",
+        "平均O(logN)、最坏O(N)查找复杂度",
+        "有序集合键（zset）的底层实现",
+        "节点按分值排序存储成员与分值",
+        "集群节点内部数据结构",
+        "与平衡树的效率与实现复杂度对比"
+      ],
+      "prerequisites": [
+        "有序集合（Sorted Set）基本命令如ZRANGE、ZCARD",
+        "链表与有序数据结构基础",
+        "算法复杂度分析（平均/最坏情况）",
+        "Redis对象编码与底层数据结构概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "有序集合元素增多后内存与性能异常",
+          "symptom": "有序集合元素数量增长到较大规模后，内存占用明显上升，范围查询与插入操作延迟升高，但数据量本身并不算大。",
+          "rootCause": "当有序集合元素数量超过配置阈值或成员字符串较长时，Redis将底层编码从压缩列表转换为跳跃表，每个节点需维护多层指针与跨度信息，导致内存开销和操作复杂度上升。"
+        },
+        {
+          "title": "误以为跳跃表可替代其他结构导致设计偏差",
+          "symptom": "开发者在自定义模块或业务设计中假设Redis内部广泛使用跳跃表，试图依赖其顺序性做批量处理，结果发现部分场景并不支持预期操作。",
+          "rootCause": "Redis仅在有序集合键和集群节点内部数据结构两处使用跳跃表，其他数据类型并不基于跳跃表实现，对跳跃表适用范围的误解导致架构设计偏差。"
+        }
+      ],
+      "sourceAnchor": "第5章 跳跃表",
+      "tags": [
+        "redis",
+        "跳跃表",
+        "有序集合",
+        "数据结构",
+        "底层实现"
+      ]
+    },
+    {
+      "id": "redis.5-1-2e1bc8",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "5.1 跳跃表的实现",
+      "title": "Redis 跳跃表的实现（zskiplist 与 zskiplistNode）",
+      "summary": "本节讲解 Redis 有序集合底层数据结构跳跃表的实现。跳跃表由 zskiplist 与 zskiplistNode 两个结构组成：zskiplist 持有 header、tail 指针以及 length、level 属性，可在 O(1) 时间内获取表头表尾、长度与最大层高；zskiplistNode 包含随机生成的 1~32 层 level 数组（每层含前进指针 forward 与跨度 span）、后退指针 backward、double 分值 score 和成员对象 obj。节点按分值升序排列，分值相同时按成员对象字典序排列；跨度用于累计计算节点排位，后退指针支持从表尾向表头遍历。",
+      "keyConcepts": [
+        "zskiplist 结构（header/tail/length/level）",
+        "zskiplistNode 的层数组与幂次定律随机层高",
+        "前进指针 forward 与跨度 span 计算排位",
+        "后退指针 backward 实现逆向遍历",
+        "按 score 升序、同分按 obj 字典序排序"
+      ],
+      "prerequisites": [
+        "有序集合（zset）的基本使用",
+        "链表与多层索引结构的基本概念",
+        "C 语言结构体与指针",
+        "SDS 字符串对象与 robj"
+      ],
+      "typicalProblems": [
+        {
+          "title": "范围查询结果顺序与预期不一致",
+          "symptom": "对 zset 执行 ZRANGEBYSCORE 或 ZRANGE 时，分值相同的多个成员返回顺序与插入顺序不同，业务方误以为数据错乱。",
+          "rootCause": "跳跃表在分值相同时按成员对象的字典序排序，而非按插入时间排序，插入顺序不影响同分成员的相对位置。"
+        },
+        {
+          "title": "ZRANK 返回排位与手工计数不符",
+          "symptom": "调用 ZRANK 得到的排位与遍历计数结果相差 1，或在大数据量下排位计算异常。",
+          "rootCause": "排位由查找路径上各层 span 累加得到，若对表头节点层高或 span 语义理解错误（如表头层数不计入 level、指向 NULL 的跨度记为 0）就会导致累计偏差。"
+        },
+        {
+          "title": "层高分布异常导致查询退化",
+          "symptom": "跳跃表查询耗时明显上升，平均查找路径变长，性能接近普通链表。",
+          "rootCause": "节点层高由幂次定律随机生成（1~32），若随机数生成器实现有误或种子固定导致层高分布失衡，高层索引稀疏，无法有效跳过节点。"
+        }
+      ],
+      "sourceAnchor": "5.1 跳跃表的实现",
+      "tags": [
+        "redis",
+        "跳跃表",
+        "zskiplist",
+        "有序集合",
+        "数据结构"
+      ]
+    },
+    {
+      "id": "redis.5-3-bd2371",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "5.3 重点回顾",
+      "title": "Redis 跳跃表（skiplist）实现重点回顾",
+      "summary": "本节回顾 Redis 有序集合底层结构之一——跳跃表的实现要点：跳跃表由 zskiplist（保存表头、表尾、长度、最大层高等整体信息）与 zskiplistNode（表示节点，含层数组、后退指针、分值与成员对象）两个结构组成；每个节点层高为 1 至 32 之间的随机数；同一跳跃表允许多个节点分值相同，但成员对象必须唯一；节点先按分值升序排序，分值相同时再按成员对象字典序排序。该结构支撑 ZSET 的范围查询与排名操作。",
+      "keyConcepts": [
+        "zskiplist 结构（header、tail、length、level）",
+        "zskiplistNode 结构（层数组、backward 后退指针、score、obj）",
+        "随机层高 1~32 的幂次定律生成",
+        "分值可重复但成员对象唯一",
+        "按 score 升序、score 相同按成员字典序排序"
+      ],
+      "prerequisites": [
+        "有序集合（ZSET）基本命令与语义",
+        "链表与有序数组的查找复杂度对比",
+        "跳表的基本思想（多层索引加速查找）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "ZSET 元素 score 相同导致排名与预期不一致",
+          "symptom": "向 ZSET 写入多个 score 相同的成员后，ZRANGE 返回顺序与插入顺序不同，业务分页结果出现成员错位或重复。",
+          "rootCause": "跳跃表在分值相同时按成员对象字典序排序，而非按插入顺序；业务方误以为同分元素保持插入序，未在 score 中附加唯一序号。"
+        },
+        {
+          "title": "大量 ZADD 后内存与层高分布异常",
+          "symptom": "写入海量元素后内存占用明显高于预估，且 ZRANGEBYSCORE 性能波动较大。",
+          "rootCause": "节点层高由随机数决定（1~32），平均层高约 1.33，但随机生成使部分节点层数偏高，指针数组占用额外内存；若误将层高固定为最大值会进一步放大内存开销。"
+        },
+        {
+          "title": "依赖成员唯一性做去重却出现重复统计",
+          "symptom": "使用 ZADD 更新同一成员分值后，ZCARD 计数未增加但业务统计出现重复累加。",
+          "rootCause": "跳跃表中成员对象唯一，重复 ZADD 同一成员只更新 score 而不新增节点；业务侧未区分“更新”与“新增”语义，导致计数逻辑错误。"
+        }
+      ],
+      "sourceAnchor": "5.3 重点回顾",
+      "tags": [
+        "redis",
+        "skiplist",
+        "zset",
+        "数据结构",
+        "有序集合"
+      ]
+    },
+    {
+      "id": "redis.topic-c6ee6d36",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "第6章 整数集合",
+      "title": "第6章 整数集合",
+      "summary": "整数集合（intset）是 Redis 集合键在小规模纯整数场景下的紧凑底层实现：当集合元素全为整数且数量不多时，Redis 用 intset 替代哈希表以节省内存。intset 内部以有序数组存储元素，并按当前最大元素选择 int16、int32 或 int64 编码；插入更大整数时触发类型升级（upgrade），按新编码重新分配并搬移全部元素，且升级不可逆。有序存储使查找可用二分，同时保证集合语义与内存紧凑性。",
+      "keyConcepts": [
+        "intset 结构（encoding、length、contents 有序数组）",
+        "元素按值升序排列，支持二分查找",
+        "编码升级：int16→int32→int64，不可逆",
+        "小规模纯整数集合键的紧凑编码",
+        "SADD 与 OBJECT ENCODING 观察编码"
+      ],
+      "prerequisites": [
+        "Redis 集合键（set）基本命令 SADD、SMEMBERS",
+        "Redis 对象编码（encoding）与内存优化思想",
+        "C 语言动态数组与内存重分配基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "插入大整数导致延迟抖动与内存翻倍",
+          "symptom": "向元素数量较多的整数集合中插入一个超出当前编码范围的整数时，单条 SADD 命令耗时明显升高，实例出现毫秒级延迟毛刺，内存占用瞬时上升。",
+          "rootCause": "intset 升级需按新编码重新分配整个 contents 数组并逐个搬移所有元素，复杂度为 O(N)，且升级过程不可逆，旧编码空间被整体替换。"
+        },
+        {
+          "title": "误判 intset 编码导致内存评估偏差",
+          "symptom": "运维按哈希表估算小集合内存，实际 INFO memory 显示占用远低于预期；或集合加入非整数元素后编码突变为 hashtable，内存骤增。",
+          "rootCause": "intset 仅在元素全为整数且数量不超过 set-max-intset-entries 时启用，一旦插入字符串元素或元素数量超限，编码转换为 hashtable，内存模型随之改变。"
+        }
+      ],
+      "sourceAnchor": "第6章 整数集合",
+      "tags": [
+        "redis",
+        "intset",
+        "数据结构",
+        "内存优化",
+        "集合编码"
+      ]
+    },
+    {
+      "id": "redis.6-1-440533",
+      "bookId": "redis-redis-48021f",
+      "bookTitle": "Redis设计与实现",
+      "domain": "redis",
+      "chapterPath": "6.1 整数集合的实现",
+      "title": "整数集合（intset）的实现",
+      "summary": "整数集合是 Redis 用于保存整数值的集合抽象数据结构，可保存 int16_t、int32_t 或 int64_t 类型的整数，并保证元素不重复。其 intset 结构由 encoding（编码方式）、length（元素数量）和 contents（元素数组）三部分组成。contents 虽声明为 int8_t 数组，但实际类型由 encoding 决定，元素按值从小到大有序排列且无重复。length 同时表示 contents 数组长度。当集合中混入更大范围的整数时，整个集合会按升级规则统一提升编码类型，因此 contents 中所有元素都使用同一宽度存储。",
+      "keyConcepts": [
+        "intset 结构体（encoding、length、contents）",
+        "encoding 编码方式：INTSET_ENC_INT16/INT32/INT64",
+        "contents 数组按值升序排列且无重复",
+        "length 记录元素数量即数组长度",
+        "整数集合升级规则（统一提升元素类型）"
+      ],
+      "prerequisites": [
+        "C 语言结构体与柔性数组",
+        "Redis 基本数据类型（Set）",
+        "整数类型取值范围（int16_t/int32_t/int64_t）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "向 int16 整数集合插入大整数后内存占用异常增长",
+          "symptom": "一个原本只存小整数的 Set 在插入一个超过 32767 的值后，整个集合内存占用明显变大，所有元素都变成 8 字节存储。",
+          "rootCause": "整数集合的升级规则要求当插入值超出当前 encoding 范围时，将集合编码提升为更大类型，并把已有全部元素转换为新类型，导致 contents 数组整体扩容。"
+        },
+        {
+          "title": "误判 contents 元素类型导致读取越界或数值错误",
+          "symptom": "直接按 int8_t 遍历 contents 数组时读出的数值与集合实际元素不符，甚至出现越界访问。",
+          "rootCause": "contents 声明为 int8_t 数组只是占位，真实元素类型由 encoding 决定，必须按 encoding 对应的 int16_t/int32_t/int64_t 宽度和偏移访问。"
+        }
+      ],
+      "sourceAnchor": "6.1 整数集合的实现",
+      "tags": [
+        "redis",
+        "intset",
+        "数据结构",
+        "整数集合",
+        "编码升级"
+      ]
+    }
+  ]
+}

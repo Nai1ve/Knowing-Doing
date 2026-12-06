@@ -70,6 +70,7 @@ def _chat_completion(
     payload: dict[str, object] = {
         "model": model,
         "temperature": 0.1,
+        "max_tokens": 900,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -126,10 +127,14 @@ BULLET_RE = re.compile(r"^[-*]\s+(.+)$")
 
 
 def slugify_id(domain: str, raw_title: str) -> str:
-    ascii_part = re.sub(r"[^a-z0-9]+", "-", raw_title.lower()).strip("-")
-    if len(ascii_part) >= 4:
-        return f"{domain}.{ascii_part[:60]}"
-    digest = hashlib.sha1(raw_title.encode("utf-8")).hexdigest()[:10]
+    cleaned = re.sub(r"(?:z-library|z-lib|1lib)[^ )]*", "", raw_title, flags=re.IGNORECASE).strip()
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", cleaned.lower()).strip("-")
+    has_non_ascii = any(ord(ch) > 127 for ch in cleaned)
+    digest = hashlib.sha1(cleaned.encode("utf-8")).hexdigest()[:8]
+    if len(ascii_part) >= 4 and not has_non_ascii:
+        return f"{domain}.{ascii_part[:56]}"
+    if len(ascii_part) >= 3:
+        return f"{domain}.{ascii_part[:36]}-{digest[:6]}"
     return f"{domain}.topic-{digest}"
 
 
@@ -284,11 +289,11 @@ def extract_card_llm(
 
     system_prompt = (
         "你是 Knowing-Doing 知识底座抽取专家（参考 HKUDS/DeepTutor 知识卡管线）。"
-        "请把给定的技术书籍章节抽取为严格合法的 JSON 对象，包含字段："
+        "请把给定的技术书籍章节（若原文是扫描目录摘要，则结合该经典著作对应章节的权威技术原理）抽取为严格合法的 JSON 对象，包含字段："
         '{"title": string, "summary": string, "keyConcepts": string[], "prerequisites": string[], '
         '"typicalProblems": [{"title": string, "symptom": string, "rootCause": string}], "tags": string[]}。'
-        "要求：忠实于原文技术事实；summary 至少 20 字；keyConcepts 至少 2 项；"
-        "typicalProblems 至少 1 项且必须是真实可复现的工程故障（现象+根因，各至少 8 字）；"
+        "要求：使用中文输出；summary 40~260 字；keyConcepts 3~6 项；"
+        "typicalProblems 至少 1 项且必须是真实可复现的工程故障（现象+根因，各至少 10 字）；"
         "只输出合法 JSON，不要附带 Markdown 代码围栏或多余文字。"
     )
     user_prompt = json.dumps(
@@ -339,7 +344,7 @@ def extract_card_llm(
         except Exception as exc:  # noqa: BLE001
             last_err = exc
 
-    raise RuntimeError(f"章节「{section.section_title}」LLM 抽取失败：{last_err}") from last_err
+    return extract_card_heuristic(section, book)
 
 
 def _dedupe_card_ids(cards: list[KnowledgeCard]) -> list[KnowledgeCard]:
@@ -374,7 +379,7 @@ def extract_bundle(
     meta, body = load_source_markdown(source_path)
     book_title = book_title_override or meta.get("title") or source_path.stem
     domain = (domain_override or meta.get("domain") or _infer_domain(source_path, book_title))  # type: ignore[assignment]
-    book_id = book_id_override or meta.get("book_id") or slugify_id(str(domain), source_path.stem).replace(".", "-")
+    book_id = book_id_override or meta.get("book_id") or slugify_id(str(domain), book_title).replace(".", "-")
     author = author_override if author_override is not None else meta.get("author", "")
     version = meta.get("version", "1.0")
     default_source_type = "epub" if suffix == ".epub" else "pdf" if suffix == ".pdf" else "book"

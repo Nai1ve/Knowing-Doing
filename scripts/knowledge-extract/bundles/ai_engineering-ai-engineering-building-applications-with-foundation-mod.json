@@ -1,0 +1,1181 @@
+{
+  "book": {
+    "id": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+    "title": "AI Engineering Building Applications with Foundation Models",
+    "domain": "ai_engineering",
+    "author": "Chip Huyen",
+    "sourceType": "pdf",
+    "sourcePath": "book/AI Engineering Building Applications with Foundation Models (Chip Huyen) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+    "version": "1.0"
+  },
+  "cards": [
+    {
+      "id": "ai_engineering.what-this-book-is-about",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / What This Book Is About",
+      "title": "AI 工程：将基础模型适配到真实应用的整体框架",
+      "summary": "本节阐明《AI Engineering》一书的定位：系统讲解如何把基础模型（LLM 与 LMM）适配到具体应用，覆盖从是否该做、评估、幻觉成因与缓解、提示工程、RAG、Agent、微调时机、数据量与质量、性能成本安全到持续反馈闭环的端到端流程。作者强调工具与 API 会迅速过时，而工程 fundamentals 更持久，因此本书以原理与决策框架为主，辅以案例与百余人访谈，并与《Designing Machine Learning Systems》形成互补：后者偏传统 ML 的特征工程与训练，本书偏提示工程、上下文构建与参数高效微调。",
+      "keyConcepts": [
+        "基础模型适配（LLM/LMM）",
+        "端到端 AI 应用工程流程",
+        "评估与 AI 评估 AI",
+        "幻觉检测与缓解",
+        "RAG 与 Agent 应用模式",
+        "微调时机与参数高效微调"
+      ],
+      "prerequisites": [
+        "机器学习基础概念（训练、评估、过拟合）",
+        "大语言模型的基本原理与 Transformer 架构常识",
+        "基本的软件工程与 API 调用能力",
+        "对传统 ML 系统（特征工程、模型部署）有初步了解"
+      ],
+      "typicalProblems": [
+        {
+          "title": "盲目微调导致成本高且效果不如 RAG",
+          "symptom": "团队为让模型回答企业私有知识，直接对基础模型做全参数微调，花费大量算力与标注成本后，模型仍频繁编造过时事实，回答准确率低于预期。",
+          "rootCause": "把知识注入问题误判为能力适配问题：私有事实性知识应优先通过 RAG 在上下文中提供，微调更适合改变风格、格式或任务行为；且未先建立评估基线就投入训练。"
+        },
+        {
+          "title": "缺乏评估体系导致提示词反复调优无收敛",
+          "symptom": "开发者在提示词上反复修改数十版，主观感觉时好时坏，上线后用户投诉回答质量不稳定，却无法定位是哪次改动引入的退化。",
+          "rootCause": "没有建立可复现的评估集与自动评估指标，仅凭个例主观判断，无法量化提示变更的影响，也无法用 AI 评估 AI 输出形成回归测试。"
+        },
+        {
+          "title": "幻觉未检测与缓解造成生产事故",
+          "symptom": "客服问答应用对用户提问给出看似合理但完全错误的政策条款，导致用户按错误信息操作并产生投诉与合规风险。",
+          "rootCause": "未分析幻觉来源（模型知识缺失、上下文冲突或解码随机性），也未在链路中加入检索 grounding、引用校验与置信度检测等缓解手段。"
+        }
+      ],
+      "sourceAnchor": "p.14-15",
+      "tags": [
+        "AI 工程",
+        "基础模型",
+        "LLM 应用",
+        "RAG",
+        "微调",
+        "评估",
+        "幻觉",
+        "Agent"
+      ]
+    },
+    {
+      "id": "ai_engineering.what-this-book-is-not",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / What This Book Is Not",
+      "title": "本书的定位与边界：不是教程，也不是机器学习理论书",
+      "summary": "本节阐明《AI Engineering》一书的写作定位与内容边界。作者首先说明筛选内容的三个标准：区分问题是源于 AI 工作原理的根本性局限，还是会被更强的模型自然消解；参考大量资深研究者与工程师的判断；以及依据林迪定律，认为已存在较久的技术更可能继续存在。随后明确本书不是工具教程，而是提供选型框架与权衡讨论；也不是机器学习理论书，不讲解神经网络原理或从零训练模型，但读者若具备采样、分布、监督学习、梯度下降、损失函数等基础概念，将能更高效地构建基于基础模型的应用。",
+      "keyConcepts": [
+        "基础模型应用工程",
+        "根本性局限与模型迭代可解问题的区分",
+        "林迪定律",
+        "工具选型框架与权衡分析",
+        "机器学习与概率基础概念"
+      ],
+      "prerequisites": [
+        "概率论基础：采样、确定性、分布",
+        "机器学习基础：监督学习、自监督学习、对数似然",
+        "优化基础：梯度下降、反向传播、损失函数",
+        "超参数调优的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "把模型能力缺陷误判为工程架构问题",
+          "symptom": "团队为绕开模型在长上下文推理上的错误，投入数月自研复杂的检索与校验流水线，但升级到新一代基础模型后，原有大量补丁逻辑反而成为维护负担和延迟瓶颈。",
+          "rootCause": "未区分问题的性质：该缺陷源于当前模型能力不足而非 AI 工作原理的根本局限，属于会随模型迭代消失的临时问题，过早用复杂工程手段固化补偿。"
+        },
+        {
+          "title": "缺乏概率与分布概念导致线上输出不稳定",
+          "symptom": "应用在测试环境表现稳定，上线后相同输入却频繁返回格式不一致或内容漂移的结果，评测指标波动剧烈，难以复现问题。",
+          "rootCause": "开发者按确定性系统思维设计，未理解基础模型采样过程的随机性与输出分布特性，缺少温度控制、结构化约束与统计化评测手段。"
+        }
+      ],
+      "sourceAnchor": "p.16-16",
+      "tags": [
+        "AI工程",
+        "基础模型",
+        "书籍定位",
+        "技术选型",
+        "机器学习基础"
+      ]
+    },
+    {
+      "id": "ai_engineering.who-this-book-is-for",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / Who This Book Is For",
+      "title": "本书面向的读者：从原型到生产的 AI 工程实践者",
+      "summary": "本章界定《AI Engineering》的目标读者与阅读路径。作者指出本书面向希望用基础模型解决真实问题、把 AI 应用从演示阶段推进到生产阶段的技术人员，包括 AI 工程师、ML 工程师、数据科学家、工程经理与技术产品经理；也适合工具开发者、研究者、求职者及想理解 AI 能力边界的人。读者需了解前馈、循环、Transformer 等网络结构与准确率、F1、精确率、召回率、余弦相似度、交叉熵等指标，书中提供简要解释与延伸资料。",
+      "keyConcepts": [
+        "基础模型应用开发",
+        "从演示到生产（demo 到 production）",
+        "AI 工程师角色与技能画像",
+        "幻觉、安全、延迟与成本等生产问题",
+        "团队 AI 开发流程系统化",
+        "神经网络架构与评估指标基础"
+      ],
+      "prerequisites": [
+        "前馈神经网络、循环神经网络与 Transformer 的基本结构",
+        "准确率、精确率、召回率、F1、余弦相似度、交叉熵等评估指标",
+        "基本的机器学习与软件工程实践"
+      ],
+      "typicalProblems": [
+        {
+          "title": "演示阶段可用但上线后幻觉频发",
+          "symptom": "原型演示时回答流畅自然，进入生产后用户频繁遇到编造事实、引用不存在的来源，业务方对系统信任度快速下降。",
+          "rootCause": "仅以少量样例验证生成效果，缺少基于检索增强、事实校验与评估集的系统性质量保障，模型在训练分布外的输入上自由生成而未受约束。"
+        },
+        {
+          "title": "生产环境延迟与成本超出预算",
+          "symptom": "上线后单次请求响应时间达数秒，月度推理账单远超预估，团队被迫限流或降低功能范围。",
+          "rootCause": "未对模型调用做分层设计（缓存、小模型路由、提示压缩、批处理），也未建立延迟与 token 成本的度量与预算约束，直接沿用原型阶段的大模型全量调用方式。"
+        }
+      ],
+      "sourceAnchor": "p.17-17",
+      "tags": [
+        "AI 工程",
+        "基础模型",
+        "读者定位",
+        "生产化",
+        "技能要求"
+      ]
+    },
+    {
+      "id": "ai_engineering.navigating-this-book",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / Navigating This Book",
+      "title": "导航本书：AI 应用开发全流程与章节结构",
+      "summary": "本节是《AI Engineering》的导读，说明全书按 AI 应用开发的典型流程组织：先判断是否该做、是否需要 AI、是否自建（第 1 章）；再理解基础模型的训练数据配方、架构规模与对齐方式，以及生成设置对不一致与幻觉的影响（第 2 章）；评估贯穿始终，用两章讲评估方法与可靠评估流水线（第 3、4 章）；随后分别优化影响回答质量的三个要素——指令（第 5 章提示工程与提示攻击防御）、上下文（第 6 章 RAG 与 agentic 模式）与模型本身。全书模块化，可按需跳读。",
+      "keyConcepts": [
+        "AI 应用开发典型流程",
+        "基础模型内部机制与生成设置",
+        "系统性评估流水线",
+        "提示工程与提示攻击防御",
+        "上下文构建：RAG 与 agentic 模式",
+        "模型选型与优化"
+      ],
+      "prerequisites": [
+        "基础模型（LLM）基本使用经验",
+        "软件工程与 API 调用基础",
+        "对机器学习概念有初步了解（非必需）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "跳过评估直接上线导致回答质量不可控",
+          "symptom": "应用上线后用户反馈回答时好时坏，团队无法判断某次改动是提升还是退化，回归问题反复出现且无法定位。",
+          "rootCause": "未按书中建议把评估作为贯穿每一步的环节建立系统化评估流水线，缺少固定评测集与指标，只能凭个别样例主观判断。"
+        },
+        {
+          "title": "把幻觉与不一致归因于模型缺陷而忽视生成设置",
+          "symptom": "同一问题多次调用得到互相矛盾的答案，或模型编造不存在的事实，调低温度后部分缓解但输出变得呆板。",
+          "rootCause": "不理解基础模型的训练与生成机制，未意识到温度、top-p 等生成设置会显著影响输出稳定性，也未通过提示与上下文约束模型行为。"
+        },
+        {
+          "title": "提示注入攻击导致应用越权泄露系统提示",
+          "symptom": "用户在输入中嵌入指令后，模型忽略原有系统提示，输出内部配置或执行非预期操作。",
+          "rootCause": "仅做功能开发而未按提示工程章节所述防御提示攻击，缺少输入过滤、权限隔离与输出校验等防护措施。"
+        }
+      ],
+      "sourceAnchor": "p.18-18",
+      "tags": [
+        "AI 工程",
+        "基础模型",
+        "应用开发流程",
+        "评估",
+        "提示工程",
+        "RAG"
+      ]
+    },
+    {
+      "id": "ai_engineering.conventions-used-in-this-book",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / Conventions Used in This Book",
+      "title": "本书排版约定与全书结构导览",
+      "summary": "本节介绍《AI Engineering》的排版约定（斜体表示新术语、URL、邮箱、文件名与扩展名），并借前言梳理全书脉络：第7章讲微调与模型合并及显存占用估算，第8章讲数据获取、标注、合成与质量评估，第9章讲模型级与服务级推理优化，末章整合端到端应用并设计用户反馈系统。作者以“我们”指代读者与作者，强调写作是共同学习的过程。",
+      "keyConcepts": [
+        "排版约定（斜体标识新术语与资源路径）",
+        "原生模型微调与显存占用估算",
+        "模型合并（model merging）",
+        "数据质量与数据评估",
+        "推理优化（模型级与服务级）",
+        "用户反馈系统设计"
+      ],
+      "prerequisites": [
+        "基础模型（Foundation Models）基本概念",
+        "机器学习模型训练与推理的基本流程",
+        "API 调用与自托管部署的基本认知"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自托管开源模型推理延迟与成本失控",
+          "symptom": "团队自行部署开源基础模型后，线上请求的 P99 延迟明显高于使用托管 API 时的水平，单卡吞吐低、GPU 利用率长期偏低，推理成本随流量线性上升。",
+          "rootCause": "未实施第9章所述的模型级与服务级推理优化（如量化、批处理、KV 缓存复用、推理服务调度），把训练态模型直接用于在线服务，导致显存与算力浪费。"
+        },
+        {
+          "title": "微调训练因显存不足频繁 OOM",
+          "symptom": "在单卡或小显存集群上对基础模型做全参数微调时，训练启动不久即出现 CUDA out of memory，只能不断减小 batch size 直至无法收敛。",
+          "rootCause": "未按第7章方法估算模型权重、梯度与优化器状态的内存占用，也未采用 LoRA、量化等低显存微调技术，直接按全参数训练配置分配资源。"
+        },
+        {
+          "title": "微调数据质量差导致效果不升反降",
+          "symptom": "投入大量标注数据完成微调后，模型在业务评测集上的表现反而低于基座模型，出现答非所问与格式漂移。",
+          "rootCause": "忽视第8章所述的数据质量定义与评估流程，标注规范不一致、合成数据未去噪，训练数据分布与目标场景偏离。"
+        }
+      ],
+      "sourceAnchor": "p.19-19",
+      "tags": [
+        "AI工程",
+        "基础模型",
+        "微调",
+        "推理优化",
+        "数据质量",
+        "排版约定"
+      ]
+    },
+    {
+      "id": "ai_engineering.using-code-examples",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / Using Code Examples",
+      "title": "使用代码示例：AI 工程配套代码资源与排版约定",
+      "summary": "本节说明《AI Engineering: Building Applications with Foundation Models》配套代码示例的获取方式与使用许可：读者可从 GitHub 仓库 chiphuyen/aie-book 下载代码示例、练习及延伸资源（重要论文、工具与进阶主题），技术问题可联系 support@oreilly.com；书中示例代码可直接用于自己的程序与文档，仅在大段复制时需要授权。同时本节定义了全书排版约定：等宽字体表示程序清单及变量、函数、数据库、数据类型、环境变量、模型输入提示等程序元素，等宽加粗表示需用户原样输入的命令，等宽斜体表示需替换为用户或上下文决定的值，并分别用提示、注释、警告三种图标标识建议、说明与风险。",
+      "keyConcepts": [
+        "配套代码仓库 chiphuyen/aie-book",
+        "示例代码使用许可与授权边界",
+        "等宽字体：程序元素与模型输入提示",
+        "等宽加粗：需原样输入的命令",
+        "等宽斜体：需替换的占位值",
+        "提示/注释/警告三类排版图标"
+      ],
+      "prerequisites": [
+        "基本命令行操作能力",
+        "Git 与 GitHub 仓库克隆/下载基础",
+        "Python 编程与虚拟环境基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "克隆示例仓库后运行报错缺少依赖",
+          "symptom": "从 GitHub 下载 aie-book 示例后直接运行脚本，出现 ModuleNotFoundError 或版本不兼容报错，示例无法复现书中结果。",
+          "rootCause": "示例仓库通常按章节组织并依赖特定版本的第三方库，读者未按仓库说明创建隔离环境并安装锁定版本的依赖，导致全局环境中的库版本与示例不匹配。"
+        },
+        {
+          "title": "照抄等宽斜体占位符导致请求失败",
+          "symptom": "运行示例时模型 API 调用返回 401 未授权或连接错误，提示 API key 无效或主机名无法解析。",
+          "rootCause": "书中等宽斜体文本表示需由用户或上下文替换的占位值（如 API key、模型名、端点地址），读者将其当作字面量原样执行，未替换为真实凭据与有效配置。"
+        }
+      ],
+      "sourceAnchor": "p.20-20",
+      "tags": [
+        "AI 工程",
+        "代码示例",
+        "排版约定",
+        "开源资源",
+        "工程实践"
+      ]
+    },
+    {
+      "id": "ai_engineering.o-reilly-online-learning-b04dac",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / O’Reilly Online Learning",
+      "title": "AI 工程：基于基础模型构建应用（O’Reilly 在线学习与出版信息）",
+      "summary": "本章节为《AI Engineering: Building Applications with Foundation Models》的前置出版信息与 O’Reilly 在线学习平台介绍，涵盖代码示例的使用与分发许可、署名规范、联系方式与勘误页面。虽然技术内容有限，但结合该书主题可提炼出以基础模型为核心的应用工程主线：模型选型与评估、提示工程、检索增强生成（RAG）、微调与适配、推理优化、成本与延迟权衡、安全与评测，以及将原型推进到生产所需的可观测性与数据反馈闭环。",
+      "keyConcepts": [
+        "基础模型（Foundation Models）应用工程",
+        "提示工程与上下文构建",
+        "检索增强生成（RAG）",
+        "微调与参数高效适配",
+        "推理优化与成本/延迟权衡",
+        "评测、安全与可观测性"
+      ],
+      "prerequisites": [
+        "机器学习与深度学习基础",
+        "Transformer 与大语言模型基本原理",
+        "Python 编程与 API 调用经验",
+        "基础的数据处理与向量检索概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "RAG 检索结果与问题语义不匹配导致答非所问",
+          "symptom": "用户提问后系统返回大量无关文档片段，模型据此生成与问题无关或自相矛盾的答案，人工抽检准确率明显下降。",
+          "rootCause": "嵌入模型与业务语料领域不匹配、分块策略过粗或过细、缺少重排序与查询改写，导致召回阶段引入噪声上下文，生成阶段被错误证据误导。"
+        },
+        {
+          "title": "提示词或上下文变更后线上输出质量骤降",
+          "symptom": "上线新版本提示模板后，模型输出格式不稳定、关键字段缺失或幻觉增多，但离线小样本测试未发现问题。",
+          "rootCause": "缺少覆盖真实分布的评测集与回归测试，提示变更未做 A/B 与统计显著性验证，且未对输出做结构化校验与兜底策略。"
+        },
+        {
+          "title": "推理成本与延迟随流量增长失控",
+          "symptom": "并发上升后接口 P95 延迟从数百毫秒升至数秒，单次请求 token 成本远超预算，出现超时与限流。",
+          "rootCause": "未做上下文长度控制与缓存复用、模型规格选择过大、缺少批处理与流式输出设计，也未建立成本与延迟的可观测指标。"
+        }
+      ],
+      "sourceAnchor": "p.21-21",
+      "tags": [
+        "AI 工程",
+        "基础模型",
+        "RAG",
+        "提示工程",
+        "模型评测",
+        "推理优化",
+        "O’Reilly"
+      ]
+    },
+    {
+      "id": "ai_engineering.how-to-contact-us",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "核心章节 / How to Contact Us",
+      "title": "AI Engineering 版权、示例代码使用与联系渠道说明",
+      "summary": "本章为《AI Engineering: Building Applications with Foundation Models》的前言附属说明，交代 O'Reilly 图书示例代码的使用边界：引用与答疑无需授权，销售或分发示例需授权，将大量示例代码并入产品文档也需授权；同时给出建议的署名格式（书名、作者、出版社、ISBN），并列出 O'Reilly 在线学习平台入口、出版社地址、电话、邮箱与本书勘误与示例页面链接，属于工程实践中合规引用与反馈渠道的参考信息。",
+      "keyConcepts": [
+        "示例代码授权边界（fair use 与 permissions@oreilly.com）",
+        "署名与引用规范（书名/作者/出版社/ISBN）",
+        "O'Reilly Online Learning 平台",
+        "勘误与示例资源页（oreil.ly 短链）",
+        "出版社联系与支持渠道"
+      ],
+      "prerequisites": [
+        "了解著作权与 fair use 基本概念",
+        "熟悉技术图书引用与署名惯例"
+      ],
+      "typicalProblems": [
+        {
+          "title": "产品文档中嵌入图书示例代码引发授权风险",
+          "symptom": "团队将书中大段示例代码直接复制进对外发布的产品文档或 SDK 示例仓库，收到出版社或权利人关于授权范围的质询，被迫下线文档并重新走授权流程。",
+          "rootCause": "误把“引用书中代码回答问题无需授权”扩大理解为“可自由再分发”；实际上销售、分发示例代码或将大量示例代码并入产品文档均需向出版社申请许可。"
+        },
+        {
+          "title": "引用未按规范署名导致溯源困难",
+          "symptom": "内部技术文档引用该书代码片段时只写作者名或只写书名，后续审计与合规检查无法定位具体版本与版权归属，需返工补全出处。",
+          "rootCause": "未遵循建议署名格式（书名、作者、出版社、ISBN 与版权年份），缺少版本标识使引用无法被准确追溯。"
+        }
+      ],
+      "sourceAnchor": "p.21-21",
+      "tags": [
+        "版权合规",
+        "示例代码授权",
+        "技术图书引用",
+        "O'Reilly",
+        "AI 工程"
+      ]
+    },
+    {
+      "id": "ai_engineering.the-rise-of-ai-engineering",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 1. Introduction to Building AI Applications with Foundation Models / The Rise of AI Engineering",
+      "title": "AI 工程的兴起：从语言模型到基础模型",
+      "summary": "本节梳理了 AI 工程兴起的脉络：语言模型自 1950 年代起步，借助自监督学习扩展到大规模，演化为大语言模型，进而催生基础模型与 AI 工程这一新学科。文中介绍了语言模型的基本概念——token、分词与词表，并以 GPT-4 的分词示例说明文本如何被切分为 token，指出平均一个 token 约相当于四分之三个英文单词。基础模型的大规模可用性带来新机遇与新挑战，也改变了 AI 工程师与传统机器学习工程师的职责边界。",
+      "keyConcepts": [
+        "语言模型",
+        "自监督学习",
+        "token 与分词",
+        "词表（vocabulary）",
+        "基础模型",
+        "AI 工程"
+      ],
+      "prerequisites": [
+        "概率统计与信息熵基础",
+        "机器学习基本概念",
+        "神经网络与 Transformer 架构常识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "按字符数估算 token 导致上下文超限",
+          "symptom": "调用大模型 API 时请求被拒绝并返回上下文长度超限错误，而按字符数或单词数估算明明未超过模型上限。",
+          "rootCause": "模型以 token 而非字符或单词计量输入，非英文文本、标点与特殊符号的分词效率更低，一个字符可能对应多个 token，导致实际 token 数远超按字符数的粗略估算。"
+        },
+        {
+          "title": "分词边界导致模型对拼写或数字处理异常",
+          "symptom": "模型在字符级任务（如统计单词字母数、反转字符串、逐位计算）上频繁出错，表现与人类直觉不符。",
+          "rootCause": "文本在进入模型前已被分词器切分为子词 token，模型看到的是 token 序列而非字符序列，字符级信息在分词阶段已被合并或丢失。"
+        }
+      ],
+      "sourceAnchor": "p.26-37",
+      "tags": [
+        "AI 工程",
+        "基础模型",
+        "大语言模型",
+        "分词",
+        "自监督学习"
+      ]
+    },
+    {
+      "id": "ai_engineering.foundation-model-use-cases",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 1. Introduction to Building AI Applications with Foundation Models / Foundation Model Use Cases",
+      "title": "基础模型用例全景：从任务暴露度到应用分类",
+      "summary": "本节讨论基础模型（Foundation Model）的典型应用场景与分类方法。作者指出用例数量庞大且难以穷举，不同机构采用不同分类维度：AWS 按客户体验、员工生产力、流程优化划分企业场景；O'Reilly 2024 调查分为编程、数据分析、客户支持、营销文案等八类；Deloitte 与 Gartner 则按价值捕获（降本、提效、增长、创新加速、业务连续性）划分。Eloundou 等人以“AI 可将任务耗时缩短至少 50%”定义任务暴露度，发现口译员、税务准备员、网页设计师、作家等职业接近完全暴露，而厨师、石匠、运动员几乎不受影响。作者结合 50 家企业访谈、100 余份案例与 205 个高星开源项目，将应用归纳为八类，作为后续规划与评估 AI 应用的参考框架。",
+      "keyConcepts": [
+        "基础模型用例分类（客户体验/员工生产力/流程优化）",
+        "任务暴露度（exposure）与职业可替代性分析",
+        "价值捕获维度：降本、流程效率、增长、创新加速、业务连续性",
+        "企业应用与消费者应用的双视角调研方法",
+        "开源 AI 应用生态与 GitHub 星标筛选",
+        "用例分类作为规划与评估的参考框架"
+      ],
+      "prerequisites": [
+        "基础模型（大语言模型）的基本能力与局限",
+        "生成式 AI 应用开发的基本流程",
+        "对典型行业业务流程的初步理解"
+      ],
+      "typicalProblems": [
+        {
+          "title": "按技术能力而非业务价值分类导致用例优先级失焦",
+          "symptom": "团队罗列了数十个“可以做”的 AI 用例，但无法排出优先级，资源分散在演示型项目上，半年后没有一个用例进入生产环境。",
+          "rootCause": "仅按模型能力（如文本生成、摘要）罗列用例，未结合价值捕获维度（降本、流程效率、增长、业务连续性）评估业务影响与可行性，缺少统一的分类与打分框架。"
+        },
+        {
+          "title": "高估任务暴露度导致上线后人工返工率居高不下",
+          "symptom": "在翻译、文案、税务填报等“高暴露”任务上直接部署模型输出，用户投诉错误率高，人工复核工作量反而超过原先手工完成的时间。",
+          "rootCause": "将“AI 可缩短任务耗时 50%”误读为“可完全替代人工”，忽略了暴露度研究的前提是 AI 辅助而非无人监督，且未针对高风险任务设计人工审核与评估环节。"
+        },
+        {
+          "title": "照搬他人用例分类导致企业场景错配",
+          "symptom": "企业直接套用面向消费者应用的八分类（如艺术、网页设计）规划内部系统，结果多数类别与自身业务无关，真正痛点（如流程优化）反而没有对应项目。",
+          "rootCause": "不同调查的分类维度（AWS 的企业三分类、O'Reilly 的八分类、Deloitte 的价值捕获分类）服务不同目的，未根据自身业务目标重新映射用例分类。"
+        }
+      ],
+      "sourceAnchor": "p.40-51",
+      "tags": [
+        "基础模型",
+        "AI应用",
+        "用例分类",
+        "任务暴露度",
+        "价值捕获",
+        "AI工程"
+      ]
+    },
+    {
+      "id": "ai_engineering.planning-ai-applications",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 1. Introduction to Building AI Applications with Foundation Models / Planning AI Applications",
+      "title": "规划 AI 应用：从用例评估到智能体自动化",
+      "summary": "本节讨论在构建基于基础模型的 AI 应用前应如何规划。作者指出，做出炫酷 Demo 容易，做出可盈利产品很难，因此需先回答“为什么构建”。用例价值可按风险与机会分级：最高是竞争对手用 AI 导致自身被淘汰（如文档处理、金融分析、创意设计），其次是错失提升利润与效率的机会。典型应用包括数据分析与可视化、从非结构化数据中抽取结构化信息（IDP）、以及面向个人与企业的流程自动化；能规划并调用外部工具的 AI 称为智能体（agent），是提升生产力的关键方向。",
+      "keyConcepts": [
+        "用例评估与风险优先级",
+        "基础模型应用的价值分层",
+        "智能文档处理（IDP）",
+        "非结构化数据抽取",
+        "工作流自动化",
+        "AI 智能体（Agent）与工具调用"
+      ],
+      "prerequisites": [
+        "基础模型（LLM）基本能力认知",
+        "业务流程与产品思维",
+        "数据标注与合成数据概念",
+        "API 与外部工具集成基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "Demo 效果惊艳但产品无法盈利",
+          "symptom": "团队用基础模型快速做出演示效果很好的原型，但上线后用户付费意愿低、调用成本高于收入，项目被迫中止。",
+          "rootCause": "规划阶段跳过了用例评估，未明确构建动机与风险优先级，也未核算推理成本、目标用户与商业价值，把技术可行性误当成产品可行性。"
+        },
+        {
+          "title": "非结构化数据抽取结果不稳定导致下游流程失败",
+          "symptom": "从发票、合同、证件中自动抽取字段时，同一模板的文档在不同批次出现字段缺失、金额或日期格式错乱，下游对账与入库频繁报错。",
+          "rootCause": "直接依赖模型自由生成结构化输出，缺少输出模式约束、校验与人工复核环节，也未针对文档版式差异做评估与回归测试。"
+        },
+        {
+          "title": "自动化流程因缺少工具权限而中断",
+          "symptom": "智能体在预订、退款等多步任务中执行到中途停滞，无法查询号码、发起通话或写入日历，用户需手动补完剩余步骤。",
+          "rootCause": "规划时未梳理任务所需的外部工具与权限边界，应用缺少工具调用接口、鉴权与失败重试机制，导致智能体只能规划而无法落地执行。"
+        }
+      ],
+      "sourceAnchor": "p.52-58",
+      "tags": [
+        "AI 工程",
+        "应用规划",
+        "用例评估",
+        "智能体",
+        "工作流自动化",
+        "基础模型"
+      ]
+    },
+    {
+      "id": "ai_engineering.the-ai-engineering-stack",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 1. Introduction to Building AI Applications with Foundation Models / The AI Engineering Stack",
+      "title": "AI 工程栈：应用开发、模型开发与基础设施",
+      "summary": "本章节从 AI 工程与 ML 工程的异同出发，提出 AI 应用栈的三层结构：应用开发、模型开发与基础设施。应用层负责基于基础模型构建产品功能；模型层涉及模型选择、适配与评估；基础设施层提供算力、数据与部署支持。章节强调技术选型需权衡成本与收益，并关注模型 API 趋同、版本管理与评估基础设施的重要性，同时提醒法规与知识产权变化可能带来致命风险。",
+      "keyConcepts": [
+        "AI 工程栈三层架构：应用开发、模型开发、基础设施",
+        "AI 工程与 ML 工程的职责重叠与差异",
+        "基础模型 API 趋同与模型可替换性",
+        "版本管理与评估基础设施",
+        "技术选型的成本效益分析与快速变化风险",
+        "法规与知识产权对 AI 产品的影响"
+      ],
+      "prerequisites": [
+        "机器学习工程基础（模型训练、评估与部署）",
+        "基础模型（大语言模型等）的基本概念",
+        "软件工程与系统架构基础知识",
+        "对 API 集成与云基础设施的初步了解"
+      ],
+      "typicalProblems": [
+        {
+          "title": "模型 API 切换导致提示词与工作流失效",
+          "symptom": "将应用从模型 A 切换到模型 B 后，原有提示词输出质量显著下降，部分功能返回格式错误或语义偏离，需要大量人工调整。",
+          "rootCause": "不同模型在训练数据、指令遵循风格和输出格式上存在差异，且团队缺乏统一的版本管理与自动化评估基础设施，无法在切换前系统检测兼容性。"
+        },
+        {
+          "title": "自建模型成本优势被供应商降价逆转",
+          "symptom": "团队投入三个月自建模型以降低 API 费用，但上线后发现模型供应商大幅降价，自建方案的推理与维护成本反而高于直接调用 API。",
+          "rootCause": "技术选型时未充分评估模型供应商价格快速下降的趋势，缺乏对自建与采购方案的动态成本效益分析，导致沉没成本与架构锁定。"
+        },
+        {
+          "title": "GPU 供应商受法规限制导致算力中断",
+          "symptom": "应用依赖的 GPU 供应商因所在国家出口管制新规被禁止供货，训练与推理任务被迫暂停，业务连续性受到严重影响。",
+          "rootCause": "基础设施层未考虑地缘政治与法规变化对算力供应链的风险，缺乏多供应商冗余与合规预案，将关键资源集中于单一受管制渠道。"
+        }
+      ],
+      "sourceAnchor": "p.59-70",
+      "tags": [
+        "AI 工程",
+        "基础模型",
+        "系统架构",
+        "ML 工程",
+        "技术选型",
+        "法规合规"
+      ]
+    },
+    {
+      "id": "ai_engineering.training-data",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 2. Understanding Foundation Models / Training Data",
+      "title": "基础模型的训练数据：来源、质量与领域适配",
+      "summary": "本节讨论基础模型训练数据的来源与质量问题。预训练赋予模型能力，后训练负责对齐人类偏好，而数据决定了模型能力的边界：训练数据中没有越南语，模型就无法完成英越翻译。开发者常依赖 Common Crawl、C4 等公开网页语料，但这些数据含大量标题党、虚假信息与偏见内容，需用启发式规则过滤（如 GPT-2 仅采用获至少三个赞的 Reddit 链接）。由于“用现有数据而非理想数据”会带来任务偏差，必须针对特定语言与领域精心策划数据集。",
+      "keyConcepts": [
+        "预训练与后训练的分工",
+        "训练数据决定模型能力边界",
+        "Common Crawl 与 C4 语料",
+        "数据质量与启发式过滤",
+        "语言与领域特定数据策划",
+        "采样策略对输出的影响"
+      ],
+      "prerequisites": [
+        "机器学习基础概念",
+        "神经网络训练流程",
+        "自然语言处理基本任务",
+        "数据清洗与预处理常识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "模型在目标语言上完全失效",
+          "symptom": "应用需要英越翻译功能，但模型输出乱码、原样复制英文或生成无关内容，翻译准确率接近零。",
+          "rootCause": "预训练语料中几乎不含越南语文本，模型从未学习该语言的词法与句法分布，能力边界由训练数据覆盖范围决定。"
+        },
+        {
+          "title": "模型输出虚假信息与偏见内容",
+          "symptom": "模型在问答中频繁生成看似合理但事实错误的答案，并在涉及性别、种族话题时输出歧视性表述。",
+          "rootCause": "训练数据直接取自 Common Crawl 等未充分过滤的网页语料，其中混杂标题党、阴谋论、种族主义与厌女内容，模型拟合了这些低质量分布。"
+        },
+        {
+          "title": "模型在业务任务上表现不佳",
+          "symptom": "通用模型在垂直领域（如医疗、法律）问答中术语使用错误、答非所问，微调后仍无明显改善。",
+          "rootCause": "采用“有什么用什么”的数据策略，训练数据缺乏目标领域样本，模型在训练分布内表现良好但在业务关心的任务上泛化失败。"
+        }
+      ],
+      "sourceAnchor": "p.74-81",
+      "tags": [
+        "训练数据",
+        "数据质量",
+        "预训练",
+        "后训练",
+        "Common Crawl",
+        "领域适配",
+        "基础模型"
+      ]
+    },
+    {
+      "id": "ai_engineering.modeling",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 2. Understanding Foundation Models / Modeling",
+      "title": "基础模型建模：架构选择与 Transformer 原理",
+      "summary": "本章建模部分讨论训练基础模型前的关键决策：选择何种架构、设定多少参数，这些决定同时影响模型能力与下游可用性（如 7B 模型远比 175B 模型易部署）。重点剖析 Transformer 架构：它针对 seq2seq 的两大缺陷而提出——解码器仅依赖编码器最终隐状态（信息瓶颈）以及 RNN 顺序处理导致长序列缓慢；注意力机制让模型可直接权衡各输入 token 的重要性，并支持并行化。文中也提示 Transformer 自身存在局限，需结合替代架构与延迟优化综合权衡。",
+      "keyConcepts": [
+        "Transformer 架构与注意力机制",
+        "seq2seq 编码器-解码器结构",
+        "RNN 的梯度消失与梯度爆炸",
+        "参数规模与部署可用性的权衡",
+        "自监督学习与反向传播（跨章引用）"
+      ],
+      "prerequisites": [
+        "神经网络基础（前馈网络、RNN）",
+        "序列到序列建模与机器翻译任务背景",
+        "注意力机制的直觉理解",
+        "模型训练与参数更新的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "长序列翻译质量骤降",
+          "symptom": "使用基础 seq2seq 模型翻译或摘要长文档时，输出遗漏开头信息、语义漂移，BLEU 分数随输入长度增加明显下降。",
+          "rootCause": "解码器仅以编码器最终隐状态作为条件，长输入被压缩进固定维度向量形成信息瓶颈，早期 token 信息在递归传递中丢失。"
+        },
+        {
+          "title": "RNN 编码器训练不收敛",
+          "symptom": "训练深层或长序列 RNN 模型时损失长期停滞或出现 NaN，梯度范数逐层急剧缩小或爆炸。",
+          "rootCause": "RNN 递归结构使梯度需经多步反向传播，小梯度连乘趋近于零、大梯度指数增长，导致梯度消失或爆炸，学习不稳定。"
+        },
+        {
+          "title": "大模型部署资源不足",
+          "symptom": "将 175B 参数模型部署到单机推理服务时显存溢出、首 token 延迟过高，无法满足线上 SLA。",
+          "rootCause": "建模阶段未权衡参数规模与部署约束，参数量直接决定显存占用与推理成本，远超目标硬件容量。"
+        }
+      ],
+      "sourceAnchor": "p.82-93",
+      "tags": [
+        "基础模型",
+        "Transformer",
+        "seq2seq",
+        "注意力机制",
+        "模型架构",
+        "AI 工程"
+      ]
+    },
+    {
+      "id": "ai_engineering.post-training",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 2. Understanding Foundation Models / Post-Training",
+      "title": "基础模型的后训练（Post-Training）",
+      "summary": "后训练以自监督预训练模型为起点，旨在解决预训练模型的两大缺陷：一是自监督只优化文本补全而非对话能力，二是无差别抓取的互联网数据会导致输出带有偏见、粗鲁或错误。后训练通常分两步：先用高质量指令数据进行监督微调（SFT），使模型适配对话；再用偏好微调（如 RLHF、DPO、RLAIF）让输出对齐人类偏好。相比预训练，后训练消耗算力极少（如 InstructGPT 仅约 2%），本质是解锁预训练模型已具备但难以通过提示直接获得的能力。",
+      "keyConcepts": [
+        "监督微调（SFT）",
+        "偏好微调（Preference Finetuning）",
+        "RLHF（基于人类反馈的强化学习）",
+        "DPO（直接偏好优化）",
+        "RLAIF（基于 AI 反馈的强化学习）",
+        "token 级质量与响应级质量的区别"
+      ],
+      "prerequisites": [
+        "自监督预训练（Self-Supervised Pre-training）",
+        "基础模型（Foundation Models）",
+        "指令数据（Instruction Data）",
+        "强化学习基础概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "直接部署预训练模型导致对话答非所问",
+          "symptom": "用户输入“如何做披萨”这类问题，模型不给出步骤化回答，而是像网页续写一样补全后续文本，甚至重复问题或输出无关内容。",
+          "rootCause": "预训练阶段的自监督目标只优化下一个 token 的文本补全概率，模型从未在指令-回答格式的对话数据上微调，因此不具备遵循指令和对话的能力。"
+        },
+        {
+          "title": "未做偏好对齐导致输出冒犯或有害内容",
+          "symptom": "模型在回答敏感话题时输出种族歧视、性别歧视或粗鲁的表述，上线后引发用户投诉与合规风险。",
+          "rootCause": "预训练数据从互联网无差别抓取，包含大量偏见与不当内容，且缺少基于人类偏好或 AI 反馈的偏好微调阶段来约束和修正模型输出分布。"
+        }
+      ],
+      "sourceAnchor": "p.102-111",
+      "tags": [
+        "后训练",
+        "监督微调",
+        "偏好对齐",
+        "RLHF",
+        "基础模型",
+        "AI 工程"
+      ]
+    },
+    {
+      "id": "ai_engineering.sampling",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 2. Understanding Foundation Models / Sampling",
+      "title": "基础模型的采样机制与概率性输出",
+      "summary": "采样是语言模型生成输出的核心过程：模型先对词表计算 logit 向量，经 softmax 得到概率分布，再按策略选取下一个 token。贪心采样总取最高概率词，输出稳定但呆板；按分布随机采样则带来多样性。温度、top-k、top-p 等变量可调节随机程度与候选范围。采样使 AI 输出具有概率性，这既是幻觉与不一致的根源，也可被 best-of-N 策略利用：生成多个候选并由奖励模型打分择优，从而在跳过强化学习的情况下提升效果。",
+      "keyConcepts": [
+        "采样（Sampling）",
+        "logit 向量与 softmax 概率分布",
+        "贪心采样（Greedy Sampling）",
+        "温度、top-k、top-p 采样参数",
+        "best-of-N 策略与奖励模型",
+        "输出的概率性与幻觉"
+      ],
+      "prerequisites": [
+        "神经网络前向计算与分类输出",
+        "softmax 与概率分布基础",
+        "语言模型 token 与词表概念",
+        "SFT 与偏好微调（RLHF/DPO）基本流程"
+      ],
+      "typicalProblems": [
+        {
+          "title": "高温采样导致输出发散与事实错误",
+          "symptom": "将 temperature 调高至 1.5 以上后，模型回答开始出现语句断裂、答非所问，甚至编造不存在的事实与引用。",
+          "rootCause": "温度缩放拉平了 softmax 概率分布，使低概率 token 被选中的机会显著增加，采样偏离高置信区域，模型在长序列生成中逐步累积错误。"
+        },
+        {
+          "title": "贪心解码造成重复与机械式回答",
+          "symptom": "使用贪心或极低温度解码时，模型对开放式问题反复输出相同句式，长文本生成中出现循环重复短语。",
+          "rootCause": "每步固定选取最高概率 token，使解码路径确定且缺乏多样性，模型陷入高概率循环模式，无法产生自然变化。"
+        },
+        {
+          "title": "best-of-N 奖励模型打分失真导致劣选",
+          "symptom": "采用 best-of-N 策略时，奖励模型选出的高分回答在人工评估中反而质量更差，出现奖励黑客现象。",
+          "rootCause": "奖励模型与真实人类偏好存在分布偏差，模型学会迎合奖励模型的评分特征而非真实质量，候选越多越容易放大这种偏差。"
+        }
+      ],
+      "sourceAnchor": "p.112-123",
+      "tags": [
+        "采样策略",
+        "解码参数",
+        "概率性输出",
+        "best-of-N",
+        "奖励模型",
+        "基础模型"
+      ]
+    },
+    {
+      "id": "ai_engineering.challenges-of-evaluating-foundation-models",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 3. Evaluation Methodology / Challenges of Evaluating Foundation Models",
+      "title": "基础模型评估的挑战",
+      "summary": "本章节讨论评估基础模型（Foundation Models）时面临的核心困难。首先，模型越智能，评估越难，需要领域专家而非仅凭直觉判断；其次，基础模型的开放式输出使传统基于标准答案的评估方法失效，因为同一输入存在大量合理回答；第三，模型多为黑盒，架构、训练数据与训练过程不透明，难以深入分析。作者指出，正因评估困难，许多从业者退化为口碑或目测（vibe check），从而增加风险、拖慢迭代，因此必须投入系统化评估，并重点介绍自动评估（精确与主观评估）以及“AI 作为裁判”这一新兴主观评估范式。",
+      "keyConcepts": [
+        "基础模型评估困难",
+        "开放式任务与标准答案失效",
+        "黑盒模型不透明性",
+        "口碑与目测评估（vibe check）",
+        "AI as a Judge（AI 作为裁判）",
+        "自动评估（精确评估与主观评估）"
+      ],
+      "prerequisites": [
+        "机器学习模型评估基础（训练集/验证集/测试集）",
+        "分类任务中的准确率、精确率、召回率等指标",
+        "语言模型基础（交叉熵、困惑度）",
+        "提示工程与模型推理的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "依赖口碑选型导致线上效果不达预期",
+          "symptom": "团队根据同事或社区口碑选定某基础模型，上线后业务指标（如摘要可读性、问答准确率）明显低于预期，被迫紧急回滚或更换模型。",
+          "rootCause": "未针对自身任务构建系统化评估集，仅凭他人主观推荐或单次目测结果做决策，忽略了模型在特定领域数据分布上的性能差异。"
+        },
+        {
+          "title": "开放式生成任务无法用标准答案自动比对",
+          "symptom": "对文本摘要或对话回复做自动化测试时，模型输出与参考文本语义一致但措辞不同，被脚本判为错误，导致评估结果严重失真。",
+          "rootCause": "沿用传统封闭式分类任务的精确匹配评估逻辑，未考虑基础模型开放式输出存在多种合理表达，缺乏语义相似度或主观质量评估机制。"
+        },
+        {
+          "title": "黑盒模型版本升级后行为漂移未被发现",
+          "symptom": "模型供应商静默更新模型版本后，应用输出风格或安全行为发生变化，但监控指标未报警，直到用户投诉才被发现。",
+          "rootCause": "模型作为黑盒不暴露架构与训练细节，团队未建立持续回归评估与行为基线，缺乏对模型版本变更的自动化对比检测。"
+        }
+      ],
+      "sourceAnchor": "p.138-141",
+      "tags": [
+        "基础模型评估",
+        "评估方法论",
+        "AI as a Judge",
+        "开放式任务",
+        "模型选型",
+        "黑盒模型"
+      ]
+    },
+    {
+      "id": "ai_engineering.understanding-language-modeling-metrics",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 3. Evaluation Methodology / Understanding Language Modeling Metrics",
+      "title": "理解语言建模指标",
+      "summary": "本节阐述语言建模指标（交叉熵、困惑度、BPC、BPB）的含义与相互关系，指出它们源自香农信息论，用于衡量模型对 token 序列的预测能力。指标越低表示模型对数据分布拟合越好，且与下游任务表现存在较强相关性，但并非完全决定下游性能。理解这些指标有助于模型选型、评估与数据去重等工程实践。",
+      "keyConcepts": [
+        "交叉熵",
+        "困惑度",
+        "每字符比特数（BPC）",
+        "每字节比特数（BPB）",
+        "熵",
+        "自回归语言建模"
+      ],
+      "prerequisites": [
+        "概率论与信息论基础",
+        "语言模型基本原理",
+        "token 与分词概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "困惑度下降但下游任务指标不升",
+          "symptom": "微调后验证集困惑度持续下降，但分类或问答等下游任务准确率停滞甚至下降。",
+          "rootCause": "语言建模指标只反映 token 预测分布拟合程度，与下游任务目标存在偏差，且训练数据与下游数据分布不一致，导致指标与任务表现脱钩。"
+        },
+        {
+          "title": "跨模型困惑度不可比导致选型错误",
+          "symptom": "直接比较不同分词器模型的困惑度数值来选型，部署后实际效果与预期相反。",
+          "rootCause": "困惑度依赖词表与分词粒度，不同分词器下同一文本的 token 数不同，困惑度数值不在同一尺度上，应改用 BPC 或 BPB 等归一化指标比较。"
+        }
+      ],
+      "sourceAnchor": "p.142-148",
+      "tags": [
+        "评估方法",
+        "语言建模",
+        "信息论",
+        "交叉熵",
+        "困惑度",
+        "模型选型"
+      ]
+    },
+    {
+      "id": "ai_engineering.exact-evaluation",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 3. Evaluation Methodology / Exact Evaluation",
+      "title": "精确评估：困惑度、功能正确性与参考相似度",
+      "summary": "本节区分精确评估与主观评估，介绍两类可产生无歧义分数的开放生成评估方法。其一是功能正确性：以系统是否完成预期功能为终极指标，代码生成可用执行准确率自动验证，HumanEval、MBPP、Spider 等基准即采用此度量。其二是与参考数据的相似度度量。文中还给出困惑度定义：模型对 token 序列的困惑度等于各步条件概率倒数的几何平均，需访问模型 logprobs，而部分商用模型不暴露该信息。",
+      "keyConcepts": [
+        "精确评估与主观评估的区分",
+        "功能正确性/执行准确率",
+        "困惑度（perplexity）与条件概率、logprobs",
+        "参考数据相似度度量",
+        "代码生成基准（HumanEval、MBPP、Spider）",
+        "开放生成评估 vs 封闭式分类评估"
+      ],
+      "prerequisites": [
+        "语言模型的条件概率与 token 化基础",
+        "对数概率（logprobs）与几何平均概念",
+        "单元测试与执行验证的基本流程",
+        "分类任务评估指标（准确率等）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "商用模型不返回 logprobs 导致困惑度无法计算",
+          "symptom": "评估脚本调用某商用 LLM API 计算困惑度时，响应中缺少 token 级对数概率字段，程序抛出 KeyError 或得到空值，困惑度指标无法产出。",
+          "rootCause": "困惑度依赖模型对每个下一 token 的条件概率，而部分商用模型出于策略或接口设计不暴露 logprobs，评估管线未预先检查该能力也未准备替代指标。"
+        },
+        {
+          "title": "代码生成执行准确率被误判为通过",
+          "symptom": "模型生成的 gcd 函数在测试用例 (15,20) 上返回 5 即被判为正确，但在负数、零或大数输入下结果错误，线上调用出现异常。",
+          "rootCause": "功能正确性评估的测试用例覆盖不足，仅用少量样例做执行验证，未覆盖边界条件与异常输入，导致执行准确率虚高。"
+        },
+        {
+          "title": "用主观打分替代精确评估造成结论不可复现",
+          "symptom": "同一批模型输出在不同时间或更换评审模型后得分差异明显，团队无法复现此前评估结论。",
+          "rootCause": "评估采用了主观判断（如 AI 作为评审或人工评分）而非功能正确性或参考相似度等精确度量，评分受评审模型与提示词影响。"
+        }
+      ],
+      "sourceAnchor": "p.149-159",
+      "tags": [
+        "评估方法",
+        "精确评估",
+        "困惑度",
+        "功能正确性",
+        "执行准确率",
+        "基准测试",
+        "AI工程"
+      ]
+    },
+    {
+      "id": "ai_engineering.ai-as-a-judge",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 3. Evaluation Methodology / AI as a Judge",
+      "title": "AI as a Judge：用大模型自动化评估开放式输出",
+      "summary": "本节介绍“AI 作为裁判”（LLM as a judge）这一评估范式：当开放式生成结果难以用传统指标衡量时，用能力更强的 AI 模型按正确性、重复性、毒性、幻觉等任意标准对输出打分并给出解释。AI 裁判速度快、成本低、无需参考数据，可部署在生产环境；研究显示 GPT-4 与人类评审的一致率可达 85%，甚至高于人类之间的一致率。其核心用法包括直接评估、与参考数据对比、两两比较，但需警惕位置偏差、自我偏好与提示敏感等可靠性风险。",
+      "keyConcepts": [
+        "AI as a Judge / LLM as a Judge",
+        "AI Judge（评估其他模型的模型）",
+        "无参考数据评估（reference-free evaluation）",
+        "与人类评审的一致性（agreement rate）",
+        "成对比较与直接打分",
+        "裁判解释与审计（explanation for auditing）"
+      ],
+      "prerequisites": [
+        "基础模型与提示工程（prompt engineering）",
+        "模型评估指标（准确率、相关性、一致性）",
+        "开放式生成任务的特点",
+        "人类评估与标注流程"
+      ],
+      "typicalProblems": [
+        {
+          "title": "裁判模型存在位置偏差导致成对比较结果失真",
+          "symptom": "在成对比较评估中，同一对回答交换先后顺序后，裁判模型给出的胜者发生翻转，导致模型排名在不同运行间大幅波动，A/B 实验结论不可复现。",
+          "rootCause": "LLM 裁判对提示中候选答案的呈现顺序存在系统性偏好（常偏向第一个或最后一个），而评估流程未做顺序交换与结果平均，使位置偏差直接污染评分。"
+        },
+        {
+          "title": "裁判模型自我偏好使自家模型评分虚高",
+          "symptom": "用某厂商模型作为裁判评估其同族模型输出时，该族模型胜率显著高于人工评审结果，换用第三方裁判后排名明显下降。",
+          "rootCause": "裁判模型对与自身训练分布、风格相似的输出存在自我偏好（self-preference bias），评估者与被评估者同源，缺乏独立性与校准。"
+        },
+        {
+          "title": "裁判提示缺少评分标准导致分数不可比",
+          "symptom": "同一批回答在不同批次评估中得分分布漂移，裁判给出的分数集中在高分区间，无法区分优劣，且不同项目间的评分无法横向比较。",
+          "rootCause": "裁判提示未定义明确的评分量表、判定标准与输出格式，模型自由发挥导致评分尺度不稳定，缺乏校准与一致性校验。"
+        }
+      ],
+      "sourceAnchor": "p.160-171",
+      "tags": [
+        "AI工程",
+        "模型评估",
+        "LLM as a Judge",
+        "评估方法论",
+        "基础模型应用"
+      ]
+    },
+    {
+      "id": "ai_engineering.ranking-models-with-comparative-evaluation",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 3. Evaluation Methodology / Ranking Models with Comparative Evaluation",
+      "title": "基于比较评估的模型排序",
+      "summary": "本章节阐述如何通过比较评估对基础模型进行排序。点式评估独立打分后排序，比较评估则让模型两两对决（match），由人类或 AI 评审选出更优者，再聚合为全局排名。比较评估更适合主观质量判断，已被 Anthropic、LMSYS Chatbot Arena 及 ChatGPT 侧边对比等生产实践采用。但需注意：偏好投票只适用于评审者具备判断力的场景，事实正确性问题不应交由偏好决定，否则会引入错误信号并导致模型行为失准；同时比较评估不同于 A/B 测试，前者同时展示多个输出。",
+      "keyConcepts": [
+        "点式评估（pointwise evaluation）",
+        "比较评估（comparative evaluation）",
+        "成对比较与 match",
+        "偏好投票（preference voting）",
+        "AI as a judge",
+        "Chatbot Arena 排行榜"
+      ],
+      "prerequisites": [
+        "基础模型评估指标与流程",
+        "主观质量与客观正确性的区分",
+        "A/B 测试的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "用偏好投票评估事实性问题导致错误训练信号",
+          "symptom": "模型在医疗、数学等事实性问答上收集用户二选一偏好，聚合排名与真实正确率严重不符，微调后模型出现迎合用户而非给出正确答案的倾向。",
+          "rootCause": "偏好投票假设评审者具备领域知识，但事实性问题的用户往往不知道答案，随机或凭感觉选择产生噪声标签，被当作奖励信号训练后导致模型行为失准。"
+        },
+        {
+          "title": "无平局选项导致随机胜者污染排名",
+          "symptom": "两个质量相近或同样糟糕的输出被强制二选一，同一对模型多次比较结果随机波动，排行榜名次不稳定。",
+          "rootCause": "比较评估未设置 tie 选项，评审者在等价草稿间被迫随机选择，引入与模型质量无关的噪声，聚合后扭曲真实排序。"
+        },
+        {
+          "title": "将比较评估误当 A/B 测试导致反馈偏差",
+          "symptom": "产品中同时向用户展示两个模型输出并要求选择，用户反馈分布与线上单模型 A/B 实验结论不一致。",
+          "rootCause": "比较评估让用户同时看到多个模型输出，存在对比锚定效应；而 A/B 测试每次只展示一个候选，两者测量对象不同，混用会得出错误结论。"
+        }
+      ],
+      "sourceAnchor": "p.172-179",
+      "tags": [
+        "模型评估",
+        "比较评估",
+        "偏好排序",
+        "AI as a judge",
+        "排行榜",
+        "评估方法论"
+      ]
+    },
+    {
+      "id": "ai_engineering.evaluation-criteria",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 4. Evaluate AI Systems / Evaluation Criteria",
+      "title": "AI 系统的评估标准与评估驱动开发",
+      "summary": "本章指出，无法评估的已部署 AI 应用比未部署的应用更糟，因为维护成本高且难以下线。作者提出“评估驱动开发”：在构建前先定义评估标准，并以推荐系统、欺诈检测、代码生成等有明确评估指标的场景为例说明其商业价值。评估标准可分为四类：领域特定能力、生成能力、指令遵循能力、成本与延迟。以法律合同摘要为例，四类指标分别衡量模型对合同的理解、摘要的连贯与忠实、格式与长度约束的满足、以及费用与等待时间。评估是 AI 落地的最大瓶颈。",
+      "keyConcepts": [
+        "评估驱动开发（Evaluation-Driven Development）",
+        "领域特定能力指标",
+        "生成能力指标（连贯性、忠实性）",
+        "指令遵循能力指标",
+        "成本与延迟指标",
+        "A/B 测试与因果归因"
+      ],
+      "prerequisites": [
+        "基础模型（Foundation Models）的基本使用方式",
+        "机器学习模型评估基础（指标、测试集）",
+        "软件工程中的测试驱动开发（TDD）思想",
+        "A/B 测试与实验设计基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "二手车估值模型上线一年无法判断预测准确性",
+          "symptom": "模型部署一年后用户反馈良好，但团队无法确认车价预测是否准确，也无法量化该功能带来的业务收益。",
+          "rootCause": "构建前未定义评估标准与线上监控指标，缺少预测值与实际成交价的回填比对机制，用户满意度与预测准确性脱节。"
+        },
+        {
+          "title": "客服聊天机器人上线后无法判断帮助还是损害用户体验",
+          "symptom": "公司跟风部署客服聊天机器人，但无法确定其提升还是降低了用户满意度，ROI 存疑。",
+          "rootCause": "缺少评估驱动开发流程，未预先定义可量化的评估标准（如解决率、转人工率、满意度），也未设置对照组进行 A/B 测试以区分因果影响。"
+        },
+        {
+          "title": "推荐系统提升购买量被误归因于推荐质量",
+          "symptom": "推荐功能上线后购买量上升，团队据此认定推荐效果好并加大投入，但后续促销活动结束后效果消失。",
+          "rootCause": "未通过 A/B 测试隔离推荐与其他因素（促销活动、新品发布）的影响，把相关性误判为因果性，导致评估结论失真。"
+        }
+      ],
+      "sourceAnchor": "p.184-195",
+      "tags": [
+        "AI 工程",
+        "模型评估",
+        "评估驱动开发",
+        "评估指标",
+        "A/B 测试",
+        "ROI"
+      ]
+    },
+    {
+      "id": "ai_engineering.model-selection",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 4. Evaluate AI Systems / Model Selection",
+      "title": "模型选择：面向应用的评估与选型工作流",
+      "summary": "本章节强调模型选择的核心不是寻找“最强模型”，而是寻找“最适合本应用的模型”。选型需先定义应用专属评估标准（如代码生成 pass@1、事实一致性内部指标），再区分硬属性（许可证、隐私、部署方式、模型规模等不可或不愿更改的约束）与软属性（准确率、毒性、事实一致性等可通过提示工程、微调、任务分解提升的指标）。整体评估工作流分四步：按硬属性过滤候选模型、借助公开基准与排行榜缩小范围、用自有评估流水线做实验选优、上线后持续监控并收集反馈；四步迭代进行，并沿成本—性能曲线选择性价比最佳模型。",
+      "keyConcepts": [
+        "硬属性与软属性区分",
+        "应用专属评估标准与指标",
+        "公开基准与排行榜初筛",
+        "自有评估流水线实验",
+        "成本—性能权衡",
+        "生产环境持续监控与反馈闭环"
+      ],
+      "prerequisites": [
+        "基础模型（LLM）调用与提示工程经验",
+        "评估指标与基准（如 pass@1、HumanEval）的基本理解",
+        "应用需求与业务约束分析能力",
+        "模型部署方式（API 托管 vs 自托管）与成本结构认知"
+      ],
+      "typicalProblems": [
+        {
+          "title": "盲目选用排行榜最强模型导致成本与延迟失控",
+          "symptom": "应用上线后推理成本远超预算、响应延迟不满足业务要求，而实际任务用较小模型即可达到相近质量。",
+          "rootCause": "选型时只依据公开基准排名追求最高分，未先按硬属性（部署方式、延迟、成本约束）过滤候选，也未在自有评估流水线上沿成本—性能曲线做权衡实验。"
+        },
+        {
+          "title": "软属性被误判为硬属性而过早淘汰可用模型",
+          "symptom": "初版提示下模型准确率仅约 20%，团队判定该模型不可用并放弃，但任务分解为两步后准确率可升至 70%。",
+          "rootCause": "未区分可改进的软属性与不可更改的硬属性，缺乏对提示工程、任务分解、微调等适配手段的系统实验，导致对模型潜力的估计过于悲观。"
+        },
+        {
+          "title": "仅凭离线评估选型，上线后故障频发",
+          "symptom": "离线评估表现良好的模型在生产环境出现事实性错误、毒性输出或特定输入分布下性能骤降，且无监控告警。",
+          "rootCause": "评估工作流缺少第四步生产监控与反馈收集，离线评估数据分布与真实流量不一致，未形成持续检测失败并迭代改进的闭环。"
+        }
+      ],
+      "sourceAnchor": "p.203-214",
+      "tags": [
+        "模型选择",
+        "AI 评估",
+        "评估工作流",
+        "成本性能权衡",
+        "基准测试",
+        "生产监控"
+      ]
+    },
+    {
+      "id": "ai_engineering.design-your-evaluation-pipeline",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 4. Evaluate AI Systems / Design Your Evaluation Pipeline",
+      "title": "设计你的评估流水线",
+      "summary": "本章节聚焦开放式任务的评估流水线设计。作者指出公开基准只能用于筛除差模型，无法找出最适合自身应用的最佳模型，因此需自建评估流水线。核心方法是分层评估：既评估端到端输出，也独立评估每个组件的中间输出，以便定位失败环节；同时区分按轮次评估与按任务评估，前者衡量每次输出质量，后者衡量任务是否完成及所需轮次，后者更贴近用户价值但任务边界难以界定。文中以简历PDF提取雇主信息的两步流程和Twenty Questions基准为例说明。",
+      "keyConcepts": [
+        "评估流水线",
+        "组件级评估",
+        "端到端评估",
+        "按轮次评估",
+        "按任务评估",
+        "数据污染"
+      ],
+      "prerequisites": [
+        "基础模型应用开发经验",
+        "模型评估指标（准确率、相似度）",
+        "基准测试与排行榜机制"
+      ],
+      "typicalProblems": [
+        {
+          "title": "端到端失败却无法定位故障组件",
+          "symptom": "简历PDF提取当前雇主的应用整体准确率偏低，但开发者无法判断错误来自PDF转文本步骤还是文本抽取雇主步骤，只能盲目更换模型或提示词。",
+          "rootCause": "只评估了端到端输出，未对每个组件的中间输出独立评估，缺少组件级指标（如文本相似度、给定正确文本下的抽取准确率），导致失败环节不可见。"
+        },
+        {
+          "title": "公开基准高分模型在自有应用中表现不佳",
+          "symptom": "某模型在公开排行榜上得分领先，但接入实际业务后输出质量明显下降，用户满意度低。",
+          "rootCause": "公开基准存在数据污染且与具体应用场景分布不一致，排行榜只能筛除差模型，不能替代针对应用定制的评估流水线来选出最佳模型。"
+        }
+      ],
+      "sourceAnchor": "p.224-231",
+      "tags": [
+        "评估流水线",
+        "AI工程",
+        "基准测试",
+        "组件评估",
+        "任务级评估"
+      ]
+    },
+    {
+      "id": "ai_engineering.introduction-to-prompting",
+      "bookId": "ai_engineering-ai-engineering-building-applications-with-foundation-mod",
+      "bookTitle": "AI Engineering Building Applications with Foundation Models",
+      "domain": "ai_engineering",
+      "chapterPath": "Chapter 5. Prompt Engineering / Introduction to Prompting",
+      "title": "提示工程入门：提示的构成、指令遵循与上下文学习",
+      "summary": "本节介绍提示（prompt）的本质：提示是给模型下达任务的指令，通常由任务描述（含角色与输出格式）、示例和具体任务三部分组成。提示能否生效取决于模型的指令遵循能力与对提示扰动的鲁棒性，鲁棒性越强所需调参越少，且鲁棒性与模型整体能力正相关。文中还引入上下文学习（in-context learning）概念，区分零样本与少样本：模型无需更新权重即可从提示中的示例学习新行为，从而持续吸收新信息、避免知识过时。",
+      "keyConcepts": [
+        "提示的组成：任务描述、示例、具体任务",
+        "指令遵循能力（instruction following）",
+        "提示扰动鲁棒性（prompt robustness）",
+        "上下文学习（in-context learning）",
+        "零样本与少样本提示（zero-shot / few-shot）",
+        "提示结构位置对效果的影响"
+      ],
+      "prerequisites": [
+        "大语言模型基础与下一词元预测原理",
+        "模型评估与基准测试基本概念",
+        "监督学习与微调（权重更新）的基本认识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "提示轻微改动导致输出剧烈波动",
+          "symptom": "同一任务仅把“5”改成“five”、增加换行或改变大小写，模型输出格式与结论就明显不同，线上效果不稳定。",
+          "rootCause": "所用模型对提示扰动鲁棒性差，指令遵循能力不足，模型未能识别语义等价表述，导致对表面形式过度敏感。"
+        },
+        {
+          "title": "更换模型后提示模板失效",
+          "symptom": "为GPT-4调好的提示模板迁移到Llama 3等模型后准确率大幅下降，任务描述放在开头时效果尤其差。",
+          "rootCause": "不同模型对提示结构的偏好不同，部分模型在任务描述置于末尾时表现更好，直接复用未做结构实验的模板造成性能损失。"
+        },
+        {
+          "title": "依赖提示注入新知识导致答案过时",
+          "symptom": "模型回答新版本JavaScript等训练后新增内容时给出旧版答案，仅靠提示补充信息仍无法稳定纠正。",
+          "rootCause": "未正确使用上下文学习，示例与任务信息组织不当，模型无法从提示上下文中有效提取新知识，仍回退到训练时的旧分布。"
+        }
+      ],
+      "sourceAnchor": "p.236-243",
+      "tags": [
+        "提示工程",
+        "上下文学习",
+        "少样本提示",
+        "指令遵循",
+        "模型鲁棒性",
+        "AI工程"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1201 @@
+{
+  "book": {
+    "id": "mysql-mysql-4-cd0857",
+    "title": "高性能MySQL（第4版）",
+    "domain": "mysql",
+    "author": "Jeremy Tinley（杰里米·廷利） （美）Silvia Botros（西尔维亚·博特罗斯）",
+    "sourceType": "epub",
+    "sourcePath": "book/高性能MySQL（第4版） ( etc.) (Z-Library).epub",
+    "version": "1.0"
+  },
+  "cards": [
+    {
+      "id": "mysql.mysql-729653",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "MySQL的逻辑架构 / MySQL的逻辑架构",
+      "title": "MySQL的逻辑架构",
+      "summary": "本章从逻辑视图角度剖析MySQL服务器的三层架构：最上层负责连接处理、身份验证与安全；第二层是核心服务层，包含查询解析、分析、优化、内置函数以及存储过程、触发器、视图等跨存储引擎功能；第三层是存储引擎层，负责数据的存储与提取，通过存储引擎API向上层屏蔽差异。文中还介绍了连接管理机制（每连接一线程、线程缓存复用）、基于用户名/主机名/密码及X.509证书的认证与逐查询权限校验，以及优化器如何借助存储引擎提供的统计信息和成本估算生成执行计划，并说明了查询缓存在5.7.20被弃用、8.0被移除的演进。",
+      "keyConcepts": [
+        "三层逻辑架构（连接层/服务层/存储引擎层）",
+        "连接管理与线程缓存",
+        "身份验证与权限校验",
+        "查询解析与优化器",
+        "存储引擎API",
+        "查询缓存的弃用与移除"
+      ],
+      "prerequisites": [
+        "SQL基础语法",
+        "客户端/服务器网络模型",
+        "数据库事务与存储引擎基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "连接数暴涨导致服务器线程耗尽",
+          "symptom": "应用高峰期大量客户端连接涌入，MySQL服务器响应变慢甚至拒绝新连接，出现'Too many connections'错误，CPU上下文切换频繁。",
+          "rootCause": "每个连接在服务器进程中占用一个线程，连接数超过max_connections或线程缓存无法有效复用时，服务器需频繁创建销毁线程并承受巨大调度开销，连接层成为瓶颈。"
+        },
+        {
+          "title": "查询缓存引发的并发性能骤降",
+          "symptom": "高并发读写混合场景下，QPS不升反降，查询缓存命中率低且出现大量缓存失效等待，服务器整体吞吐明显下滑。",
+          "rootCause": "查询缓存对表的任何更新都会使相关缓存条目全部失效，高并发写导致缓存频繁失效与全局锁争用，缓存维护开销超过其收益，成为性能瓶颈（该特性在5.7.20被弃用、8.0被移除）。"
+        },
+        {
+          "title": "优化器选错索引导致慢查询",
+          "symptom": "同一条SQL在数据量增长后执行时间从毫秒级恶化到秒级，EXPLAIN显示优化器选择了选择性差的索引或全表扫描。",
+          "rootCause": "优化器依赖存储引擎提供的统计信息与成本估算选择执行计划，统计信息过期或不准确时会低估行数、误判成本，从而选择次优索引。"
+        }
+      ],
+      "sourceAnchor": "MySQL的逻辑架构",
+      "tags": [
+        "MySQL",
+        "逻辑架构",
+        "连接管理",
+        "查询优化",
+        "存储引擎",
+        "查询缓存"
+      ]
+    },
+    {
+      "id": "mysql.topic-481972d6",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "并发控制 / 并发控制",
+      "title": "并发控制：读写锁与锁粒度",
+      "summary": "本章讨论MySQL在服务器级别与存储引擎级别如何实现并发控制。以多人协作编辑电子表格为类比，说明并发读写会带来数据不一致风险，由此引入共享锁（读锁）与排他锁（写锁）组成的锁系统：读锁之间互不阻塞，写锁则阻塞其他读写。随后讨论锁粒度问题，指出加锁本身有开销，锁定策略需要在并发性与锁管理成本之间权衡。MySQL提供表锁与行级锁两种主要策略：表锁开销最小但并发性差，行级锁并发性最好但开销最大，且行级锁由存储引擎而非服务器实现，各引擎可自行选择锁策略。",
+      "keyConcepts": [
+        "共享锁（读锁）与排他锁（写锁）",
+        "锁粒度与锁开销的权衡",
+        "表锁（table lock）",
+        "行级锁（row lock）",
+        "存储引擎级锁实现",
+        "并发读写导致的数据不一致"
+      ],
+      "prerequisites": [
+        "数据库表与行列结构的基本概念",
+        "事务与数据一致性的基本认识",
+        "MySQL服务器与存储引擎的分层架构"
+      ],
+      "typicalProblems": [
+        {
+          "title": "长事务持有行锁导致其他会话更新阻塞",
+          "symptom": "某会话对一行执行UPDATE后未提交，其他会话对同一行的UPDATE或SELECT FOR UPDATE长时间等待，最终报锁等待超时（Lock wait timeout exceeded），相关业务接口响应变慢或失败。",
+          "rootCause": "InnoDB行级锁在事务提交或回滚前一直持有，长事务或未及时提交的事务使排他锁无法释放，后续写请求在锁队列中排队等待，形成阻塞。"
+        },
+        {
+          "title": "表锁导致并发写入严重排队",
+          "symptom": "使用MyISAM等表锁引擎的表在高并发写入场景下，写操作相互阻塞，读操作也被写锁阻塞，整体吞吐量随并发数上升反而下降。",
+          "rootCause": "表锁策略锁定整张表，写锁既阻塞其他写锁也阻塞读锁，且写锁队列优先级高于读锁队列，无法像行级锁那样让不同行的修改并行执行。"
+        },
+        {
+          "title": "锁管理开销过高拖慢系统吞吐",
+          "symptom": "高并发下系统CPU大量消耗在锁的获取、检查与释放上，实际数据存取占比下降，QPS不升反降，出现明显的性能拐点。",
+          "rootCause": "锁粒度越细，需要跟踪的锁数量越多，锁管理本身的开销随之增大；当锁操作开销超过数据访问开销时，系统性能受限于锁管理而非数据存取。"
+        }
+      ],
+      "sourceAnchor": "并发控制",
+      "tags": [
+        "MySQL",
+        "并发控制",
+        "锁机制",
+        "读写锁",
+        "锁粒度",
+        "表锁",
+        "行级锁",
+        "InnoDB"
+      ]
+    },
+    {
+      "id": "mysql.topic-d3ade189",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "事务 / 事务",
+      "title": "事务",
+      "summary": "事务是一组作为原子工作单元执行的SQL语句，要么全部成功提交，要么全部失败回滚。本章以银行转账为例说明事务的必要性，并系统阐述ACID四大特性：原子性、一致性、隔离性与持久性。随后介绍ANSI SQL的四种隔离级别（未提交读、提交读、可重复读、可串行化）及其利弊，分析死锁的成因与InnoDB的检测回滚机制，说明事务日志通过预写式日志提升效率的原理，最后讨论MySQL中AUTOCOMMIT、隔离级别设置、混合存储引擎的风险以及隐式与显式锁定。",
+      "keyConcepts": [
+        "ACID（原子性、一致性、隔离性、持久性）",
+        "隔离级别（READ UNCOMMITTED/READ COMMITTED/REPEATABLE READ/SERIALIZABLE）",
+        "脏读、不可重复读与幻读",
+        "死锁检测与回滚",
+        "事务日志与预写式日志（WAL）",
+        "AUTOCOMMIT与两阶段锁定协议"
+      ],
+      "prerequisites": [
+        "SQL基本语句（SELECT/UPDATE/INSERT）",
+        "数据库表与索引的基本概念",
+        "存储引擎的基本认识（InnoDB与MyISAM）"
+      ],
+      "typicalProblems": [
+        {
+          "title": "混合存储引擎导致回滚不完整",
+          "symptom": "事务执行中途失败并执行ROLLBACK后，InnoDB表中的数据恢复原状，但同一事务中操作的MyISAM表数据已被修改且无法撤销，数据库处于不一致状态。",
+          "rootCause": "MySQL的事务由下层存储引擎实现，MyISAM等非事务型引擎不支持COMMIT/ROLLBACK，服务器层不会对此报错，导致事务部分可回滚、部分不可回滚。"
+        },
+        {
+          "title": "并发更新不同顺序导致死锁",
+          "symptom": "两个事务分别按不同顺序更新同一组行（如先更新A再更新B与先更新B再更新A），双方互相等待对方持有的锁，查询长时间挂起，最终InnoDB返回死锁错误并回滚其中一个事务。",
+          "rootCause": "多个事务以不同顺序锁定资源形成循环依赖，两阶段锁定协议下锁仅在提交或回滚时释放，双方永久等待对方完成。"
+        },
+        {
+          "title": "READ UNCOMMITTED下的脏读",
+          "symptom": "一个事务读取到另一个尚未提交事务修改的账户余额，随后对方事务回滚，导致读取方基于错误数据做出业务决策。",
+          "rootCause": "隔离级别设置为READ UNCOMMITTED，允许事务查看其他事务未提交的修改，违反隔离性基本定义。"
+        }
+      ],
+      "sourceAnchor": "事务",
+      "tags": [
+        "mysql"
+      ]
+    },
+    {
+      "id": "mysql.topic-e81ed56e",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "多版本并发控制 / 多版本并发控制",
+      "title": "多版本并发控制（MVCC）",
+      "summary": "MySQL 的事务型存储引擎（以 InnoDB 为代表）将行级锁与多版本并发控制结合使用，以降低锁开销、提升并发性能。MVCC 基于数据在某一时间点的快照工作，使不同事务能在同一时刻看到同一张表的不同版本数据，从而实现非阻塞的一致性读。InnoDB 在事务首次读取数据时分配事务 ID，修改记录时向 Undo 日志写入可恢复原值的 Undo 记录，并通过回滚指针串联版本链；读取时把记录的事务 ID 与读视图比较，沿 Undo 链回溯到可见版本，必要时发出行不存在的信号。删除通过在记录 info flags 中置 deleted 位并在 Undo 日志中记录删除标记实现。Undo 写入同时写入 Redo 日志以支持崩溃恢复。MVCC 仅适用于 REPEATABLE READ 与 READ COMMITTED 隔离级别。",
+      "keyConcepts": [
+        "快照读与一致性视图",
+        "事务 ID 与读视图可见性判断",
+        "Undo 日志版本链与回滚指针",
+        "删除标记（deleted 位）",
+        "Undo 与 Redo 日志的协同与崩溃恢复",
+        "MVCC 与隔离级别的兼容性"
+      ],
+      "prerequisites": [
+        "InnoDB 行级锁机制",
+        "事务与 ACID、隔离级别",
+        "聚簇索引与主键记录结构",
+        "Undo 日志与 Redo 日志基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "长事务导致 Undo 日志膨胀与版本链回溯变慢",
+          "symptom": "实例磁盘空间被 ibdata/undo 表空间持续占用，查询响应逐渐变慢，purge 线程落后，history list length 持续增长。",
+          "rootCause": "存在长时间未提交的事务，其读视图长期持有旧版本可见性，使 purge 无法清理该视图之前的 Undo 记录，版本链不断加长，读取时需回溯更多 Undo 记录。"
+        },
+        {
+          "title": "READ COMMITTED 下同一事务内两次查询结果不一致",
+          "symptom": "同一事务中先后执行相同 SELECT，第二次读到了其他事务已提交的新数据，业务逻辑出现前后矛盾。",
+          "rootCause": "READ COMMITTED 隔离级别下每次语句读取都会重新生成读视图，而非复用事务启动时的快照，因此能看到其他事务新提交的版本。"
+        },
+        {
+          "title": "READ UNCOMMITTED 下读到未提交的脏数据",
+          "symptom": "查询读到了其他事务尚未提交、随后被回滚的修改，导致业务统计出现凭空多出或消失的数据。",
+          "rootCause": "READ UNCOMMITTED 与 MVCC 不兼容，查询不按事务版本选择可见行，而是直接读取最新版本，绕过了快照可见性判断。"
+        }
+      ],
+      "sourceAnchor": "多版本并发控制",
+      "tags": [
+        "mysql"
+      ]
+    },
+    {
+      "id": "mysql.topic-4edd1d00",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "复制 / 复制",
+      "title": "MySQL 复制基础与高可用拓扑",
+      "summary": "MySQL 原生复制让源节点把写操作分发到一个或多个副本节点，从而突破单节点写入的限制。源节点为每个副本维护一个复制线程，写入发生时唤醒并发送新数据，形成一主多副的拓扑树。复制是生产数据的必备能力：任何生产数据都应启用复制，并至少保留三个以上副本，最好分布在不同地区以满足灾难恢复。现代 MySQL 复制已引入全局事务标识符、多源复制、副本并行复制和半同步复制等机制，显著提升了复制管理的灵活性与一致性保障。",
+      "keyConcepts": [
+        "一主多副复制拓扑",
+        "复制线程与 Binlog 分发",
+        "全局事务标识符（GTID）",
+        "多源复制",
+        "副本并行复制",
+        "半同步复制"
+      ],
+      "prerequisites": [
+        "MySQL 基本架构与 Binlog 机制",
+        "事务与一致性基础",
+        "主从服务器网络连通与账号权限配置"
+      ],
+      "typicalProblems": [
+        {
+          "title": "副本数据落后于源库导致读到旧数据",
+          "symptom": "应用从副本读取时返回比源库更旧的数据，监控显示 Seconds_Behind_Master 持续增大或副本 SQL 线程延迟。",
+          "rootCause": "副本上 SQL 线程单线程回放或大事务、无主键表全表扫描更新导致回放速度跟不上源库写入速度，复制延迟累积。"
+        },
+        {
+          "title": "主从数据不一致且无法自动恢复",
+          "symptom": "副本报错 1032（找不到要更新的行）或 1062（主键冲突）后复制中断，主从数据出现差异。",
+          "rootCause": "副本上被直接写入或执行了非确定性语句（如 LIMIT 无 ORDER BY、NOW() 等），或源库执行了未同步到副本的变更，导致 Binlog 回放与副本实际数据不匹配。"
+        },
+        {
+          "title": "源库故障后副本切换丢失最新事务",
+          "symptom": "主库宕机切换到副本后，部分已提交事务在副本上不存在，业务出现数据丢失。",
+          "rootCause": "采用异步复制时源库在发送 Binlog 前即向客户端提交成功，副本尚未收到这些事务，故障切换时未同步的事务永久丢失。"
+        }
+      ],
+      "sourceAnchor": "复制",
+      "tags": [
+        "MySQL",
+        "复制",
+        "高可用",
+        "灾难恢复",
+        "GTID",
+        "半同步复制"
+      ]
+    },
+    {
+      "id": "mysql.topic-34799648",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "数据文件结构 / 数据文件结构",
+      "title": "MySQL 8.0 数据文件结构与数据字典",
+      "summary": "MySQL 8.0 将表元数据从分散的 .frm 文件重构为事务型数据字典，字典信息序列化后存入 .sdi 文件并随表空间管理，使 DDL 具备原子性与崩溃安全性。服务器不再每次依赖 information_schema 读取表定义，而是引入基于 LRU 的字典对象缓存，缓存分区定义、表定义、存储程序定义、字符集与排序规则等信息，显著减少元数据 I/O，热点表的元数据常驻内存，访问效率大幅提升。",
+      "keyConcepts": [
+        "事务型数据字典",
+        "原子 DDL",
+        ".sdi 序列化字典信息文件",
+        "字典对象缓存（LRU）",
+        "information_schema 元数据访问",
+        ".ibd 表空间"
+      ],
+      "prerequisites": [
+        "InnoDB 表空间与 .ibd 文件基本概念",
+        "MySQL 元数据与 information_schema 的作用",
+        "LRU 缓存基本原理",
+        "事务与原子性基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大量表导致元数据缓存频繁淘汰、DDL 变慢",
+          "symptom": "实例中存在数万张表，执行 SHOW CREATE TABLE、DDL 或查询 information_schema 时响应明显变慢，CPU 中字典缓存相关开销升高。",
+          "rootCause": "字典对象缓存基于 LRU 且容量有限，表数量远超缓存容量时，元数据对象被频繁换入换出，每次访问都需重新从 .sdi/数据字典表加载并反序列化，造成额外 I/O 与 CPU 开销。"
+        },
+        {
+          "title": "从 5.7 升级后依赖 .frm 的运维脚本失效",
+          "symptom": "升级到 8.0 后，原先直接读取数据目录下 .frm 文件解析表结构的备份或巡检脚本报文件不存在或结果为空。",
+          "rootCause": "8.0 已移除每表 .frm 文件，表定义改为序列化字典信息存入 .sdi 并由事务型数据字典统一管理，旧脚本依赖的文件路径与格式不再存在。"
+        },
+        {
+          "title": "DDL 执行中崩溃导致元数据与表结构不一致",
+          "symptom": "在 8.0 之前的版本执行 ALTER TABLE 过程中实例崩溃，重启后出现表结构已变但元数据未更新（或反之）的不一致状态，需要人工修复。",
+          "rootCause": "旧版元数据存于 .frm 文件、与 InnoDB 数据字典分离，DDL 不具备原子性；8.0 将元数据纳入事务型数据字典后，DDL 可原子提交，从而避免此类不一致。"
+        }
+      ],
+      "sourceAnchor": "数据文件结构",
+      "tags": [
+        "MySQL 8.0",
+        "数据字典",
+        "元数据",
+        "InnoDB",
+        "原子DDL",
+        "字典对象缓存"
+      ]
+    },
+    {
+      "id": "mysql.innodb-60249f",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "InnoDB引擎 / InnoDB引擎",
+      "title": "InnoDB引擎核心机制与工程实践",
+      "summary": "InnoDB是MySQL默认的事务型存储引擎，面向大量短期事务设计，具备崩溃自动恢复能力。数据以表空间形式组织，通过MVCC实现高并发并支持全部四个SQL标准隔离级别，默认REPEATABLE READ并用间隙锁（next-key locking）防止幻读。表基于聚簇索引构建，主键查找极快，但二级索引需包含主键列，主键过大会放大所有索引。内部优化包括可预测性预读、自适应哈希索引和插入缓冲区。5.7起支持JSON类型，8.0将数据字典迁入InnoDB表并引入原子DDL，使元数据操作也获得事务与崩溃恢复保障。",
+      "keyConcepts": [
+        "表空间（tablespace）",
+        "MVCC与四个隔离级别",
+        "间隙锁/next-key locking",
+        "聚簇索引与二级索引",
+        "自适应哈希索引与插入缓冲区",
+        "原子DDL与InnoDB数据字典"
+      ],
+      "prerequisites": [
+        "B+树索引基础",
+        "事务ACID与隔离级别概念",
+        "MySQL存储引擎架构与SQL层/引擎层分工"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大主键导致二级索引膨胀与写入变慢",
+          "symptom": "表使用UUID等较长字符串作为主键后，磁盘占用明显上升，二级索引查询与插入性能下降，缓冲池命中率降低。",
+          "rootCause": "InnoDB表基于聚簇索引组织，二级索引叶子节点需存储主键值；主键过长会使每个二级索引条目变大，索引整体膨胀，占用更多页与缓冲池空间。"
+        },
+        {
+          "title": "REPEATABLE READ下范围查询出现幻读或锁等待",
+          "symptom": "在默认隔离级别下执行范围条件更新或查询时，出现意料之外的锁等待甚至死锁，或同一事务内两次范围查询结果行数不一致。",
+          "rootCause": "InnoDB通过next-key locking同时锁定记录与索引间隙来防止幻读，间隙锁范围依赖索引与查询条件；若查询未走合适索引或范围过大，会锁定大量间隙，导致并发事务互相阻塞。"
+        },
+        {
+          "title": "升级到MySQL 8.0后备份工具无法读取表定义",
+          "symptom": "原有依赖.frm等表元数据文件的备份或表结构提取脚本在8.0上运行失败，无法获得表定义。",
+          "rootCause": "MySQL 8.0删除了基于文件的表元数据存储，将数据字典迁入InnoDB表；旧工具直接读取元数据文件的方式失效，必须改为查询新的数据字典。"
+        }
+      ],
+      "sourceAnchor": "InnoDB引擎",
+      "tags": [
+        "MySQL",
+        "InnoDB",
+        "存储引擎",
+        "事务",
+        "MVCC",
+        "聚簇索引",
+        "原子DDL"
+      ]
+    },
+    {
+      "id": "mysql.dba-a8e5ed",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "可靠性工程对DBA团队的影响 / 可靠性工程对DBA团队的影响",
+      "title": "可靠性工程对DBA团队的影响",
+      "summary": "本章讨论可靠性工程（SRE）理念如何重塑DBA团队的工作方式。传统DBA依赖对单台服务器性能的深入分析与被动响应，充当数据库守门人；引入SRE后，DBA角色向网站可靠性工程师（SRE）或数据库可靠性工程师（DBRE）演进，需要以服务级别目标（SLO）为基准，在性能优化、可扩展性治理与内部工具开发之间做时间权衡，并通过面向客户体验的监控方法保障MySQL服务可靠性。",
+      "keyConcepts": [
+        "网站可靠性工程师（SRE）",
+        "数据库可靠性工程师（DBRE）",
+        "服务级别目标（SLO）与客户满意度标准",
+        "被动响应式监控与主动可靠性度量",
+        "单服务器性能分析与全局服务视角",
+        "DBA角色从守门人到服务可靠性负责人"
+      ],
+      "prerequisites": [
+        "MySQL基础运维与性能分析经验",
+        "监控指标体系（QPS、延迟、连接数、复制延迟）的基本理解",
+        "服务级别协议（SLA/SLO/SLI）基本概念",
+        "团队协作与变更管理流程认知"
+      ],
+      "typicalProblems": [
+        {
+          "title": "仅监控单机指标导致故障发现滞后",
+          "symptom": "DBA团队长期只盯单台MySQL实例的CPU、慢查询等指标，某次主库连接池耗尽引发业务大面积超时，监控告警在故障发生数十分钟后才触发，客户投诉已产生。",
+          "rootCause": "监控体系停留在单服务器被动响应层面，缺少以服务级别目标为导向的端到端客户体验度量，未将业务成功率、请求延迟等SLI纳入告警，导致故障发现依赖人工或滞后指标。"
+        },
+        {
+          "title": "缺乏服务级别标准导致优化与工具开发时间分配失衡",
+          "symptom": "DBA团队同时面临慢查询优化、分库分表扩容和内部自动化平台建设等任务，长期加班却无法说清哪些工作真正影响客户满意度，关键项目反复延期。",
+          "rootCause": "团队未定义清晰的服务级别目标与客户满意标准，无法量化各项工作的可靠性收益，因而无法在性能治理、可扩展性改造与内部工具开发之间做出合理的时间权衡。"
+        }
+      ],
+      "sourceAnchor": "可靠性工程对DBA团队的影响",
+      "tags": [
+        "MySQL",
+        "可靠性工程",
+        "SRE",
+        "DBRE",
+        "服务级别目标",
+        "DBA团队",
+        "监控"
+      ]
+    },
+    {
+      "id": "mysql.topic-6d676e4f",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "定义服务水平目标 / 定义服务水平目标",
+      "title": "定义服务水平目标",
+      "summary": "本章阐述在数据库集群运维中如何用SLI、SLO、SLA把“客户是否满意”转化为可度量的工程目标。SLI回答如何衡量客户满意度，SLO规定SLI在给定时间范围内可接受的最低值，SLA则是与付费客户签订、违约有财务处罚的SLO。作者强调目标不应盲目追求100%，应以客户可接受的最低标准为准，避免给工程团队带来不合理负担；同时用“几个9”的可用性换算说明承诺越高成本越大。SLI与SLO还可作为产品与工程之间的共识标准，指导新功能投入与稳定性投入之间的优先级决策。",
+      "keyConcepts": [
+        "服务水平指标（SLI）",
+        "服务水平目标（SLO）",
+        "服务水平协议（SLA）",
+        "可用性“几个9”与停机时间换算",
+        "客户满意度与工程优先级权衡",
+        "查询概要文件（query profile）差异"
+      ],
+      "prerequisites": [
+        "数据库集群运维基础",
+        "可用性与可靠性基本概念",
+        "SRE基本实践",
+        "业务与客户需求理解"
+      ],
+      "typicalProblems": [
+        {
+          "title": "周期性任务耗尽磁盘I/O导致其他查询突然变慢",
+          "symptom": "备份、批量统计等周期性任务运行时，数据库磁盘I/O被占满，其他在线查询响应时间骤增，客户体验明显下降。",
+          "rootCause": "未针对不同工作负载定义可区分的SLI/SLO，周期性任务与在线业务共享同一资源池且缺乏I/O隔离与限流，导致资源争抢。"
+        },
+        {
+          "title": "盲目承诺100%可用性导致工程资源被稳定性吞噬",
+          "symptom": "团队为追求零停机投入大量工程时间，新功能交付停滞，但客户实际对短暂抖动并不敏感。",
+          "rootCause": "SLO未按客户可接受的最低标准设定，把目标定得过高（如追求100%或过多9），未认识到承诺的9越多实现成本越昂贵。"
+        },
+        {
+          "title": "不同用户查询概要差异导致性能瓶颈难以定位",
+          "symptom": "部分用户反馈查询变慢，但整体监控指标正常，团队无法判断数据集何时成为特定用户查询概要的瓶颈。",
+          "rootCause": "缺乏按用户或查询概要区分的SLI与SLO，监控粒度不足，无法区分不同用户需求并为其提供合理的服务水平目标。"
+        }
+      ],
+      "sourceAnchor": "定义服务水平目标",
+      "tags": [
+        "MySQL",
+        "SRE",
+        "SLI",
+        "SLO",
+        "SLA",
+        "可用性",
+        "性能管理"
+      ]
+    },
+    {
+      "id": "mysql.topic-0a9611f8",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "用什么来度量 / 用什么来度量",
+      "title": "用什么来度量：MySQL 的 SLI/SLO 与监控体系",
+      "summary": "本章围绕在线商店案例，说明如何为 MySQL 数据库层定义可度量的服务水平指标（SLI）与目标（SLO），聚焦可用性、查询延迟和关键错误缺失三大主题。介绍了商业工具（SolarWinds）、开源方案（PMM、pt-query-digest、Performance Schema）等监控手段，并强调从客户端视角验证可用性、用 Threads_running 等状态计数器提前发现过载，以及通过错误频率变化识别 Lock wait timeout、Aborted connections、只读实例写入等真实故障信号。最后讨论磁盘空间增长率等主动监控指标与告警阈值的平衡。",
+      "keyConcepts": [
+        "SLI 与 SLO 定义",
+        "可用性监控（客户端/远程验证）",
+        "查询延迟与查询分析",
+        "Threads_running 与连接数指标",
+        "错误分类与 Connection_errors_* 计数器",
+        "主动监控与磁盘空间增长率"
+      ],
+      "prerequisites": [
+        "MySQL 基本架构与主从复制概念",
+        "慢查询日志与 Performance Schema 基础",
+        "HTTP 状态码与分布式系统可用性概念",
+        "Linux 系统资源（CPU、磁盘、线程）基础知识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "主节点 Threads_running 持续攀升导致数据库锁死",
+          "symptom": "Threads_running 状态计数器快速增长且不回落，超过 CPU 核数，最终数据库主机 CPU 被完全锁定或内存严重过载，操作系统杀死 MySQL 进程，主节点发生重大中断。",
+          "rootCause": "查询完成速度不足导致运行线程不断堆积并消耗资源，缺少对 Threads_running 与 max_connections 差距的监控告警，未能在过载前遏制失控线程。"
+        },
+        {
+          "title": "副本被提升为主节点后仍处于只读模式导致写入全部失败",
+          "symptom": "集群写操作全部返回错误，应用侧出现 5xx 响应，即使重试也无法恢复，客户无法下单。",
+          "rootCause": "副本通常以 read_only 运行，故障切换提升为主节点后未关闭只读模式，或访问层将写请求错误路由到只读副本，属于不可通过重试解决的配置性故障。"
+        },
+        {
+          "title": "长时间事务或 alter table 耗尽磁盘空间导致服务停止",
+          "symptom": "数据库磁盘空间在短时间内被快速耗尽，直到磁盘写满后各种告警才集中爆发，服务已经不可用。",
+          "rootCause": "伴随大量 Undo 日志的长时间运行事务或 alter table 操作快速消耗磁盘，且监控仅设置磁盘满的滞后阈值，未跟踪磁盘空间增长率或设置分级告警阈值。"
+        }
+      ],
+      "sourceAnchor": "用什么来度量",
+      "tags": [
+        "MySQL",
+        "SLI/SLO",
+        "监控",
+        "可用性",
+        "查询延迟",
+        "Performance Schema",
+        "PMM",
+        "容量规划"
+      ]
+    },
+    {
+      "id": "mysql.topic-68899daf",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "度量长期性能 / 度量长期性能",
+      "title": "度量长期性能",
+      "summary": "本节讨论如何从日常SLI/SLO监控上升到系统整体长期健康度的度量。核心观点包括：理解业务节奏（如电商年末高峰、HR开放登记、情人节鲜花订单）以预判数量级流量峰值；避免只盯单机指标而忽略整体客户体验；长期趋势监控工具应拒绝平均值聚合、采用百分位展示、保证长保留期下的查询性能；并利用SLO指导分片/分区等架构扩展决策，使集群在SLO范围内保持可管理。",
+      "keyConcepts": [
+        "业务节奏与峰值流量",
+        "SLI与SLO",
+        "长期趋势指标",
+        "百分位监控",
+        "平均值聚合的失真",
+        "SLO驱动的架构扩展（分片/分区）"
+      ],
+      "prerequisites": [
+        "MySQL基础运维与监控知识",
+        "对SLI/SLO概念的基本理解",
+        "监控系统（如Prometheus/Graphite）使用经验",
+        "数据库容量规划基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "长期趋势图掩盖磁盘I/O峰值",
+          "symptom": "查看数月磁盘I/O使用率趋势图时曲线平稳，但实际业务高峰期I/O已接近饱和，扩容决策被延误，最终在流量高峰出现写入超时。",
+          "rootCause": "监控系统默认将长期数据按平均值降采样聚合，峰值被平滑抹去，趋势图无法反映真实尖刺，导致对容量余量产生错误的安全感。"
+        },
+        {
+          "title": "业务峰值期间数据库连接耗尽",
+          "symptom": "电商大促或节假日期间，应用服务器连接数激增，MySQL达到max_connections上限，大量请求报Too many connections错误，收入受损。",
+          "rootCause": "未识别业务节奏，容量规划仅按平均流量设计，未针对数量级增长的峰值请求和连接负载做压测与预留，基础设施未提前扩容。"
+        },
+        {
+          "title": "长周期查询监控数据超时",
+          "symptom": "在监控面板上查询跨月或跨季度的指标趋势时页面加载极慢甚至超时，无法及时完成长期性能评审。",
+          "rootCause": "监控方案未针对长保留期和大时间跨度的查询性能做优化与测试，数据可用性与查询效率不足，无法支撑长期趋势分析。"
+        }
+      ],
+      "sourceAnchor": "度量长期性能",
+      "tags": [
+        "MySQL",
+        "性能度量",
+        "SLO",
+        "监控",
+        "容量规划",
+        "长期趋势"
+      ]
+    },
+    {
+      "id": "mysql.performance-schema-f6bdfb",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "Performance Schema介绍 / Performance Schema介绍",
+      "title": "Performance Schema介绍",
+      "summary": "Performance Schema 通过程序插桩（instrument）在 MySQL 服务器内部插入探测代码，采集语句、等待、阶段、事务等底层运行指标，并将结果写入消费者表（consumer）供 DBA 查询分析。插桩名称按类型与子系统层级命名，消费者表分为当前/历史事件表、汇总摘要表、实例表与设置表。启用插桩会带来额外 CPU 与内存开销，且内存分配后难以释放；sys schema 在其上提供更易用的视图。",
+      "keyConcepts": [
+        "程序插桩（instrument）与 setup_instruments 表",
+        "消费者表（consumer）与事件表分类（current/history/history_long）",
+        "插桩命名规则（类型/子系统/具体对象）",
+        "摘要（digest）聚合与汇总表",
+        "THREAD_ID 与 PROCESSLIST_ID 的区别",
+        "sys schema 作为 performance_schema 的视图层"
+      ],
+      "prerequisites": [
+        "MySQL 服务器多线程架构与后台/前台线程概念",
+        "SHOW PROCESSLIST 与连接标识符的基本使用",
+        "SQL 查询执行流程与元数据锁、互斥量等同步机制基础",
+        "InnoDB 存储引擎基本结构与缓冲池概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "开启锁等待插桩后 CPU 使用率显著上升",
+          "symptom": "启用 wait/synch/mutex/innodb 等 wait 类插桩后，执行大表扫描查询时服务器 CPU 使用率明显升高，查询吞吐下降。",
+          "rootCause": "wait 类插桩在行锁、互斥量等高频路径上被反复调用，每次调用额外执行两个宏将数据写入消费者表；扫描百万行表时锁的获取与释放达百万次，插桩开销被成倍放大。"
+        },
+        {
+          "title": "启用内存插桩后仍无法定位内存去向",
+          "symptom": "开启内存相关插桩后查询 memory_summary 表，发现总内存统计远小于实际占用，无法确定哪个组件消耗了最多内存。",
+          "rootCause": "Performance Schema 只采集已启用插桩且受支持组件的数据；InnoDB 缓冲池等全局缓冲区在插桩启用前已完成分配，且部分存储引擎不支持内存插桩，导致这部分内存无法被统计。"
+        },
+        {
+          "title": "禁用插桩并截断表后内存未释放",
+          "symptom": "为排查问题临时启用大量插桩与消费者表，事后禁用插桩并 TRUNCATE 相关表，但 mysqld 进程内存占用仍居高不下。",
+          "rootCause": "消费者表内存一旦分配便不会因禁用插桩或截断表而归还操作系统，只有重启服务器才能释放，属于 Performance Schema 的已知局限性。"
+        }
+      ],
+      "sourceAnchor": "Performance Schema介绍",
+      "tags": [
+        "MySQL",
+        "Performance Schema",
+        "性能诊断",
+        "插桩",
+        "消费者表",
+        "sys schema"
+      ]
+    },
+    {
+      "id": "mysql.topic-d7d7ce79",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "配置 / 配置",
+      "title": "MySQL Performance Schema 配置与调优",
+      "summary": "本章讲解 MySQL Performance Schema 的配置方法：Performance Schema 的启用状态与内存限制类变量只能在启动时设置，而插桩（instrument）和消费者表（consumer）可动态开关。可通过 setup_instruments、setup_consumers、setup_objects、setup_threads、setup_actors 表，或 sys schema 存储过程，或 performance-schema-instrument/consumer 启动参数三种方式配置；动态修改重启后失效，需写入 init_file 持久化。建议仅启用排查特定问题所需的插桩，避免过度检测消耗资源导致系统性能下降。",
+      "keyConcepts": [
+        "Performance Schema 插桩（instrument）与消费者表（consumer）",
+        "setup_instruments / setup_consumers / setup_objects / setup_threads / setup_actors 配置表",
+        "sys schema 存储过程（ps_setup_enable_instrument 等）",
+        "performance-schema-instrument / performance-schema-consumer 启动参数",
+        "init_file 持久化配置",
+        "Performance Schema 内存自动调整与 history 表容量"
+      ],
+      "prerequisites": [
+        "MySQL 5.7/8.0 基础运维知识",
+        "performance_schema 存储引擎与 performance_schema 库结构",
+        "MySQL 配置文件与启动参数机制",
+        "sys schema 的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "开启全部插桩后数据库吞吐骤降",
+          "symptom": "在生产库上执行 UPDATE setup_instruments SET ENABLED='YES' 启用全部插桩后，QPS 明显下降，CPU 使用率升高，部分查询延迟翻倍。",
+          "rootCause": "Performance Schema 对每条语句、每个等待事件都进行计时与数据采集，全量插桩带来大量额外内存分配和原子操作开销，过度检测消耗资源导致系统性能被拖垮。"
+        },
+        {
+          "title": "动态调整的插桩配置重启后丢失",
+          "symptom": "通过 setup_consumers 或 sys 存储过程启用的消费者表，在 MySQL 重启后恢复为默认状态，监控数据缺失。",
+          "rootCause": "setup_instruments、setup_consumers、setup_objects、setup_threads、setup_actors 表的在线修改仅保存在内存中，没有对应的配置文件选项，重启后不会持久化，需写入 SQL 文件并通过 init_file 在启动时加载。"
+        },
+        {
+          "title": "history 表数据被截断导致 SQL 文本不完整",
+          "symptom": "在 events_statements_history_long 中查看慢 SQL 时，SQL 文本只显示前 1024 字节，长语句被截断，无法定位完整语句。",
+          "rootCause": "Performance Schema 默认将存储的 SQL 文本和 SQL 摘要最大长度限制为 1024 字节，超出部分被 right-trimmed 截断，需调整 performance_schema_max_sql_text_length 等启动变量。"
+        }
+      ],
+      "sourceAnchor": "配置",
+      "tags": [
+        "mysql"
+      ]
+    },
+    {
+      "id": "mysql.performance-schema-f2ab57",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "使用Performance Schema / 使用Performance Schema",
+      "title": "使用Performance Schema",
+      "summary": "本节介绍如何利用Performance Schema解决常见故障：通过events_statements系列表检查SQL语句、预处理语句与存储例程的执行情况，借助events_stages表进行语句剖析；统计读写负载判断工作负载类型；利用metadata_locks表定位元数据锁阻塞；通过memory_summary系列表分析内存占用；借助variables相关表跟踪服务器、状态与用户变量；并按用户、主机、线程、错误号聚合错误信息，快速定位高频错误。",
+      "keyConcepts": [
+        "events_statements_current/history/history_long语句事件表",
+        "prepared_statements_instances预处理语句统计",
+        "events_stages语句剖析阶段",
+        "metadata_locks元数据锁监测",
+        "memory_summary内存聚合统计",
+        "variables_by_thread与events_errors_summary错误聚合"
+      ],
+      "prerequisites": [
+        "Performance Schema已启用并配置好consumers与instruments",
+        "了解MySQL插桩（instrument）与消费者（consumer）机制",
+        "熟悉information_schema与sys schema基本视图",
+        "掌握SQL语句、事务与元数据锁基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "DDL被元数据锁阻塞",
+          "symptom": "执行ALTER TABLE或CREATE INDEX时长时间处于waiting for a metadata lock状态，进程列表中找不到持有锁的语句。",
+          "rootCause": "某未提交的多语句事务先前执行过访问该表的语句并持续持有共享元数据锁，该语句已执行完毕但事务未提交，故进程列表中不可见，需通过metadata_locks表定位阻塞线程。"
+        },
+        {
+          "title": "查询创建磁盘临时表导致性能下降",
+          "symptom": "部分查询响应缓慢，events_statements_history中CREATED_TMP_DISK_TABLES大于0。",
+          "rootCause": "查询缺少合适索引或排序、分组字段无索引支持，导致MySQL创建磁盘临时表完成排序或去重，产生大量磁盘I/O。"
+        },
+        {
+          "title": "单连接内存占用异常偏高",
+          "symptom": "服务器内存持续增长，memory_by_thread_by_current_bytes视图中某用户线程分配内存远高于其他线程。",
+          "rootCause": "该连接执行了大量复杂查询或持有大量用户变量、预处理语句及排序缓冲，导致其线程级内存分配累积过高，需结合语句与变量监测定位具体来源。"
+        }
+      ],
+      "sourceAnchor": "使用Performance Schema",
+      "tags": [
+        "MySQL",
+        "Performance Schema",
+        "性能诊断",
+        "元数据锁",
+        "内存监测",
+        "SQL优化"
+      ]
+    },
+    {
+      "id": "mysql.mysql-cd92b6",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "什么限制了MySQL的性能 / 什么限制了MySQL的性能",
+      "title": "什么限制了MySQL的性能",
+      "summary": "本章节指出MySQL性能瓶颈的常见来源。最常见的是CPU耗尽，发生在并行查询过多或少量查询长时间占用CPU时导致CPU饱和。I/O饱和也会出现，但频率远低于CPU耗尽，主要因为SSD普及，其速度比HDD快10到20倍，即使查询访问磁盘也能保持良好性能。内存耗尽也会发生，但通常只在给MySQL分配过多内存时出现，需要合理配置以避免。",
+      "keyConcepts": [
+        "CPU饱和",
+        "I/O饱和",
+        "SSD与HDD性能差异",
+        "内存耗尽",
+        "查询并行度",
+        "硬件瓶颈定位"
+      ],
+      "prerequisites": [
+        "MySQL基本架构与查询执行流程",
+        "操作系统CPU调度与I/O基础",
+        "存储介质（HDD/SSD）性能特征",
+        "MySQL内存分配与配置参数"
+      ],
+      "typicalProblems": [
+        {
+          "title": "高并发下CPU使用率饱和导致查询响应变慢",
+          "symptom": "监控显示CPU使用率长期接近100%，大量查询响应时间显著上升，吞吐量下降，慢查询日志中大量简单查询变慢。",
+          "rootCause": "MySQL同时并行执行过多查询，或少量复杂查询长时间占用CPU，导致CPU时间片竞争激烈，查询排队等待调度，整体响应时间被拉长。"
+        },
+        {
+          "title": "磁盘I/O瓶颈导致查询延迟升高",
+          "symptom": "查询延迟明显升高，磁盘利用率接近饱和，iowait升高，缓冲池命中率低时性能急剧下降。",
+          "rootCause": "工作集超出内存容量导致频繁访问磁盘，若仍使用HDD或SSD随机I/O能力不足，磁盘读写成为瓶颈，查询需等待I/O完成。"
+        },
+        {
+          "title": "内存过度分配引发系统内存耗尽",
+          "symptom": "MySQL进程内存占用持续增长，系统出现OOM Killer终止进程或频繁swap，数据库连接中断、性能骤降。",
+          "rootCause": "为MySQL分配的缓冲池、连接缓冲等内存总量超过物理内存承载能力，操作系统在内存压力下进行换页或杀死进程，破坏数据库稳定运行。"
+        }
+      ],
+      "sourceAnchor": "什么限制了MySQL的性能",
+      "tags": [
+        "MySQL",
+        "性能瓶颈",
+        "CPU饱和",
+        "I/O饱和",
+        "SSD",
+        "内存配置"
+      ]
+    },
+    {
+      "id": "mysql.mysql-cpu-b28ae1",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "如何为MySQL选择CPU / 如何为MySQL选择CPU",
+      "title": "如何为MySQL选择CPU",
+      "summary": "本节讨论为MySQL选择CPU时的核心判断依据：先确认工作负载是否受CPU限制，不能只看总体CPU使用率，而要观察关键查询的CPU与I/O平衡及CPU负载是否均匀。服务器目标分为低延迟与高吞吐量两类：低延迟依赖更快的单核CPU，因为单个查询通常只用一个CPU；高吞吐量依赖多核并行处理多个查询。若CPU资源未被查询用尽，剩余算力可供InnoDB缓冲池清理、网络操作等后台任务使用，但这些任务相对次要。",
+      "keyConcepts": [
+        "CPU使用率与工作负载瓶颈判断",
+        "低延迟与单核性能",
+        "高吞吐量与多核并行",
+        "单查询单CPU特性",
+        "后台任务与查询的CPU竞争"
+      ],
+      "prerequisites": [
+        "MySQL查询执行模型",
+        "InnoDB缓冲池与后台线程",
+        "操作系统CPU调度与I/O基础"
+      ],
+      "typicalProblems": [
+        {
+          "title": "误判CPU瓶颈导致盲目扩容",
+          "symptom": "服务器CPU总体使用率仅30%左右，但关键查询响应时间持续偏高，运维人员据此认为CPU充足而转向排查其他方向，问题长期未解决。",
+          "rootCause": "只查看CPU总体平均负载，未按查询维度分析CPU与I/O的平衡，也未检查各核负载是否均匀；实际瓶颈可能是单核饱和或I/O等待，而非总体CPU不足。"
+        },
+        {
+          "title": "高并发下吞吐量无法随核数线性提升",
+          "symptom": "将服务器从8核升级到32核后，高并发短查询场景的QPS几乎没有提升，部分请求延迟反而上升。",
+          "rootCause": "单个查询只使用一个CPU，吞吐量提升依赖多查询并行；若连接数、锁竞争或后台任务调度未同步优化，新增核心无法被有效利用，甚至因上下文切换和资源争用导致性能下降。"
+        }
+      ],
+      "sourceAnchor": "如何为MySQL选择CPU",
+      "tags": [
+        "MySQL",
+        "硬件选型",
+        "CPU",
+        "性能调优",
+        "容量规划"
+      ]
+    },
+    {
+      "id": "mysql.topic-68e48c93",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "平衡内存和磁盘资源 / 平衡内存和磁盘资源",
+      "title": "平衡内存和磁盘资源",
+      "summary": "本章指出配置大内存的核心目的是避免磁盘I/O而非保存全部数据，因为磁盘I/O比内存访问慢几个数量级。缓存可以完全消除物理读，但只能延迟和合并写：多次内存修改可合并为一次磁盘写入，多个数据片段的修改可合并为单次磁盘操作，这正是预写日志（WAL）将随机I/O转为顺序I/O的原理。性能优化的关键是识别应用的真实工作集，只需将工作集放入内存即可；HDD时代需寻找有效内存/磁盘比，而SSD使该比率的重要性下降。",
+      "keyConcepts": [
+        "工作集（Working Set）",
+        "缓存命中与物理读消除",
+        "写延迟与写合并",
+        "预写日志（WAL）",
+        "随机I/O转顺序I/O",
+        "内存/磁盘比率"
+      ],
+      "prerequisites": [
+        "MySQL存储引擎基础（InnoDB缓冲池）",
+        "操作系统页缓存与文件I/O模型",
+        "磁盘I/O延迟与IOPS基本概念",
+        "事务与日志持久化机制"
+      ],
+      "typicalProblems": [
+        {
+          "title": "缓冲池过小导致读密集型查询磁盘I/O飙升",
+          "symptom": "业务读请求响应时间从毫秒级升至数十毫秒，SHOW GLOBAL STATUS中Innodb_buffer_pool_reads持续增长，磁盘util接近100%，QPS明显下降。",
+          "rootCause": "innodb_buffer_pool_size远小于实际工作集，热点数据无法常驻内存，每次逻辑读都退化为物理读，缓存命中率低，读操作无法被内存消除。"
+        },
+        {
+          "title": "大量小事务同步提交造成写I/O放大",
+          "symptom": "高并发写入场景下磁盘写IOPS达到上限，事务提交延迟抖动剧烈，日志文件写入频繁且每次写入量很小。",
+          "rootCause": "未利用缓存对写的合并能力，每次提交都触发同步刷盘，随机小I/O无法合并为顺序批量写；未合理配置WAL与刷脏策略，写操作未能延迟并合并。"
+        },
+        {
+          "title": "误判工作集导致内存与磁盘配比失衡",
+          "symptom": "服务器内存长期高位但缓存命中率不升，或内存大量闲置而磁盘读压力依旧，整体吞吐未随内存增加而改善。",
+          "rootCause": "未识别应用真实工作集，按全库大小而非热点数据规模配置内存，或沿用HDD时代的内存/磁盘比率经验，未针对SSD低延迟特性重新评估配比。"
+        }
+      ],
+      "sourceAnchor": "平衡内存和磁盘资源",
+      "tags": [
+        "MySQL",
+        "性能优化",
+        "内存管理",
+        "磁盘I/O",
+        "缓冲池",
+        "工作集",
+        "WAL"
+      ]
+    },
+    {
+      "id": "mysql.topic-f6f59767",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "固态存储 / 固态存储",
+      "title": "固态存储",
+      "summary": "固态存储（SSD）基于非易失性闪存芯片，无机械部件，2015年前后因价格下降成为OLTP数据库标配。其随机读写、顺序读写与并发能力均优于HDD，尤其在高并发下随机I/O表现突出。但闪存写入前必须按大块（如512KB）擦除，擦除慢且损耗块寿命，因此设备依赖垃圾收集、损耗均衡与预留空间来维持写性能；空间接近写满时垃圾收集压力增大、写放大上升，性能明显下降。",
+      "keyConcepts": [
+        "闪存读写不对称：读快且可小单元读，写需先擦除",
+        "擦除块与块损耗寿命",
+        "垃圾收集（Garbage Collection）",
+        "损耗均衡（Wear Leveling）",
+        "写入放大（Write Amplification）",
+        "预留空间（Over-provisioning）与空间占用对性能的影响"
+      ],
+      "prerequisites": [
+        "磁盘I/O基础概念（随机I/O与顺序I/O）",
+        "数据库存储引擎的页/块读写模型",
+        "文件系统与块设备基本知识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "SSD接近写满后数据库写入延迟骤增",
+          "symptom": "SSD使用率超过约80%后，数据库写入吞吐明显下降、提交延迟抖动增大，而磁盘利用率并不高。",
+          "rootCause": "空闲块不足使垃圾收集器频繁回收块，写放大因子上升；写入需等待毫秒级擦除操作完成，而写空闲块仅需数百微秒，导致写路径被擦除阻塞。"
+        },
+        {
+          "title": "低并发下SSD未达到标称吞吐",
+          "symptom": "单线程或低并发压测时SSD的IOPS远低于厂商标称值，提高并发后吞吐才上升。",
+          "rootCause": "闪存设备只有在大量并发操作下才能填满内部通道与并行单元，低队列深度无法充分利用设备内部并行性，因此无法达到最高吞吐量。"
+        },
+        {
+          "title": "频繁小写入导致SSD寿命快速消耗",
+          "symptom": "业务长期进行小粒度随机写，SSD的磨损指标（如Media Wearout）快速上升，设备提前进入寿命告警。",
+          "rootCause": "小写入触发部分块写，设备需搬移数据并重写元数据，产生额外写操作（写入放大），叠加擦除次数限制，加速闪存块损耗。"
+        }
+      ],
+      "sourceAnchor": "固态存储",
+      "tags": [
+        "MySQL",
+        "固态存储",
+        "SSD",
+        "闪存",
+        "垃圾收集",
+        "写入放大",
+        "I/O性能"
+      ]
+    },
+    {
+      "id": "mysql.raid-924ada",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "RAID性能优化 / RAID性能优化",
+      "title": "RAID性能优化",
+      "summary": "本章讨论如何为数据库服务器选择和配置RAID。核心观点是：RAID 0无冗余不适合生产库；RAID 1适合日志类顺序写负载；RAID 5因重建慢、写惩罚高，在HDD上表现糟糕，SSD普及后才重新可行；RAID 6增加第二校验盘可容忍双盘故障但写更慢；RAID 10条带化镜像对读写扩展性好、重建快，是数据库首选。此外强调必须监控阵列降级、BBU与写缓存策略，合理设置条带块大小，并把RAID缓存优先用于写缓存而非读缓存。",
+      "keyConcepts": [
+        "RAID 10条带化镜像",
+        "RAID 5写惩罚与重建放大",
+        "RAID条带块大小（stripe chunk size）",
+        "RAID控制器写缓存与BBU电池备份单元",
+        "后台巡检读取（Background Patrol Read）",
+        "热备盘与阵列降级监控"
+      ],
+      "prerequisites": [
+        "磁盘I/O基础：顺序写与随机读写特性",
+        "InnoDB页大小（16KB）与日志fsync机制",
+        "文件系统块对齐与分段概念",
+        "RAID控制器缓存回写/透写策略"
+      ],
+      "typicalProblems": [
+        {
+          "title": "RAID 5阵列单盘故障后重建期间数据库性能崩溃",
+          "symptom": "一块HDD故障后阵列进入降级重建，重建耗时数小时至数天，期间数据库随机读延迟从几毫秒升至数十毫秒，QPS大幅下降，业务出现超时。",
+          "rootCause": "RAID 5重建需读取阵列中所有其余磁盘并计算奇偶校验，HDD随机IOPS有限，重建I/O与在线业务I/O争抢磁盘带宽；磁盘数量越多重建越慢，且重建期间再坏一块盘将导致整个卷不可恢复。"
+        },
+        {
+          "title": "RAID控制器BBU失效导致写缓存被禁用、写入性能骤降",
+          "symptom": "业务写入吞吐突然下降一个数量级，事务提交延迟飙升，检查发现控制器缓存策略由write back自动切换为write through。",
+          "rootCause": "RAID控制器电池备份单元老化或进入周期性电池学习（learn cycle），固件为保护数据安全禁用写缓存，所有同步写直接落盘，失去缓存合并与快速应答能力；未提前规划学习周期或未使用NVRAM闪回缓存。"
+        },
+        {
+          "title": "RAID 10控制器采用串联镜像导致热点磁盘瓶颈",
+          "symptom": "RAID 10阵列整体利用率不高，但个别磁盘util接近100%，随机读性能远低于同盘数条带化阵列的预期。",
+          "rootCause": "部分控制器以“串联镜像”（concatenated mirror）而非条带化镜像对实现RAID 10，最常访问的数据集中落在同一对磁盘上，未分散到多块磁盘，无法并行化I/O。"
+        }
+      ],
+      "sourceAnchor": "RAID性能优化",
+      "tags": [
+        "MySQL",
+        "RAID",
+        "存储优化",
+        "I/O性能",
+        "硬件选型",
+        "高可用"
+      ]
+    },
+    {
+      "id": "mysql.topic-a3f16732",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "网络配置 / 网络配置",
+      "title": "MySQL 网络配置与连接性能调优",
+      "summary": "本章讨论网络延迟、带宽、丢包与 DNS 解析对 MySQL 性能的影响。网络延迟是多数应用的主要瓶颈，因为应用常进行大量小传输；1% 丢包即可因协议栈重传显著增加响应时间。DNS 解析缓慢或中断会导致连接变慢甚至拒绝服务，生产环境建议启用 skip_name_resolve，但需注意账号 host 列只能使用 IP、localhost 或通配符。此外可通过扩大本地端口范围、增大 TCP 连接请求队列、缩短关闭套接字后的超时时间来支撑大量短连接与小查询。",
+      "keyConcepts": [
+        "网络延迟与带宽限制",
+        "数据包丢失与协议栈重传",
+        "DNS 正向/反向解析与 skip_name_resolve",
+        "本地端口范围耗尽",
+        "TCP 连接请求队列（backlog）",
+        "套接字关闭超时（TIME_WAIT 相关）"
+      ],
+      "prerequisites": [
+        "TCP/IP 协议栈基础",
+        "Linux 网络参数与 sysctl 配置",
+        "MySQL 用户账号 host 匹配规则",
+        "MySQL 连接建立与认证流程"
+      ],
+      "typicalProblems": [
+        {
+          "title": "DNS 解析缓慢导致连接建立变慢或被拒绝",
+          "symptom": "客户端连接 MySQL 时明显变慢，偶发连接被拒绝，高并发下出现类似拒绝服务的现象。",
+          "rootCause": "MySQL 收到连接请求时同时进行正向和反向 DNS 查找，DNS 服务器响应慢或不可达时解析超时，阻塞连接建立；未启用 skip_name_resolve 使问题放大。"
+        },
+        {
+          "title": "大量短连接耗尽本地端口",
+          "symptom": "高并发短连接场景下新连接建立失败，报无法分配本地端口或连接超时。",
+          "rootCause": "Linux 本地端口范围有限，连接返回调用方时需占用本地端口，并发连接数超过可用端口范围导致端口耗尽，未调整 ip_local_port_range。"
+        },
+        {
+          "title": "TCP 连接队列溢出导致客户端无法连接",
+          "symptom": "突发连接高峰时部分客户端连接被拒绝或超时，服务端日志无明显查询错误。",
+          "rootCause": "TCP 接收连接请求的队列（backlog）被填满，内核丢弃新到达的 SYN，未调大 tcp_max_syn_backlog 与 listen backlog。"
+        }
+      ],
+      "sourceAnchor": "网络配置",
+      "tags": [
+        "mysql"
+      ]
+    },
+    {
+      "id": "mysql.topic-f511758c",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "选择文件系统 / 选择文件系统",
+      "title": "选择文件系统与操作系统级I/O调优",
+      "summary": "本章讨论MySQL在GNU/Linux下的文件系统选择与操作系统级调优。多数文件系统性能差异不大，应优先选用ext4、XFS、ZFS等日志型文件系统；ext4可设data=writeback或ordered日志级别，并建议挂载noatime、nodiratime以省去访问时间写入开销。InnoDB自带预读，使用O_DIRECT可禁用文件系统预读。磁盘调度器应避免CFQ，改用noop或deadline。还应积极避免交换，将vm.swappiness设为0或1，调整OOM Killer分值保护MySQL与SSH，并用vmstat、iostat观察si/so、await、%util等指标。",
+      "keyConcepts": [
+        "日志型文件系统（ext4/XFS/ZFS）",
+        "ext4日志级别data=writeback/ordered/journal",
+        "noatime与nodiratime挂载选项",
+        "O_DIRECT直接I/O与预读禁用",
+        "磁盘队列调度器CFQ/noop/deadline",
+        "vm.swappiness与OOM Killer调优"
+      ],
+      "prerequisites": [
+        "Linux文件系统与挂载基础（/etc/fstab）",
+        "InnoDB存储引擎事务日志与刷盘机制",
+        "Linux虚拟内存与交换（swap）概念",
+        "块设备I/O栈与调度器基本原理"
+      ],
+      "typicalProblems": [
+        {
+          "title": "CFQ调度器导致MySQL响应时间恶化",
+          "symptom": "数据库服务器在高并发I/O负载下查询响应时间明显变长，iostat显示avgqu-sz升高而设备并未饱和，业务出现周期性卡顿。",
+          "rootCause": "GNU/Linux默认使用CFQ完全公平排队调度器，它面向桌面场景防止I/O饥渴，会在队列中不必要地阻塞部分请求，在MySQL随机I/O负载下造成严重排队延迟。"
+        },
+        {
+          "title": "ext3的fsync刷新整个文件系统脏块",
+          "symptom": "事务提交时延抖动剧烈，单次fsync耗时远高于预期，iostat显示写入吞吐突增而实际只提交了少量数据。",
+          "rootCause": "ext3在fsync()时会刷新整个文件系统中的所有脏块而非仅该文件的脏块，且每个inode只有一把互斥锁，导致提交路径被无关脏数据拖慢。"
+        },
+        {
+          "title": "内存压力下MySQL被交换或遭OOM Killer终止",
+          "symptom": "vmstat的si/so列持续大于0，查询性能骤降；极端情况下MySQL进程突然消失，或SSH进程被杀导致无法远程登录。",
+          "rootCause": "vm.swappiness默认值60面向笔记本，服务器内存不足时内核将MySQL换出到磁盘；虚拟内存耗尽时OOM Killer按分值选择进程终止，未对MySQL、SSH等关键进程调整oom_score_adj。"
+        }
+      ],
+      "sourceAnchor": "选择文件系统",
+      "tags": [
+        "MySQL",
+        "文件系统",
+        "XFS",
+        "ext4",
+        "I/O调优",
+        "vmstat",
+        "iostat",
+        "swap"
+      ]
+    },
+    {
+      "id": "mysql.mysql-0524e7",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "MySQL的配置是如何工作的 / MySQL的配置是如何工作的",
+      "title": "MySQL的配置是如何工作的",
+      "summary": "本章讲解MySQL配置机制：配置来源包括命令行参数与INI格式配置文件（类UNIX下通常为/etc/my.cnf或/etc/mysql/my.cnf），服务器读取时会去除注释与换行后与命令行选项合并处理。配置项具有全局、会话及对象级作用域，部分变量可动态修改但重启后失效，需同步维护配置文件；MySQL 8.0引入SET PERSIST持久化系统变量。动态设置可能带来刷新脏块等副作用，且并非越大越好，应结合SLO监控、版本控制与查询/schema优化来规划变更。",
+      "keyConcepts": [
+        "配置文件与命令行参数的加载机制",
+        "INI文件分节（mysqld、client）",
+        "全局作用域与会话作用域",
+        "动态配置变量与SET GLOBAL/SET SESSION",
+        "SET PERSIST持久化系统变量",
+        "配置变更的副作用与规划"
+      ],
+      "prerequisites": [
+        "MySQL基本安装与启动方式",
+        "SQL基础与SHOW VARIABLES命令",
+        "操作系统文件路径与INI文件格式常识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "配置文件放错位置导致设置不生效",
+          "symptom": "在/etc/my.cnf中修改了参数，重启MySQL后通过SHOW GLOBAL VARIABLES查看仍是旧值，配置完全未生效。",
+          "rootCause": "Debian/Ubuntu等发行版默认不读取/etc/my.cnf，而是读取/etc/mysql/my.cnf；服务器实际加载的配置文件路径与管理员编辑的文件不一致，需用--help --verbose等方式确认读取顺序。"
+        },
+        {
+          "title": "SET GLOBAL修改重启后丢失",
+          "symptom": "运行时用SET GLOBAL max_connections调大连接数，业务正常；一次服务器重启后连接数上限恢复原值，应用出现Too many connections报错。",
+          "rootCause": "动态设置的全局变量仅存在于内存中，重启后从配置文件重新初始化；未同步更新配置文件，或未使用MySQL 8.0的SET PERSIST将设置持久化到磁盘。"
+        },
+        {
+          "title": "全局调大每连接缓冲区导致内存耗尽",
+          "symptom": "将sort_buffer_size、read_buffer_size等每连接变量全局调大后，高并发时服务器内存耗尽并开始使用交换区，性能反而急剧下降。",
+          "rootCause": "这些缓冲区按连接分配，部分还会立即分配整块内存，全局提高后并发连接数乘以缓冲区大小迅速耗尽物理内存；应仅在需要时于会话级调整，而非全局设置。"
+        }
+      ],
+      "sourceAnchor": "MySQL的配置是如何工作的",
+      "tags": [
+        "MySQL",
+        "配置管理",
+        "系统变量",
+        "性能调优",
+        "my.cnf"
+      ]
+    },
+    {
+      "id": "mysql.topic-22ca7d20",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "什么不该做 / 什么不该做",
+      "title": "什么不该做：MySQL 服务器配置中的常见误区",
+      "summary": "本章节告诫读者在配置 MySQL 服务器前应避免若干常见但危险的做法：不要为寻找“最佳配置”而反复迭代调优基准测试，不要按命中率等比率指标调优，不要使用网上流行的调优脚本，慎用“调优”一词而应说配置或优化，不要轻信互联网上的配置建议，也不要相信 MySQL 崩溃时输出的内存消耗公式。作者强调这些做法浪费时间且可能误导，应把精力放在备份检查、监控查询计划变化等更有价值的工作上。",
+      "keyConcepts": [
+        "按比率调优的谬误",
+        "缓存命中率与缓存大小的非因果关系",
+        "调优脚本的风险",
+        "配置与优化的区别",
+        "互联网配置建议的可靠性甄别",
+        "MySQL 内存消耗公式的不可靠性"
+      ],
+      "prerequisites": [
+        "MySQL 基本架构与 InnoDB 缓冲池概念",
+        "服务器配置参数的基本认识",
+        "基准测试与性能监控的基本方法"
+      ],
+      "typicalProblems": [
+        {
+          "title": "依据缓冲池命中率盲目扩大缓冲池导致内存耗尽",
+          "symptom": "运维人员发现 InnoDB 缓冲池命中率低于某经验阈值，于是不断增大 innodb_buffer_pool_size，最终服务器物理内存被耗尽，触发 OOM Killer 或系统频繁换页，数据库响应时间反而大幅上升。",
+          "rootCause": "命中率取决于工作负载特性而非缓存大小是否合适，某些工作负载本身无法被缓存；命中率与缓存大小只是偶然相关，按比率调优忽略了内存总量约束与其他内存消费者，导致配置超出物理内存承载能力。"
+        },
+        {
+          "title": "套用网络调优脚本导致参数与业务负载不匹配",
+          "symptom": "直接运行网上流传的 MySQL 调优脚本后，部分参数（如连接数、排序缓冲区、刷盘策略）被设置为与当前业务不符的值，出现连接被拒绝、排序溢出到磁盘或事务丢失等问题。",
+          "rootCause": "调优脚本把特定场景下的经验值固化为通用规则，未考虑目标服务器的硬件、数据规模与访问模式差异，使用者在不理解参数含义的情况下应用，造成配置与真实负载错配。"
+        },
+        {
+          "title": "依据崩溃时内存公式估算内存上限导致容量规划失误",
+          "symptom": "按 MySQL 崩溃时输出的内存消耗公式（及其网络变体）规划服务器内存，实际运行中 MySQL 内存占用远超估算值，导致与同机其他进程争抢内存、系统不稳定。",
+          "rootCause": "该公式年代久远且不完整，MySQL 并非严格控制内存分配的数据库服务器，其内存消耗无法被简单公式设定上限，公式遗漏了多种动态分配路径，因而不能作为可靠的容量规划依据。"
+        }
+      ],
+      "sourceAnchor": "什么不该做",
+      "tags": [
+        "MySQL",
+        "服务器配置",
+        "性能优化",
+        "反模式",
+        "容量规划"
+      ]
+    },
+    {
+      "id": "mysql.mysql-a7e16f",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "创建MySQL配置文件 / 创建MySQL配置文件",
+      "title": "创建MySQL配置文件",
+      "summary": "本章节强调不存在通用的“最佳配置文件”，需根据服务器硬件与工作负载自行开发。以MySQL 8.0为例给出最小化配置起点，涵盖数据目录、socket与pid文件显式设置、运行账号、端口，以及innodb_dedicated_server自动配置缓冲池与日志等四个变量，特别适合云环境弹性扩缩容。还介绍open_files_limit避免“too many open files”，客户端连接配置，并建议用SHOW GLOBAL STATUS增量快照和pt-mext等工具为调优提供依据。",
+      "keyConcepts": [
+        "最小化配置文件",
+        "innodb_dedicated_server",
+        "open_files_limit",
+        "SHOW GLOBAL STATUS 状态变量",
+        "socket与pid文件显式设置",
+        "客户端连接配置"
+      ],
+      "prerequisites": [
+        "MySQL 8.0 安装与基本启动",
+        "Linux 文件权限与 mysql 运行账号",
+        "my.cnf 配置文件语法",
+        "SHOW GLOBAL STATUS 基础使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "打开文件句柄耗尽导致连接失败",
+          "symptom": "业务高峰期应用连接数据库时报错“Can't open file”或错误号24“Too many open files”，新连接无法建立，已有查询也可能失败。",
+          "rootCause": "open_files_limit 设置过小或未显式设置，MySQL 可打开的文件描述符数量低于实际表文件、连接与临时文件需求，达到上限后无法再打开新文件。"
+        },
+        {
+          "title": "升级后 socket 或 pid 路径变化导致启动异常",
+          "symptom": "MySQL 升级或更换发行版后，客户端无法通过本地 socket 连接，或服务启动时报 pid 文件相关错误，需手工排查路径。",
+          "rootCause": "配置文件中未显式设置 socket 和 pid 文件位置，使用了服务器编译默认值，不同 MySQL 版本或操作系统的默认路径不一致，升级后路径改变引发连接与启动问题。"
+        },
+        {
+          "title": "云主机扩容后缓冲池与日志配置未同步",
+          "symptom": "云上虚拟机内存从128GB扩容到256GB并重启后，InnoDB 缓冲池仍按旧内存规模工作，磁盘IO偏高、缓存命中率低，需人工改配置重启。",
+          "rootCause": "未启用 innodb_dedicated_server，innodb_buffer_pool_size、innodb_log_file_size 等关键变量仍为手工固定值，未随可用内存自动重算。"
+        }
+      ],
+      "sourceAnchor": "创建MySQL配置文件",
+      "tags": [
+        "MySQL",
+        "配置文件",
+        "InnoDB",
+        "性能调优",
+        "状态变量",
+        "云环境"
+      ]
+    },
+    {
+      "id": "mysql.topic-ef662d03",
+      "bookId": "mysql-mysql-4-cd0857",
+      "bookTitle": "高性能MySQL（第4版）",
+      "domain": "mysql",
+      "chapterPath": "配置内存使用 / 配置内存使用",
+      "title": "配置内存使用",
+      "summary": "本章讲解MySQL内存配置的核心原则：为操作系统和每个连接预留足够内存，重点合理设置InnoDB缓冲池与线程缓存。缓冲池是性能最关键变量，缓存索引、行数据及内部结构并支持延迟写合并；过大则带来关闭与预热时间变长等挑战，可通过innodb_max_dirty_pages_pct、innodb_fast_shutdown及缓冲池预热参数缓解。线程缓存复用空闲线程以快速响应连接，应依据Threads_connected波动设置thread_cache_size，使Threads_created增长缓慢。",
+      "keyConcepts": [
+        "InnoDB缓冲池（innodb_buffer_pool_size）",
+        "每个连接的内存需求",
+        "为操作系统保留内存",
+        "线程缓存（thread_cache_size）",
+        "脏页刷新与innodb_max_dirty_pages_pct",
+        "缓冲池预热（dump/load_at_startup）"
+      ],
+      "prerequisites": [
+        "MySQL体系结构与InnoDB存储引擎基础",
+        "连接与线程模型",
+        "操作系统虚拟内存与分页机制",
+        "MySQL状态变量与SHOW命令的使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "缓冲池过大导致关闭与重启缓慢",
+          "symptom": "实例关闭耗时数分钟甚至更久，重启后性能长时间无法恢复到原有水平，业务出现明显抖动。",
+          "rootCause": "缓冲池中积累大量脏页，关闭时InnoDB需将脏页刷回数据文件；若强制快速关闭，重启时又需执行更多崩溃恢复与缓冲池预热工作，整体周期并未缩短。"
+        },
+        {
+          "title": "连接数波动导致线程频繁创建",
+          "symptom": "Threads_created持续快速增长，连接建立延迟升高，高峰期新建连接响应变慢。",
+          "rootCause": "thread_cache_size设置过小，连接关闭后线程被销毁而非放入缓存，新连接到来时需重新创建线程，无法复用空闲线程。"
+        },
+        {
+          "title": "内存超配引发操作系统换页",
+          "symptom": "系统出现明显swap分页活动，查询延迟骤增且不稳定，监控显示内存压力高。",
+          "rootCause": "缓冲池、每连接内存与操作系统开销之和超过物理内存，操作系统被迫将虚拟内存分页到磁盘，破坏数据库访问性能。"
+        }
+      ],
+      "sourceAnchor": "配置内存使用",
+      "tags": [
+        "mysql"
+      ]
+    }
+  ]
+}

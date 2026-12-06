@@ -1,0 +1,1134 @@
+{
+  "book": {
+    "id": "python-python-48a8e2",
+    "title": "流畅的 Python",
+    "domain": "python",
+    "author": "Luciano Ramalho",
+    "sourceType": "pdf",
+    "sourcePath": "book/流畅的 Python (Luciano Ramalho) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+    "version": "1.0"
+  },
+  "cards": [
+    {
+      "id": "python.topic-fc7462a3",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 专业推荐",
+      "title": "流畅的 Python（第 2 版）专业推荐与全书定位",
+      "summary": "本节汇集崔庆才、朱雷等资深工程师对《流畅的 Python》第 2 版的推荐，指出该书深入讲解 Python 数据模型、面向对象与元编程等核心机制，示例经过精心设计并配有逐行批注，第 2 版将代码更新至 Python 3.10 并新增异步编程内容。推荐语共同强调：本书面向已能写 Python、希望从“会用”进阶到“精通”的读者，通过理解语言内部约定与惯用法提升工程能力。",
+      "keyConcepts": [
+        "Python 数据模型（特殊方法与协议）",
+        "面向对象与元编程",
+        "Pythonic 惯用法与代码风格",
+        "异步编程（asyncio）",
+        "Python 3.10 新特性"
+      ],
+      "prerequisites": [
+        "Python 基础语法与常用内置类型",
+        "函数、类与模块的基本使用",
+        "至少写过一个小型 Python 项目"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义类无法被内置语法正确支持",
+          "symptom": "自定义容器类实现了 __getitem__ 却无法被 for 循环迭代，或打印对象时只得到无意义的内存地址字符串，与内置类型行为不一致。",
+          "rootCause": "未理解 Python 数据模型：迭代依赖 __iter__/__getitem__ 协议，可读表示依赖 __repr__，开发者按其他语言习惯只写普通方法而忽略特殊方法约定。"
+        },
+        {
+          "title": "异步代码中混用阻塞调用导致事件循环卡死",
+          "symptom": "在 async 函数中调用同步 requests 或 time.sleep，整个 asyncio 程序停止响应，其他协程长时间得不到调度。",
+          "rootCause": "未掌握协程与事件循环的协作式调度原理，在协程内执行阻塞式 I/O 占住线程，事件循环无法切换任务，需改用异步库或放入执行器。"
+        }
+      ],
+      "sourceAnchor": "p.26-26",
+      "tags": [
+        "Python",
+        "进阶学习",
+        "数据模型",
+        "元编程",
+        "异步编程",
+        "书评推荐"
+      ]
+    },
+    {
+      "id": "python.topic-a42b3de8",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 目标读者",
+      "title": "《流畅的 Python》目标读者与阅读路径",
+      "summary": "本节界定了《流畅的 Python》的目标读者：已在使用 Python、希望熟练掌握 Python 3 的程序员，示例基于 Python 3.8~3.10 测试。初学者不宜过早阅读，以免误以为所有脚本都需要特殊方法与元编程技巧。全书五部分可视为五本独立的书，建议先读第 1 章，其余章节可按部分顺序阅读；作者坚持先讲现成工具（如序列类型、collections.deque），再讲自定义实现与 collections.abc 抽象基类，以避免重复造轮子和不成熟的抽象。",
+      "keyConcepts": [
+        "Python 3 熟练度门槛",
+        "元编程与特殊方法的适用边界",
+        "五部分独立成书的结构",
+        "先工具后实现的讲解顺序",
+        "collections.abc 抽象基类",
+        "避免不成熟的抽象与过早优化"
+      ],
+      "prerequisites": [
+        "Python 基础语法与内置数据类型",
+        "Python 官方教程所涵盖的内容",
+        "使用过标准库容器类型",
+        "了解面向对象基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "初学者过早套用元编程导致代码难以维护",
+          "symptom": "项目中出现大量自定义 __getattr__、元类和抽象基类，简单脚本被写成多层框架，团队成员阅读和调试成本剧增。",
+          "rootCause": "读者在尚未熟练使用现成容器与标准库工具时就模仿高级技巧，引入不成熟的抽象，违背了先掌握现成工具再自行实现的顺序。"
+        },
+        {
+          "title": "重复实现标准库已有容器功能",
+          "symptom": "开发者自行编写队列、双端队列或序列类，出现性能与边界条件缺陷，而标准库 collections.deque 已提供成熟实现。",
+          "rootCause": "不熟悉标准库现成工具，未先了解可用容器类型便重新造轮子，导致维护负担与潜在 bug。"
+        }
+      ],
+      "sourceAnchor": "p.28-28",
+      "tags": [
+        "Python",
+        "读者定位",
+        "学习路径",
+        "元编程",
+        "标准库",
+        "抽象基类"
+      ]
+    },
+    {
+      "id": "python.topic-316220c9",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 非目标读者",
+      "title": "《流畅的 Python》目标读者与非目标读者",
+      "summary": "本节说明《流畅的 Python》面向已在使用 Python、希望熟练掌握 Python 3 的程序员，示例基于 Python 3.10 测试并兼容 3.8/3.9。初学者应先阅读官方教程，过早接触特殊方法与元编程易形成不成熟的抽象。作者强调不要跳过第 1 章，全书五部分可视为五本独立的书，并遵循先讲现成工具（如序列类型、collections.deque）再讲自定义实现与抽象基类的顺序，以避免重复造轮子。",
+      "keyConcepts": [
+        "目标读者定位",
+        "Python 3.10 示例与版本兼容",
+        "特殊方法与元编程的适用边界",
+        "不成熟的抽象",
+        "现成工具优先于自定义实现",
+        "抽象基类（ABC）与 collections.abc"
+      ],
+      "prerequisites": [
+        "Python 基础语法与常用内置类型",
+        "Python 官方教程级别的语言熟练度",
+        "对容器类型的基本使用经验"
+      ],
+      "typicalProblems": [
+        {
+          "title": "初学者过早使用元编程导致代码难以维护",
+          "symptom": "刚学 Python 的开发者在小脚本中大量使用 __getattr__、元类或自定义特殊方法，代码可读性差、调试困难，简单需求被复杂抽象包裹。",
+          "rootCause": "在尚未熟练掌握语言基础与现成工具前就引入特殊方法和元编程，形成不成熟的抽象，与过早优化一样带来维护负担。"
+        },
+        {
+          "title": "重复实现标准库已有容器功能",
+          "symptom": "开发者自行编写队列、栈或序列类，出现边界条件错误和性能问题，而标准库 collections.deque 等已提供成熟实现。",
+          "rootCause": "不了解或不熟悉标准库现成工具，在未掌握可用容器类型前就动手自定义实现，导致重复造轮子并引入缺陷。"
+        }
+      ],
+      "sourceAnchor": "p.28-28",
+      "tags": [
+        "Python",
+        "读者定位",
+        "学习路径",
+        "元编程",
+        "抽象基类",
+        "标准库"
+      ]
+    },
+    {
+      "id": "python.topic-deacad5c",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 五本书合而为一",
+      "title": "流畅的 Python：五本书合而为一——目标读者与内容编排",
+      "summary": "本章是《流畅的 Python》的导言部分，说明本书面向已在使用 Python、希望熟练掌握 Python 3（示例基于 3.10，兼容 3.8/3.9）的程序员，而非零基础初学者。作者将全书五部分设计为五本相对独立的书：数据结构、函数即对象、类和协议等，并强调先讲现成工具（如 collections.deque、抽象基类用法）再讲自行实现，以避免重复造轮子和过早抽象。建议按顺序阅读，尤其不要跳过第 1 章数据模型。",
+      "keyConcepts": [
+        "Python 数据模型与特殊方法（如 __repr__）",
+        "序列、映射、集合等容器类型与 collections 模块",
+        "抽象基类（ABC）与 collections.abc",
+        "函数作为一等对象、闭包与装饰器",
+        "类型提示与参数注解",
+        "对象生命周期：引用、可变性与垃圾回收"
+      ],
+      "prerequisites": [
+        "Python 基础语法与官方教程水平",
+        "了解基本容器类型（list、dict、set）的使用",
+        "具备面向对象编程的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "过早抽象导致代码难以维护",
+          "symptom": "初学者在简单脚本中大量使用元编程、自定义特殊方法和抽象基类，代码可读性差且难以调试",
+          "rootCause": "未先掌握现成容器与标准库工具就自行造轮子，引入不成熟的抽象，违背了先使用现成工具再自行实现的渐进原则"
+        },
+        {
+          "title": "跳过第 1 章导致特殊方法理解错位",
+          "symptom": "阅读后续章节时对 __len__、__getitem__ 等特殊方法的行为感到困惑，自定义类与内置类型行为不一致",
+          "rootCause": "Python 数据模型是全书基础，特殊方法是各类型行为一致性的关键，跳过第 1 章会缺失这一统一心智模型"
+        }
+      ],
+      "sourceAnchor": "p.28-29",
+      "tags": [
+        "Python",
+        "Python 3",
+        "数据模型",
+        "抽象基类",
+        "函数式编程",
+        "面向对象",
+        "读书笔记"
+      ]
+    },
+    {
+      "id": "python.topic-b2d27d21",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 以实践为基础",
+      "title": "以实践为基础：交互式控制台与 doctest 驱动的 Python 学习路径",
+      "summary": "本节是《流畅的 Python》的导读性说明，强调以实践为基础的学习方法：借助 Python 交互式控制台（REPL）探索语言本身与标准库，尤其适合来自无 REPL 的静态编译型语言的读者；书中多数代码与控制台输出清单均通过标准库 doctest 模拟控制台会话进行验证，读者无需掌握 doctest 即可阅读，但可自行在控制台中复现实验。同时概述了后续章节的实践主线：自建容器、抽象基类与协议、多重继承与运算符重载、生成器与上下文管理器、协程与 yield from、并发并行方案，以及描述符、类装饰器与元类等元编程工具。",
+      "keyConcepts": [
+        "REPL 交互式控制台",
+        "doctest 文档测试",
+        "抽象基类与协议",
+        "生成器与协程",
+        "描述符与元类",
+        "实践驱动学习"
+      ],
+      "prerequisites": [
+        "Python 基础语法与内置数据类型",
+        "函数与类的定义",
+        "模块与标准库的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "doctest 示例因输出格式不一致而失败",
+          "symptom": "运行 doctest 时报告 Expected 与 Got 不一致，但手动在交互式控制台执行同一表达式结果看似正确。",
+          "rootCause": "doctest 对输出文本做逐字符精确比对，字典/集合的迭代顺序、浮点数的表示形式、异常回溯中的路径与内存地址等在不同 Python 版本或运行环境下会变化，导致文本不匹配。"
+        },
+        {
+          "title": "复制书中控制台示例到脚本后行为异常",
+          "symptom": "把书中以 >>> 开头的交互式会话直接粘贴进 .py 文件运行，出现 SyntaxError 或结果与书中不符。",
+          "rootCause": "交互式控制台会回显表达式求值结果并保留会话状态，而脚本文件不会自动回显表达式值，且 >>> 与 ... 是提示符而非合法 Python 语法，需去除提示符并显式使用 print 输出。"
+        },
+        {
+          "title": "在无 REPL 习惯的静态语言背景下误判可变对象行为",
+          "symptom": "按静态编译语言直觉在控制台连续操作列表或字典，发现先前变量被意外修改，与预期值不符。",
+          "rootCause": "Python 变量是对象引用，列表、字典等可变对象在赋值与传参时共享同一引用，交互式会话中连续操作会就地修改原对象，而非产生副本。"
+        }
+      ],
+      "sourceAnchor": "p.30-30",
+      "tags": [
+        "Python",
+        "学习方法",
+        "REPL",
+        "doctest",
+        "流畅的Python"
+      ]
+    },
+    {
+      "id": "python.topic-c4d64313",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 杂谈：一点个人看法",
+      "title": "杂谈：一点个人看法——以 doctest 与 pytest 驱动的示例代码验证",
+      "summary": "本章节选自《流畅的 Python》前言部分，作者结合自 1998 年以来使用和教授 Python 的经验，说明本书示例代码的验证方式：先写 doctest 明确功能预期，再实现代码使测试通过，体现测试驱动开发（TDD）思想；同时使用 pytest 为大型示例编写单元测试，并指出 pytest 比标准库 unittest 更简单强大。读者可通过 python3 -m doctest example_script.py 或 pytest 命令验证书中多数代码，pytest.ini 配置确保 doctest 被收集执行。",
+      "keyConcepts": [
+        "doctest 文档测试",
+        "测试驱动开发（TDD）",
+        "pytest 单元测试框架",
+        "unittest 标准库对比",
+        "pytest.ini 配置与 doctest 收集"
+      ],
+      "prerequisites": [
+        "Python 基础语法与函数定义",
+        "命令行基本操作",
+        "单元测试的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "pytest 未收集执行 doctest 导致文档示例失效未被发现",
+          "symptom": "运行 pytest 显示全部通过，但文档字符串中的示例实际已与代码行为不一致，读者照抄示例得到错误结果。",
+          "rootCause": "pytest 默认不收集 doctest，需在 pytest.ini 中配置 addopts = --doctest-modules 等选项，否则文档示例从未被执行验证。"
+        },
+        {
+          "title": "doctest 因输出格式细微差异而误报失败",
+          "symptom": "执行 python3 -m doctest example_script.py 时报错，但人工核对代码逻辑与预期结果一致。",
+          "rootCause": "doctest 按字面精确比对期望输出，字典顺序、浮点精度、异常回溯信息或多余空白等细微差异都会导致比对失败，需使用 ELLIPSIS、NORMALIZE_WHITESPACE 等指令或调整示例输出。"
+        }
+      ],
+      "sourceAnchor": "p.31-31",
+      "tags": [
+        "Python",
+        "测试驱动开发",
+        "doctest",
+        "pytest",
+        "示例代码验证",
+        "读书笔记"
+      ]
+    },
+    {
+      "id": "python.topic-9c1f27ca",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 排版约定",
+      "title": "《流畅的 Python》排版约定与示例代码验证方式",
+      "summary": "本节介绍《流畅的 Python》的排版约定与示例代码的验证方式。书中用黑体标记新术语，用等宽字体表示程序片段、变量、函数名、数据类型、环境变量、语句和关键字，用加粗等宽字体表示应由用户输入的命令。作者还说明示例代码以 doctest 形式给出，可先明确预期效果再实现代码，体现测试驱动开发思想；大型示例另用 pytest 编写单元测试，并可通过 python3 -m doctest example_script.py 或 pytest 命令验证代码正确性。",
+      "keyConcepts": [
+        "doctest 文档测试",
+        "测试驱动开发（TDD）",
+        "pytest 单元测试",
+        "排版约定（黑体、等宽字体、加粗等宽字体）",
+        "示例代码的可执行验证"
+      ],
+      "prerequisites": [
+        "Python 基础语法",
+        "命令行基本操作",
+        "了解测试的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "doctest 未被 pytest 收集执行",
+          "symptom": "运行 pytest 后显示收集到 0 个测试或只运行了普通单元测试，示例代码中的 doctest 用例完全没有被执行，代码错误未被发现。",
+          "rootCause": "pytest 默认只按 test_*.py 等命名规则收集测试文件，不会自动扫描模块 docstring 中的 doctest；若未在 pytest.ini 中启用 --doctest-modules 等配置，doctest 用例会被静默跳过。"
+        },
+        {
+          "title": "doctest 输出因空白差异误报失败",
+          "symptom": "手动运行 python3 -m doctest example_script.py 时大量用例失败，但实际计算结果与预期一致，只是报错信息提示输出不匹配。",
+          "rootCause": "doctest 对预期输出进行逐字符比较，字典顺序、浮点表示、行尾空格或换行等细微差异都会导致失败；需要保证预期输出与真实 repr 完全一致，或使用 doctest 的 ELLIPSIS、NORMALIZE_WHITESPACE 选项。"
+        }
+      ],
+      "sourceAnchor": "p.31-31",
+      "tags": [
+        "Python",
+        "doctest",
+        "pytest",
+        "测试驱动开发",
+        "排版约定",
+        "代码验证"
+      ]
+    },
+    {
+      "id": "python.topic-9e3630ba",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 使用代码示例",
+      "title": "《流畅的 Python》代码示例使用许可与排版约定",
+      "summary": "本节说明《流畅的 Python》一书中的排版约定与代码示例使用许可。等宽斜体表示需由用户替换的占位文本，提示、注记、警告三类图标分别标示不同重要级别的信息。代码示例一般可自由用于自己的程序或文档，少量片段无需申请许可；但销售或分发示例集、将大量代码放入产品文档需联系 O'Reilly 获取许可，引用时建议注明书名、作者、出版社与 ISBN。",
+      "keyConcepts": [
+        "等宽斜体占位符约定",
+        "提示/注记/警告图标语义",
+        "示例代码的合理使用许可",
+        "引用说明格式（书名、作者、出版社、ISBN）",
+        "超出许可范围的申请渠道"
+      ],
+      "prerequisites": [
+        "了解技术图书常见的排版与图标约定",
+        "具备版权与合理使用的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "将书中大量示例代码整段复制进产品文档引发版权风险",
+          "symptom": "团队把书中多个章节的示例代码批量粘贴到对外发布的产品手册或教程中，发布后被版权方要求下架或补办授权。",
+          "rootCause": "误以为书中所有示例代码都可无条件商用；实际上少量片段用于编写程序无需许可，但将大量代码放入产品文档或分发示例集属于超出默认许可范围，需向版权方申请授权。"
+        },
+        {
+          "title": "引用示例代码时缺少规范出处导致合规审查不通过",
+          "symptom": "内部合规审查发现文档中引用的代码片段没有标注来源，无法证明使用方式在许可范围内。",
+          "rootCause": "忽略了书中建议的引用说明格式，未记录书名、作者、出版社和 ISBN 等溯源信息，导致使用行为难以举证。"
+        }
+      ],
+      "sourceAnchor": "p.32-32",
+      "tags": [
+        "版权许可",
+        "代码示例",
+        "排版约定",
+        "O'Reilly",
+        "技术写作"
+      ]
+    },
+    {
+      "id": "python.topic-152d3db7",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 联系我们",
+      "title": "《流畅的 Python》出版信息与读者支持渠道",
+      "summary": "本章为《流畅的 Python》的出版方信息页，介绍 O'Reilly Media 四十余年的技术培训与知识服务背景、其在线学习平台提供的现场课程、学习路径、交互式编程环境及多出版商资源，并给出美国与中国联络地址、勘误与示例代码获取网址、技术问题反馈邮箱，以及中文版勘误提交与随书代码的图灵社区入口，属于非技术性的读者服务说明。",
+      "keyConcepts": [
+        "O'Reilly Media 出版与培训体系",
+        "O'Reilly 在线学习平台",
+        "勘误与示例代码获取",
+        "技术问题反馈渠道",
+        "中文版随书代码与勘误提交"
+      ],
+      "prerequisites": [
+        "能够访问互联网以打开 O'Reilly 或图灵社区页面",
+        "了解图书版本与 ISBN 对应关系"
+      ],
+      "typicalProblems": [
+        {
+          "title": "按书中示例运行代码却找不到源码文件",
+          "symptom": "读者依照正文示例敲写代码时出现导入失败或文件缺失，无法复现书中演示效果。",
+          "rootCause": "示例代码并未随纸质书附带，需通过书中给出的 O'Reilly 图书页面或图灵社区图书编号页面单独下载对应版本的源码包。"
+        },
+        {
+          "title": "反馈技术问题邮件无人回复",
+          "symptom": "读者将代码疑问发送至出版社邮箱后长期没有收到技术答复。",
+          "rootCause": "该邮箱仅受理图书相关的评价与出版事务，技术性问题应提交至勘误页面或社区讨论区，渠道选择错误导致问题未被转交技术维护人员。"
+        }
+      ],
+      "sourceAnchor": "p.33-33",
+      "tags": [
+        "出版信息",
+        "读者支持",
+        "勘误",
+        "示例代码",
+        "O'Reilly"
+      ]
+    },
+    {
+      "id": "python.topic-b8a5108f",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "专业推荐 / 电子书",
+      "title": "《流畅的 Python》致谢与电子书页（专业推荐/电子书）",
+      "summary": "本章节属于《流畅的 Python》的致谢与电子书导购页，正文主要回顾作者在 Python 社区中的导师、同行与朋友，包括 Martijn Faassen、Zope/Plone/Pyramid 社区成员以及多位 Python 教学与开源贡献者，并说明本书写作环境与家庭支持。该部分不涉及 Python 语言技术内容，但可作为理解本书社区背景与成书过程的辅助材料。",
+      "keyConcepts": [
+        "Python 社区与开源协作文化",
+        "Zope/Plone/Pyramid Web 框架生态",
+        "技术写作与知识传承",
+        "导师制与同行评审"
+      ],
+      "prerequisites": [
+        "了解 Python 语言基础",
+        "对 Python 开源社区有基本认识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "误将致谢页当作技术章节学习",
+          "symptom": "读者按目录顺序阅读时，在“专业推荐/电子书”部分花费时间寻找 Python 技术知识点，却只看到人名与感谢内容，产生困惑。",
+          "rootCause": "该章节属于书籍前置推荐与致谢材料，并非技术正文，目录层级标注容易让读者误判其内容性质。"
+        }
+      ],
+      "sourceAnchor": "p.37-38",
+      "tags": [
+        "Python",
+        "书籍前言",
+        "社区文化",
+        "致谢"
+      ]
+    },
+    {
+      "id": "python.1-1-ff8f49",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.1 本章新增内容",
+      "title": "Python 数据模型与特殊方法概览",
+      "summary": "本章介绍 Python 数据模型的核心：特殊方法（双下划线方法，dunder）如何让自定义对象接入语言的内置机制，涵盖容器操作、属性存取、迭代与异步迭代、运算符重载、函数与方法调用、字符串表示与格式化、await 异步编程、对象创建与析构、with/async with 上下文管理。本章相较第 1 版新增了异步相关特殊方法及 collections.abc.Collection 抽象基类相关内容，并统一采用 Python 3.6 的 f 字符串句法。",
+      "keyConcepts": [
+        "特殊方法（魔术方法/dunder 方法）",
+        "数据模型与协议式编程",
+        "容器协议（__len__、__getitem__、__contains__）",
+        "迭代协议与异步迭代（__iter__、__aiter__）",
+        "运算符重载与对象生命周期（__add__、__init__、__del__）",
+        "上下文管理协议（__enter__/__exit__、async with）"
+      ],
+      "prerequisites": [
+        "Python 基础语法与类定义",
+        "内置类型（list、dict、str）的基本使用",
+        "面向对象编程基本概念",
+        "Python 3.6 及以上版本环境"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义容器 len() 报 TypeError",
+          "symptom": "对自定义类实例调用 len(obj) 时抛出 TypeError: object of type 'X' has no len()，即使类中已实现 __getitem__ 可正常索引。",
+          "rootCause": "len() 依赖 __len__ 特殊方法而非 __getitem__，未实现 __len__ 时 Python 不会回退推断长度，需显式定义 __len__ 返回非负整数。"
+        },
+        {
+          "title": "f 字符串与 format 混用导致格式化失效",
+          "symptom": "在 f 字符串中嵌套使用旧式 % 或 str.format 占位符，输出出现字面量 {0} 或 %s，而非预期值。",
+          "rootCause": "f 字符串在编译期即完成插值，内部的花括号被当作表达式边界解析，与 str.format 的占位符语义冲突，应统一使用 f 字符串或改用 my_fmt.format() 分离模板与数据。"
+        },
+        {
+          "title": "with 语句退出时异常被吞掉",
+          "symptom": "上下文管理器内部抛出异常后程序继续执行，异常未传播，资源状态不一致却无任何报错。",
+          "rootCause": "__exit__ 返回了真值（如误写 return True），按上下文管理协议这会抑制异常传播；应仅在明确需要吞掉特定异常时返回 True，否则返回 None/False。"
+        }
+      ],
+      "sourceAnchor": "p.41-41",
+      "tags": [
+        "Python",
+        "数据模型",
+        "特殊方法",
+        "魔术方法",
+        "流畅的Python",
+        "面向对象"
+      ]
+    },
+    {
+      "id": "python.1-2-python-8d3c3b",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.2 一摞 Python 风格的纸牌",
+      "title": "第 1 章 Python 数据模型 / 1.2 一摞 Python 风格的纸牌",
+      "summary": "本节以 FrenchDeck 纸牌类为例，展示只实现 __len__ 与 __getitem__ 两个特殊方法即可获得 Python 数据模型的强大能力：len()、下标访问、切片、for 迭代、reversed 反向迭代、in 成员判断（无 __contains__ 时退化为顺序扫描）以及 random.choice 等标准库函数均可直接复用。__getitem__ 把操作委托给内部列表，使切片与迭代自动生效；再配合 namedtuple 表示单张牌，并用排序函数按点数与花色计算权重，实现自定义排序。核心思想是让自定义类遵循 Python 的协议，从而与标准库无缝协作。",
+      "keyConcepts": [
+        "特殊方法（双下划线方法）与 Python 数据模型协议",
+        "__len__ 与 __getitem__ 的协议实现",
+        "collections.namedtuple 构建轻量不可变记录类",
+        "切片、迭代、reversed 与 in 运算符的隐式协议回退",
+        "鸭子类型与标准库函数（random.choice、sorted）的复用"
+      ],
+      "prerequisites": [
+        "Python 类与实例方法基础",
+        "列表、切片与迭代协议的基本用法",
+        "内置函数 len()、reversed()、sorted() 的语义"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义容器未实现 __len__ 导致 len() 报错",
+          "symptom": "对自定义容器类实例调用 len(obj) 时抛出 TypeError: object of type 'XXX' has no len()，而该对象内部明明持有列表数据。",
+          "rootCause": "类只定义了普通方法（如 size() 或 length()），未实现特殊方法 __len__，Python 的 len() 只查找类型上的 __len__ 协议，不会回退到自定义方法名。"
+        },
+        {
+          "title": "实现 __getitem__ 后误以为切片返回同类对象",
+          "symptom": "对自定义序列执行 obj[1:3] 得到的是内部列表的 list 切片结果，而非该自定义类的实例，后续调用该类特有方法时报 AttributeError。",
+          "rootCause": "__getitem__ 直接把 position 原样委托给 self._cards[position]，切片参数传入时内部列表返回 list，未在方法中判断 isinstance(position, slice) 并包装为同类对象。"
+        },
+        {
+          "title": "缺少 __contains__ 时 in 判断性能退化",
+          "symptom": "对包含大量元素的自定义容器反复执行 x in obj，程序耗时随元素数量线性增长，在大数据量下明显变慢。",
+          "rootCause": "类未实现 __contains__，in 运算符回退为通过 __getitem__ 顺序扫描全部元素，无法利用哈希或索引做快速查找。"
+        }
+      ],
+      "sourceAnchor": "p.42-44",
+      "tags": [
+        "Python 数据模型",
+        "特殊方法",
+        "序列协议",
+        "namedtuple",
+        "鸭子类型",
+        "流畅的 Python"
+      ]
+    },
+    {
+      "id": "python.1-3-b112bd",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.3 特殊方法是如何使用的",
+      "title": "特殊方法是如何使用的",
+      "summary": "本节阐明特殊方法由 Python 解释器隐式调用，而非开发者显式调用，应通过 len、iter、str 等内置函数间接使用；对内置类型解释器会走 PyVarObject.ob_size 等快捷路径。文中以 FrenchDeck 说明实现 __len__ 与 __getitem__ 即可获得序列行为，并以 Vector 类演示 __repr__、__abs__、__add__、__mul__、__bool__ 如何模拟数值类型、字符串表示与布尔值，强调中缀运算符应返回新对象而不修改操作数。",
+      "keyConcepts": [
+        "特殊方法由解释器调用",
+        "内置函数与特殊方法的映射",
+        "PyVarObject.ob_size 快捷路径",
+        "序列协议（__len__/__getitem__）",
+        "__repr__ 与 __str__ 的区别",
+        "中缀运算符返回新对象"
+      ],
+      "prerequisites": [
+        "Python 类与实例基础",
+        "继承与 object 基类",
+        "内置函数 len/iter/str/repr 的用法",
+        "运算符重载的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "直接调用 d.__len__() 导致多态失效",
+          "symptom": "代码中显式写 obj.__len__() 或 obj.__getitem__(0)，在内置类型与自定义类型混合的容器上行为不一致，且无法享受内置函数的优化路径。",
+          "rootCause": "特殊方法约定由解释器通过内置函数触发，内置类型在 C 层直接读取 ob_size 等字段，绕过方法查找；显式调用绕开了这一机制，破坏了协议语义与性能优化。"
+        },
+        {
+          "title": "只实现 __str__ 导致交互式显示不友好",
+          "symptom": "在 REPL 或调试器中打印对象时显示 <Vector object at 0x...>，而 print 输出正常，排查困难。",
+          "rootCause": "交互式控制台与调试器调用 repr()，若未定义 __repr__，object 的默认实现只给出地址；__str__ 不被 repr 使用，二者职责不同。"
+        },
+        {
+          "title": "__add__ 原地修改操作数引发副作用",
+          "symptom": "执行 c = a + b 后，原对象 a 的坐标被意外改变，后续计算基于被污染的数据得出错误结果。",
+          "rootCause": "在 __add__ 中直接修改 self 的属性而非创建并返回新实例，违背中缀运算符应返回新对象、不修改操作数的约定。"
+        }
+      ],
+      "sourceAnchor": "p.45-52",
+      "tags": [
+        "Python 数据模型",
+        "特殊方法",
+        "魔术方法",
+        "序列协议",
+        "运算符重载",
+        "流畅的 Python"
+      ]
+    },
+    {
+      "id": "python.1-4-915b42",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.4 特殊方法概述",
+      "title": "流畅的 Python 第 1 章 1.4 特殊方法概述",
+      "summary": "本节系统梳理 Python 数据模型定义的特殊方法体系：按用途分为字符串表示、数值转换、容器模拟、迭代、可调用与协程、上下文管理、实例构造析构、属性管理、描述符、抽象基类与类元编程等类别；并给出中缀运算符背后的特殊方法映射，包括一元运算、比较、算术、反向算术、增量赋值、按位运算及其反向与增量形式。核心思想是：内置类型与用户自定义类通过实现同一组特殊方法获得一致的语法行为，运算符在左操作数方法缺失时会回退到右操作数的反向方法。",
+      "keyConcepts": [
+        "特殊方法与语法糖的映射关系",
+        "容器协议：__len__、__getitem__、__contains__",
+        "迭代协议：__iter__、__next__、__reversed__",
+        "运算符重载与反向运算符回退机制",
+        "增量赋值运算符 __iadd__ 等",
+        "上下文管理协议 __enter__/__exit__"
+      ],
+      "prerequisites": [
+        "Python 类与实例的基本语法",
+        "面向对象中方法绑定与 self 的概念",
+        "内置类型 list、dict、str 的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义类实现 __eq__ 后实例无法放入 set 或作为 dict 键",
+          "symptom": "定义 __eq__ 后，把实例加入 set 或作为 dict 键时抛出 TypeError: unhashable type，或相同内容的对象被当作不同键。",
+          "rootCause": "在类中定义 __eq__ 会使 Python 将 __hash__ 隐式置为 None，导致实例不可哈希；若同时自定义 __hash__ 但未与 __eq__ 保持一致，则相等对象哈希值不同，破坏哈希表查找。"
+        },
+        {
+          "title": "实现 __iadd__ 时返回 None 导致变量被置空",
+          "symptom": "执行 a += b 后变量 a 变成 None，后续访问其属性抛出 AttributeError。",
+          "rootCause": "增量赋值运算符会使用 __iadd__ 的返回值重新绑定左操作数；若实现中只做原地修改而未 return self，返回值 None 被赋回变量。"
+        },
+        {
+          "title": "自定义序列未实现 __len__ 导致 bool 判断恒为真",
+          "symptom": "对空的自定义容器实例执行 if obj: 判断结果始终为 True，与预期不符。",
+          "rootCause": "Python 在缺少 __bool__ 时回退到 __len__ 判断真值；若容器类未实现 __len__，则对象真值恒为 True，空容器无法被正确识别为假。"
+        }
+      ],
+      "sourceAnchor": "p.53-55",
+      "tags": [
+        "Python",
+        "数据模型",
+        "特殊方法",
+        "运算符重载",
+        "魔术方法"
+      ]
+    },
+    {
+      "id": "python.1-5-len-7e08c6",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.5 len 为什么不是方法",
+      "title": "len 为什么不是方法：Python 数据模型中的特殊方法与性能折中",
+      "summary": "本节解释 len 为何以函数而非方法形式存在。核心开发人员 Raymond Hettinger 引用《Python 之禅》中的“实用胜过纯粹”作答：对 str、list、memoryview 等内置容器，len(x) 不调用任何方法，而是直接读取 CPython 的 C 结构体字段，因此速度极快；而自定义对象可通过实现特殊方法 __len__ 让 len 同样适用。这种设计既满足内置类型对性能的要求，又保持语言一致性，体现“特殊情况不是打破规则的理由”。作者建议把 len 和 abs 视为一元运算符而非普通函数调用，并追溯其源自 ABC 语言的 # 运算符。",
+      "keyConcepts": [
+        "特殊方法 __len__",
+        "Python 数据模型",
+        "内置类型 C 结构体字段直读",
+        "实用胜过纯粹的折中设计",
+        "一元运算符视角（len、abs）",
+        "ABC 语言的 # 运算符渊源"
+      ],
+      "prerequisites": [
+        "Python 特殊方法（双下划线方法）的基本概念",
+        "内置容器类型 str、list、memoryview 的使用",
+        "Python 之禅（PEP 20）的基本理念",
+        "对 CPython 用 C 语言实现对象模型有初步认识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义容器 len() 报 TypeError",
+          "symptom": "对自定义容器类实例调用 len(obj) 时抛出 TypeError: object of type 'MyContainer' has no len()，而直接访问内部列表的 len 却正常。",
+          "rootCause": "自定义类未实现特殊方法 __len__，len() 无法从数据模型层面获取长度；内置类型因直接读取 C 结构体字段而无需方法，自定义对象则必须显式提供 __len__ 才能被 len 支持。"
+        },
+        {
+          "title": "误以为 len 会调用普通方法导致性能误判",
+          "symptom": "开发者担心频繁调用 len(big_list) 会带来方法调用开销，于是手动缓存长度变量，代码可读性下降且易在列表变更后使用过期长度引发逻辑错误。",
+          "rootCause": "误解 len 的实现机制：对内置容器 len 直接读取 C 结构体中的计数字段，不经过 Python 层方法调用，开销极低；手动缓存反而引入维护负担和过期数据风险。"
+        },
+        {
+          "title": "__len__ 返回非整数或负数引发异常",
+          "symptom": "实现 __len__ 后调用 len(obj) 抛出 TypeError: 'float' object cannot be interpreted as an integer 或 ValueError: __len__() should return >= 0。",
+          "rootCause": "__len__ 必须返回非负整数，数据模型对返回值有严格约束；若返回浮点数、布尔以外的非整数或负值，len() 在调用后会进行校验并拒绝该结果。"
+        }
+      ],
+      "sourceAnchor": "p.56-56",
+      "tags": [
+        "Python 数据模型",
+        "特殊方法",
+        "len",
+        "__len__",
+        "性能优化",
+        "流畅的 Python"
+      ]
+    },
+    {
+      "id": "python.1-6-524978",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.6 本章小结",
+      "title": "第 1 章 Python 数据模型 / 1.6 本章小结",
+      "summary": "本章小结回顾了 Python 数据模型的核心思想：借助特殊方法（双下划线方法），自定义对象可以表现得像内置类型，从而写出符合 Python 风格的表达性代码。小结强调对象应提供有用的字符串表示，即 __repr__ 用于调试与日志、__str__ 用于面向终端用户展示；并延伸讨论了 len 为何是内置函数而非方法——出于对内置容器长度计算性能的实用主义折中，同时通过 __len__ 让自定义对象也能支持 len。",
+      "keyConcepts": [
+        "特殊方法（双下划线方法）",
+        "__repr__ 与 __str__ 的职责区分",
+        "len 函数与 __len__ 特殊方法",
+        "Python 数据模型与内置类型行为一致性",
+        "实用胜过纯粹的 Python 之禅"
+      ],
+      "prerequisites": [
+        "Python 基础语法与类的定义",
+        "面向对象编程基本概念（方法、实例）",
+        "内置容器类型（str、list）的基本使用"
+      ],
+      "typicalProblems": [
+        {
+          "title": "日志中打印自定义对象只得到无意义的内存地址",
+          "symptom": "在日志或调试输出中打印自定义类实例时，只显示类似 <__main__.Point object at 0x7f...> 的内容，无法看出对象的关键字段值。",
+          "rootCause": "自定义类未实现 __repr__ 特殊方法，object 默认实现只返回类型名与内存地址，导致调试与日志信息不可读。"
+        },
+        {
+          "title": "对自定义容器调用 len 抛出 TypeError",
+          "symptom": "对实现了迭代的自定义容器对象调用 len(obj) 时抛出 TypeError: object of type 'X' has no len()。",
+          "rootCause": "类中只实现了 __iter__ 或 __getitem__ 而未实现 __len__，len 依赖数据模型中的 __len__ 特殊方法获取元素数量。"
+        }
+      ],
+      "sourceAnchor": "p.56-56",
+      "tags": [
+        "Python",
+        "数据模型",
+        "特殊方法",
+        "流畅的Python",
+        "面向对象"
+      ]
+    },
+    {
+      "id": "python.1-7-1797e2",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 1 章 Python 数据模型 / 1.7 延伸阅读",
+      "title": "第 1 章 Python 数据模型 / 1.7 延伸阅读",
+      "summary": "本节是第 1 章的延伸阅读，回顾了特殊方法最常见的用途——模拟序列行为（如 FrenchDeck），并指出数据库查询结果常表现为类序列容器；同时说明运算符重载支撑了 Decimal、Fraction 与 NumPy 的中缀运算。文中列出深入资料：《Python 语言参考手册》第 3 章“数据模型”、Martelli 等人的 Python in a Nutshell、Beazley 的著作以及《The Art of the Metaobject Protocol》。杂谈部分辨析“数据模型”与“对象模型”、“特殊方法”与“魔法方法”，并以 Go 语言作对比，强调 Python 元对象协议的可扩展性。",
+      "keyConcepts": [
+        "特殊方法与序列协议（__len__、__getitem__）",
+        "运算符重载与数值类型（Decimal、Fraction、NumPy）",
+        "Python 数据模型（对象模型）",
+        "元对象协议（Metaobject Protocol）",
+        "协议即接口：语言核心构件的 API"
+      ],
+      "prerequisites": [
+        "Python 类与实例的基本语法",
+        "内置序列类型（list、tuple、str）的使用",
+        "特殊方法（双下划线方法）的初步认识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "自定义容器无法被 len() 与 for 循环使用",
+          "symptom": "自定义的容器类实例调用 len(obj) 抛出 TypeError，for 循环遍历时报“not iterable”，方括号取值 obj[i] 也失败。",
+          "rootCause": "类未实现 __len__、__getitem__ 等特殊方法，Python 数据模型无法识别其为序列，解释器不会为其提供长度、迭代与索引协议支持。"
+        },
+        {
+          "title": "自定义数值类型不支持 a + b 与 a += b",
+          "symptom": "自定义数值类执行 a + b 报 TypeError，执行 a += b 时未调用自定义逻辑而是直接覆盖引用，反向运算 1 + a 同样失败。",
+          "rootCause": "只实现了部分运算符方法，缺少 __add__、__radd__、__iadd__ 等，运算符重载协议不完整，解释器无法完成中缀、反向与增量赋值运算的分派。"
+        }
+      ],
+      "sourceAnchor": "p.57-59",
+      "tags": [
+        "Python",
+        "数据模型",
+        "特殊方法",
+        "元对象协议",
+        "运算符重载",
+        "延伸阅读"
+      ]
+    },
+    {
+      "id": "python.2-1-a03abf",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.1 本章新增内容",
+      "title": "第 2 章 丰富的序列 / 2.1 本章新增内容",
+      "summary": "本节介绍《流畅的 Python》第 2 版第 2 章的主要更新：新增 2.6 节，首次引入 Python 3.10 的模式匹配；补充序列内部机制图表、容器序列与扁平序列的对比、list 与 tuple 的性能和存储特点，以及含可变元素元组的注意事项；具名元组话题移至 5.3 节。同时给出内置序列类型概览：容器序列（list、tuple、collections.deque）存放对象引用，可容纳不同类型项；扁平序列（str、bytes、array.array）在自身内存中直接存储值，仅容纳单一简单类型。",
+      "keyConcepts": [
+        "容器序列与扁平序列的区分",
+        "序列存放引用与存放值的差异",
+        "list 与 tuple 的性能和存储特点",
+        "含可变元素的元组陷阱",
+        "Python 3.10 模式匹配",
+        "内置序列类型概览"
+      ],
+      "prerequisites": [
+        "Python 3 基础语法",
+        "列表与元组的基本使用",
+        "对象引用与可变性概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "元组内可变元素被意外修改",
+          "symptom": "以元组作为字典键或集合元素时抛出 TypeError: unhashable type，或元组中嵌套的列表被修改后，依赖该元组不变性的缓存与索引结果出现错乱。",
+          "rootCause": "元组本身不可变，但只保证其持有的引用不变；若元组内含 list 等可变对象，该对象内容仍可原地修改，导致元组的哈希值语义被破坏，且违反调用方对不可变性的假设。"
+        },
+        {
+          "title": "扁平序列与容器序列误用导致类型错误",
+          "symptom": "对 bytes 或 array.array 执行元素赋值或拼接不同类型数据时抛出 TypeError，或对 str 使用 append 等方法报 AttributeError。",
+          "rootCause": "扁平序列在自身内存中直接存储单一类型的值而非对象引用，不支持存放任意类型项，也不具备容器序列的可变操作接口；开发者按 list 的语义使用扁平序列即触发错误。"
+        }
+      ],
+      "sourceAnchor": "p.61-61",
+      "tags": [
+        "Python",
+        "序列类型",
+        "容器序列",
+        "扁平序列",
+        "元组",
+        "模式匹配"
+      ]
+    },
+    {
+      "id": "python.2-2-998634",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.2 内置序列类型概览",
+      "title": "内置序列类型概览：容器序列与扁平序列、可变与不可变",
+      "summary": "本节按两个维度对 Python 内置序列分类：一是容器序列（list、tuple、collections.deque）与扁平序列（str、bytes、array.array），前者存放对象引用，后者在自身内存中直接存储原始机器值，因而更紧凑；二是可变序列（list、bytearray、array.array、deque）与不可变序列（tuple、str、bytes），可变序列继承不可变序列的全部方法并额外增加修改方法。内置序列并非 Sequence/MutableSequence 的真实子类，而是通过注册成为虚拟子类，因此 issubclass 检查返回 True。",
+      "keyConcepts": [
+        "容器序列与扁平序列的内存布局差异",
+        "可变序列与不可变序列的方法继承关系",
+        "Python 对象内存标头（ob_refcnt、ob_type、ob_fval）",
+        "Sequence 与 MutableSequence 抽象基类的虚拟子类注册",
+        "扁平序列的紧凑存储与原始机器值限制"
+      ],
+      "prerequisites": [
+        "Python 基本数据类型（list、tuple、str、bytes）的使用",
+        "对象引用与值语义的基本理解",
+        "面向对象继承与抽象基类的初步概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "大数组内存占用远超预期",
+          "symptom": "用 tuple 或 list 存放数百万个 float 时进程内存暴涨，远超 8 字节/元素的理论值，甚至触发 MemoryError。",
+          "rootCause": "容器序列只存引用，每个 float 都是独立 Python 对象，需额外承担对象标头（引用计数、类型指针等）与指针本身的开销；应改用 array.array 等扁平序列直接存储原始机器值。"
+        },
+        {
+          "title": "修改元组内可变元素导致意外副作用",
+          "symptom": "以 tuple 作为字典键或缓存标识后，其内部嵌套的 list 被修改，导致哈希结果变化或缓存命中错误数据。",
+          "rootCause": "tuple 本身不可变，但只保证其持有的引用不变，被引用对象仍可变；含可变元素的元组不具备真正的不可变语义，不能安全用作哈希键。"
+        },
+        {
+          "title": "对不可变序列调用修改方法抛出 AttributeError",
+          "symptom": "对 str 或 tuple 调用 append、extend 等方法时报 AttributeError，或对 bytes 做原地拼接时性能极差。",
+          "rootCause": "不可变序列未实现 MutableSequence 的修改方法，每次“修改”都产生新对象；混淆了可变与不可变序列的接口差异，应改用 list 或 bytearray。"
+        }
+      ],
+      "sourceAnchor": "p.61-63",
+      "tags": [
+        "Python",
+        "序列类型",
+        "容器序列",
+        "扁平序列",
+        "可变性",
+        "抽象基类",
+        "内存布局"
+      ]
+    },
+    {
+      "id": "python.2-3-60a737",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.3 列表推导式和生成器表达式",
+      "title": "列表推导式与生成器表达式",
+      "summary": "本节讲解 Python 中快速构建序列的两种语法：列表推导式与生成器表达式。列表推导式以方括号书写，能在一行内完成筛选与转换，可读性优于 map/filter 组合，并支持多重 for 子句计算笛卡儿积；生成器表达式改用圆括号，遵循迭代器协议逐项产出，内存占用更小，适合填充元组、数组等非列表序列。Python 3 中推导式的循环变量局限于局部作用域，但海象运算符赋值的变量在推导式外仍可访问。",
+      "keyConcepts": [
+        "列表推导式（list comprehension）",
+        "生成器表达式（generator expression）",
+        "推导式的局部作用域",
+        "海象运算符 := 的作用域",
+        "笛卡儿积的多重 for 子句",
+        "迭代器协议与惰性求值"
+      ],
+      "prerequisites": [
+        "Python 基础语法与 for 循环",
+        "可迭代对象与迭代器协议",
+        "内置函数 ord、map、filter、lambda",
+        "列表与元组等序列类型的基本操作"
+      ],
+      "typicalProblems": [
+        {
+          "title": "推导式循环变量泄漏导致外部变量被覆盖",
+          "symptom": "在 Python 2 中执行 codes = [ord(x) for x in x] 后，外部变量 x 被覆盖为字符串最后一个字符，后续依赖 x 的代码得到错误结果。",
+          "rootCause": "Python 2 的列表推导式不创建独立作用域，for 子句中的循环变量直接写入外层命名空间；Python 3 已改为局部作用域，迁移旧代码或跨版本运行时需注意此差异。"
+        },
+        {
+          "title": "用列表推导式仅为副作用执行代码造成内存浪费",
+          "symptom": "代码中写出 [print(x) for x in data] 或 [func(x) for x in data] 只为执行副作用，结果列表被丢弃，大数据量时内存占用陡增甚至 OOM。",
+          "rootCause": "列表推导式会完整构建并保留结果列表，即使调用方从不使用该列表；仅需副作用时应改用普通 for 循环，需要惰性求值时应改用生成器表达式。"
+        },
+        {
+          "title": "生成器表达式被多次消费导致结果为空",
+          "symptom": "gen = (ord(c) for c in symbols) 后先调用 sum(gen) 再调用 list(gen)，第二次得到空列表，统计结果与预期不符。",
+          "rootCause": "生成器表达式是单次消费的迭代器，第一次遍历耗尽后即处于终止状态，再次迭代不会重新产出元素；需要重复使用时必须重新创建生成器或改用列表推导式。"
+        }
+      ],
+      "sourceAnchor": "p.64-69",
+      "tags": [
+        "Python",
+        "序列类型",
+        "列表推导式",
+        "生成器表达式",
+        "作用域",
+        "惰性求值"
+      ]
+    },
+    {
+      "id": "python.2-4-dfbc96",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.4 元组不仅仅是不可变列表",
+      "title": "元组不仅仅是不可变列表：记录、拆包与不可变性边界",
+      "summary": "本节澄清了元组的双重角色：既可作为没有字段名的记录使用（项的位置决定字段含义，配合拆包与 % 格式化读取），也可作为不可变列表使用（意图清晰、内存更省、编译器可优化字面量）。同时强调元组的不可变性仅作用于其持有的引用，若引用可变对象（如列表），元组的值仍会变化，从而不可哈希、不能作字典键或集合元素；并对比了 list 与 tuple 的方法差异，如元组缺少 __reversed__ 等就地修改方法。",
+      "keyConcepts": [
+        "元组用作记录（位置即字段语义）",
+        "元组拆包与虚拟变量 _",
+        "元组的不可变性仅针对引用",
+        "可哈希性与 fixed 检测",
+        "元组与列表的性能差异（常量折叠、tuple(t) 不复制、内存布局）",
+        "list 与 tuple 的方法/属性差异"
+      ],
+      "prerequisites": [
+        "Python 基本序列类型（list、str）",
+        "可迭代对象与 for 循环",
+        "字符串格式化运算符 %",
+        "对象引用与可变/不可变对象的概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "含可变项的元组作字典键导致 TypeError",
+          "symptom": "把形如 (10, 'alpha', [1, 2]) 的元组用作 dict 的键或放入 set 时，抛出 TypeError: unhashable type: 'list'，程序在构建缓存索引时中断。",
+          "rootCause": "元组的不可变性只保证其内部引用不被替换，但引用指向的列表仍可被原地修改（如 b[-1].append(99)），导致元组的值发生变化；哈希要求对象值终身不变，因此含可变项的元组不可哈希，不能作为字典键或集合元素。"
+        },
+        {
+          "title": "误把元组当记录排序破坏字段语义",
+          "symptom": "对存放记录的元组（如 ('Tokyo', 2003, 32450, 0.66, 8014)）调用 sorted 或按索引重排后，后续按位置拆包得到的 city、year、pop 等字段全部错位，输出数据张冠李戴。",
+          "rootCause": "把元组当作记录使用时，项的位置决定字段含义，项数固定且顺序有意义；一旦按值排序或重排，字段与位置的对应关系被破坏，拆包赋值便映射到错误的语义上。"
+        }
+      ],
+      "sourceAnchor": "p.70-76",
+      "tags": [
+        "python",
+        "序列类型",
+        "元组",
+        "拆包",
+        "不可变性",
+        "可哈希性",
+        "性能优化"
+      ]
+    },
+    {
+      "id": "python.2-5-c76267",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.5 序列和可迭代对象拆包",
+      "title": "序列和可迭代对象拆包",
+      "summary": "拆包让 Python 开发者无需通过索引逐个提取元素，从而降低出错概率。拆包的目标可以是任何可迭代对象，包括不支持下标访问的迭代器，唯一要求是每次产出一项供接收变量使用。除并行赋值、交换变量、函数调用时用 * 展开实参外，Python 3 还支持用带星号的变量捕获剩余项（位置任意但只能有一个），并允许在函数调用与列表、元组、集合字面量中多次使用 *。嵌套结构只要形状匹配也能递归拆包，常用于处理记录中内嵌的坐标对等复合字段。",
+      "keyConcepts": [
+        "并行赋值（parallel assignment）",
+        "星号表达式捕获剩余项",
+        "函数调用中的 * 实参展开",
+        "PEP 448 拆包泛化",
+        "嵌套拆包",
+        "用 _ 忽略不需要的项"
+      ],
+      "prerequisites": [
+        "Python 基础语法与赋值语句",
+        "元组与列表等序列类型",
+        "可迭代对象与迭代器协议",
+        "函数定义与位置参数"
+      ],
+      "typicalProblems": [
+        {
+          "title": "星号变量捕获结果类型误判导致后续索引报错",
+          "symptom": "执行 a, b, *rest = range(5) 后对 rest 使用 rest[0] 正常，但把 rest 传给期望元组的代码或对其做不可变假设时抛出 TypeError，或在 rest 为空时访问 rest[0] 触发 IndexError。",
+          "rootCause": "带星号的变量始终被赋值为列表而非元组，即使只捕获到一项或零项；开发者误以为它与其余元素类型一致，未处理空列表边界。"
+        },
+        {
+          "title": "拆包项数与目标变量数不匹配",
+          "symptom": "对 os.path.split 之外的可迭代对象执行 a, b = some_iterable 时抛出 ValueError: too many values to unpack 或 not enough values to unpack。",
+          "rootCause": "拆包要求接收端变量数量与可迭代对象产出的项数严格相等（除非使用一个星号变量），而迭代器长度在运行时才确定，调用方对数据形状做了错误假设。"
+        },
+        {
+          "title": "对生成器重复拆包得到空结果",
+          "symptom": "先执行 first, second = gen 再执行 rest = list(gen)，发现 rest 为空，数据似乎丢失。",
+          "rootCause": "生成器等一次性迭代器在首次拆包时已被消费殆尽，拆包本身不缓存元素，再次迭代只能得到剩余（此处为零）项。"
+        }
+      ],
+      "sourceAnchor": "p.77-79",
+      "tags": [
+        "Python",
+        "拆包",
+        "可迭代对象",
+        "PEP 448",
+        "序列"
+      ]
+    },
+    {
+      "id": "python.2-6-703b42",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.6 序列模式匹配",
+      "title": "序列模式匹配（match/case 与序列析构）",
+      "summary": "本节介绍 Python 3.10 引入的 PEP 634 结构化模式匹配，重点讲解 match/case 在序列上的应用。序列模式可写成列表或元组（二者等价），匹配需满足三个条件：匹配对象是序列、项数相等、对应项（含嵌套项）相互匹配。模式支持通配符 _、as 绑定、类型约束（如 str(name)）以及 if 卫语句。str、bytes、bytearray 在 match 中被视为原子值而非序列，迭代器也不会被析构。相比 C 语言 switch，match/case 支持析构这一高级拆包形式，可替代冗长的 if/elif 链。",
+      "keyConcepts": [
+        "match/case 结构化模式匹配",
+        "序列析构（destructuring）",
+        "通配符 _ 与 as 绑定",
+        "卫语句（guard clause）",
+        "类型约束模式 str(name)/float(lat)",
+        "str/bytes 被视为原子值"
+      ],
+      "prerequisites": [
+        "Python 基础语法与序列类型（list/tuple）",
+        "可迭代对象拆包赋值",
+        "Python 3.10 及以上版本环境"
+      ],
+      "typicalProblems": [
+        {
+          "title": "字符串被误当作序列匹配",
+          "symptom": "用 match 处理电话号码或命令字符串时，case ['1', *rest] 之类的模式无法按预期匹配，或意外落入错误分支。",
+          "rootCause": "match 将 str、bytes、bytearray 视为原子值而非序列，不会逐字符析构；需先用 tuple(phone) 显式转换再匹配。"
+        },
+        {
+          "title": "迭代器无法被模式析构",
+          "symptom": "对生成器或迭代器对象使用序列模式匹配时始终不匹配，落入默认分支。",
+          "rootCause": "模式匹配只析构序列（collections.abc.Sequence 子类），不析构迭代器等非序列可迭代对象，需先转为 list 或 tuple。"
+        },
+        {
+          "title": "元组单元素拆包漏写逗号",
+          "symptom": "写 [record] = query_returning_single_row() 或 (record,) 时行为异常，变量得到的是整个结果而非单条记录。",
+          "rootCause": "单元素元组必须带尾随逗号，漏写逗号使 (record) 退化为普通括号表达式，导致拆包语义错误且难以察觉。"
+        }
+      ],
+      "sourceAnchor": "p.80-89",
+      "tags": [
+        "python",
+        "pattern-matching",
+        "match-case",
+        "序列拆包",
+        "PEP634",
+        "Python3.10"
+      ]
+    },
+    {
+      "id": "python.2-7-02a7fc",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.7 切片",
+      "title": "流畅的 Python 第 2 章 2.7 切片",
+      "summary": "本节系统讲解 Python 序列切片的高级用法：切片与区间排除最后一项的约定及其长度计算、拆分便利性；s[a:b:c] 步距与负步距反向切片；切片对象 slice(a,b,c) 的命名复用（如解析定宽发票文本）；多维切片与省略号 ... 在 NumPy 等扩展类型中的语义；以及通过切片赋值与 del 就地修改可变序列。核心是理解 seq[start:stop:step] 实际调用 seq.__getitem__(slice(start, stop, step))。",
+      "keyConcepts": [
+        "切片排除最后一项的约定与 stop-start 长度计算",
+        "步距切片 s[a:b:c] 与负步距反转",
+        "切片对象 slice(a, b, c) 及命名切片",
+        "__getitem__ 接收 slice 对象与多维索引元组",
+        "省略号 Ellipsis 在多维切片中的快捷语义",
+        "切片赋值与 del 就地修改可变序列"
+      ],
+      "prerequisites": [
+        "Python 序列类型基础（list、tuple、str）",
+        "索引与下标运算符 [] 的基本使用",
+        "可变对象与不可变对象的区别",
+        "特殊方法 __getitem__ 的基本概念"
+      ],
+      "typicalProblems": [
+        {
+          "title": "负步距切片结果为空或与预期相反",
+          "symptom": "对序列执行 s[2:5:-1] 或 s[5:2:-1] 时得到空列表或顺序与预期不符，误以为切片方向由起止索引大小决定。",
+          "rootCause": "负步距时切片从 start 向 stop 反向遍历，需满足 start > stop 才有元素；若 start 小于 stop 则直接返回空序列，且省略端点时的默认值随步距符号变化（正步距默认 0 与 len，负步距默认 len-1 与 -len-1）。"
+        },
+        {
+          "title": "定宽文本解析中切片错位导致字段串列",
+          "symptom": "解析定宽发票或日志时，商品描述与单价字段互相粘连或截断，输出列对不齐，且修改列宽后错误扩散到多处硬编码数字。",
+          "rootCause": "代码中散布大量硬编码的 s[40:52] 之类魔法数字，列边界与数据实际宽度不一致且难以统一维护；应改用命名 slice 对象集中定义边界，避免重复且晦涩的数字切片。"
+        },
+        {
+          "title": "对切片赋值时长度不匹配引发意外扩容",
+          "symptom": "执行 lst[1:3] = [x] 后列表长度减少，或 lst[1:2] = [a, b, c] 后列表被插入多项，与“替换等长元素”的直觉不符。",
+          "rootCause": "切片赋值不是逐元素覆盖，而是用右侧可迭代对象整体替换被切出的片段，左右长度无需相等，序列长度随之变化；若误用步距切片赋值（如 lst[::2] = ...），还要求右侧长度与被替换项数严格相等，否则抛出 ValueError。"
+        }
+      ],
+      "sourceAnchor": "p.90-93",
+      "tags": [
+        "python",
+        "序列",
+        "切片",
+        "slice对象",
+        "省略号",
+        "NumPy",
+        "流畅的Python"
+      ]
+    },
+    {
+      "id": "python.2-8-052ad5",
+      "bookId": "python-python-48a8e2",
+      "bookTitle": "流畅的 Python",
+      "domain": "python",
+      "chapterPath": "第 2 章 丰富的序列 / 2.8 使用 + 和  处理序列",
+      "title": "第 2 章 丰富的序列 / 2.8 使用 + 和 * 处理序列",
+      "summary": "本节讲解序列的拼接与重复运算：+ 与 * 总是创建新对象而不修改操作数，且 + 要求两侧为同类型序列。重点剖析用 * 初始化嵌套列表的陷阱——[['_']*3]*3 会让三行共享同一内层列表引用，应改用列表推导式。随后讨论增量赋值 += 与 *=：可变序列实现 __iadd__/__imul__ 时原地修改、对象身份不变，不可变序列则生成新对象；并以元组内嵌列表的 t[2] += [50,60] 谜题说明“不可变”仅指顶层结构，操作既修改了列表又抛出 TypeError。",
+      "keyConcepts": [
+        "序列拼接 + 与重复 * 返回新对象",
+        "同类型序列约束与不可变序列拼接开销",
+        "嵌套列表初始化：列表推导式 vs 引用共享",
+        "增量赋值 __iadd__ / __imul__ 与就地修改",
+        "可变与不可变序列在 += 上的行为差异",
+        "元组“不可变”的边界：内层可变对象仍可被修改"
+      ],
+      "prerequisites": [
+        "Python 基础语法与列表、元组、字符串等内置序列类型",
+        "切片与切片赋值的基本用法",
+        "可迭代对象与迭代协议的概念",
+        "对象引用、id() 与可变/不可变对象的基本认识"
+      ],
+      "typicalProblems": [
+        {
+          "title": "用 * 初始化二维棋盘导致整行联动",
+          "symptom": "执行 weird_board = [['_'] * 3] * 3 后修改 weird_board[1][2] = 'O'，结果三行同一列全部变成 'O'，与预期的只改一行不符。",
+          "rootCause": "* 运算符复制的是对象引用而非对象本身，外层列表的三个元素指向同一个内层列表对象，因此对任一行的原地修改都会在所有行上可见；应改用 [['_'] * 3 for _ in range(3)] 让每次迭代创建独立的内层列表。"
+        },
+        {
+          "title": "切片赋值传入标量引发 TypeError",
+          "symptom": "执行 l[2:5] = 100 时抛出 TypeError: can only assign an iterable，程序中断。",
+          "rootCause": "切片赋值的目标是一段位置区间，右值必须提供可迭代对象以便逐项替换，即使只赋一个值也要写成 [100]；直接赋整数标量不满足迭代协议，解释器无法确定替换项数。"
+        },
+        {
+          "title": "循环中对不可变序列反复 += 造成性能退化",
+          "symptom": "在循环里对元组或大字符串反复执行 t += item，运行时间随长度呈平方级增长，内存占用飙升。",
+          "rootCause": "元组等不可变序列未实现就地修改语义，每次 += 都等价于 a = a + b，需复制整个已有序列再创建新对象；字符串虽在 CPython 中有预留空间优化，但其他不可变序列无此待遇，应改用 list 累积后一次性转换。"
+        }
+      ],
+      "sourceAnchor": "p.94-99",
+      "tags": [
+        "Python",
+        "序列",
+        "运算符重载",
+        "可变对象",
+        "引用语义",
+        "流畅的Python"
+      ]
+    }
+  ]
+}

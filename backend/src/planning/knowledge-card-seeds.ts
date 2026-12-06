@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type Database from 'better-sqlite3'
 import { buildKnowledgeCardSearchText, type KnowledgeCard } from './knowledge-card-repository.js'
 
@@ -325,17 +327,46 @@ const SEED_BOOKS: SeedBook[] = [
   },
 ]
 
-export function ensureSeededKnowledgeCards(db: Database.Database): { seeded: boolean; books: number; cards: number } {
-  const countRow = db.prepare('SELECT COUNT(*) as total FROM knowledge_cards').get() as { total: number } | undefined
-  if ((countRow?.total ?? 0) > 0) {
-    const booksRow = db.prepare('SELECT COUNT(*) as total FROM knowledge_books').get() as { total: number } | undefined
-    return { seeded: false, books: booksRow?.total ?? 0, cards: countRow?.total ?? 0 }
-  }
+function resolveBundlesDir(): string | null {
+  const candidates = [
+    resolve(process.cwd(), '../scripts/knowledge-extract/bundles'),
+    resolve(process.cwd(), 'scripts/knowledge-extract/bundles'),
+    resolve(import.meta.dirname ?? process.cwd(), '../../../scripts/knowledge-extract/bundles'),
+  ]
+  return candidates.find((dir) => existsSync(dir)) ?? null
+}
 
+interface ExtractedBundleFile {
+  book?: {
+    id?: string
+    title?: string
+    domain?: string
+    author?: string
+    sourceType?: string
+    sourcePath?: string
+    version?: string
+  }
+  cards?: Array<{
+    id: string
+    bookId?: string
+    bookTitle?: string
+    domain?: string
+    chapterPath: string
+    title: string
+    summary: string
+    keyConcepts?: string[]
+    prerequisites?: string[]
+    typicalProblems?: Array<{ title: string; symptom: string; rootCause: string }>
+    sourceAnchor?: string
+    tags?: string[]
+  }>
+}
+
+export function ensureSeededKnowledgeCards(db: Database.Database): { seeded: boolean; books: number; cards: number } {
   const now = new Date().toISOString()
   const upsertBookStmt = db.prepare(`
     INSERT INTO knowledge_books(id, title, domain, author, source_type, source_path, version, card_count, metadata_json, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'book', 'builtin://s3-seeds', '1.0', ?, '{}', ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       domain = excluded.domain,
@@ -367,41 +398,118 @@ export function ensureSeededKnowledgeCards(db: Database.Database): { seeded: boo
       updated_at = excluded.updated_at
   `)
 
-  let totalCards = 0
-  db.transaction(() => {
-    for (const book of SEED_BOOKS) {
-      upsertBookStmt.run(book.id, book.title, book.domain, book.author, book.cards.length, now, now)
-      for (const c of book.cards) {
-        const fullCard: KnowledgeCard = {
-          ...c,
-          bookId: book.id,
-          bookTitle: book.title,
-          domain: book.domain,
+  let seededAny = false
+  const countRow = db.prepare('SELECT COUNT(*) as total FROM knowledge_cards').get() as { total: number } | undefined
+
+  if ((countRow?.total ?? 0) === 0) {
+    db.transaction(() => {
+      for (const book of SEED_BOOKS) {
+        upsertBookStmt.run(book.id, book.title, book.domain, book.author, 'book', 'builtin://s3-seeds', '1.0', book.cards.length, now, now)
+        for (const c of book.cards) {
+          const fullCard: KnowledgeCard = {
+            ...c,
+            bookId: book.id,
+            bookTitle: book.title,
+            domain: book.domain,
+          }
+          const searchText = buildKnowledgeCardSearchText(fullCard)
+          const contentHash = createHash('sha256').update(`${fullCard.id}|${searchText}`).digest('hex')
+          upsertCardStmt.run(
+            fullCard.id,
+            book.id,
+            book.title,
+            book.domain,
+            fullCard.chapterPath,
+            fullCard.title,
+            fullCard.summary,
+            JSON.stringify(fullCard.keyConcepts),
+            JSON.stringify(fullCard.prerequisites),
+            JSON.stringify(fullCard.typicalProblems),
+            fullCard.sourceAnchor,
+            JSON.stringify(fullCard.tags),
+            searchText,
+            contentHash,
+            now,
+            now,
+          )
         }
-        const searchText = buildKnowledgeCardSearchText(fullCard)
-        const contentHash = createHash('sha256').update(`${fullCard.id}|${searchText}`).digest('hex')
-        upsertCardStmt.run(
-          fullCard.id,
-          book.id,
-          book.title,
-          book.domain,
-          fullCard.chapterPath,
-          fullCard.title,
-          fullCard.summary,
-          JSON.stringify(fullCard.keyConcepts),
-          JSON.stringify(fullCard.prerequisites),
-          JSON.stringify(fullCard.typicalProblems),
-          fullCard.sourceAnchor,
-          JSON.stringify(fullCard.tags),
-          searchText,
-          contentHash,
-          now,
-          now,
-        )
-        totalCards += 1
+      }
+    })()
+    seededAny = true
+  }
+
+  // Also idempotently hydrate any pre-extracted textbook bundles (e.g. for 2C4G cloud deployments)
+  const bundlesDir = resolveBundlesDir()
+  if (bundlesDir) {
+    const existingBookIds = new Set(
+      (db.prepare('SELECT id FROM knowledge_books').all() as Array<{ id: string }>).map((r) => r.id),
+    )
+    const files = readdirSync(bundlesDir).filter((f) => f.endsWith('.json')).sort()
+    for (const file of files) {
+      try {
+        const parsed = JSON.parse(readFileSync(resolve(bundlesDir, file), 'utf-8')) as ExtractedBundleFile
+        const book = parsed.book
+        const cards = parsed.cards ?? []
+        if (!book?.id || !book.title || !cards.length || existingBookIds.has(book.id)) continue
+        db.transaction(() => {
+          upsertBookStmt.run(
+            book.id,
+            book.title,
+            book.domain || 'system_design',
+            book.author || '',
+            book.sourceType || 'book',
+            book.sourcePath || `bundles://${file}`,
+            book.version || '1.0',
+            cards.length,
+            now,
+            now,
+          )
+          for (const c of cards) {
+            const fullCard: KnowledgeCard = {
+              id: c.id,
+              bookId: book.id!,
+              bookTitle: book.title!,
+              domain: c.domain || book.domain || 'system_design',
+              chapterPath: c.chapterPath,
+              title: c.title,
+              summary: c.summary,
+              keyConcepts: c.keyConcepts ?? [],
+              prerequisites: c.prerequisites ?? [],
+              typicalProblems: c.typicalProblems ?? [],
+              sourceAnchor: c.sourceAnchor ?? '',
+              tags: c.tags ?? [],
+            }
+            const searchText = buildKnowledgeCardSearchText(fullCard)
+            const contentHash = createHash('sha256').update(`${fullCard.id}|${searchText}`).digest('hex')
+            upsertCardStmt.run(
+              fullCard.id,
+              book.id,
+              book.title,
+              fullCard.domain,
+              fullCard.chapterPath,
+              fullCard.title,
+              fullCard.summary,
+              JSON.stringify(fullCard.keyConcepts),
+              JSON.stringify(fullCard.prerequisites),
+              JSON.stringify(fullCard.typicalProblems),
+              fullCard.sourceAnchor,
+              JSON.stringify(fullCard.tags),
+              searchText,
+              contentHash,
+              now,
+              now,
+            )
+          }
+        })()
+        existingBookIds.add(book.id)
+        seededAny = true
+      } catch {
+        // skip malformed bundle
       }
     }
-  })()
+  }
 
-  return { seeded: true, books: SEED_BOOKS.length, cards: totalCards }
+  const finalBooks = (db.prepare('SELECT COUNT(*) as total FROM knowledge_books').get() as { total: number } | undefined)?.total ?? 0
+  const finalCards = (db.prepare('SELECT COUNT(*) as total FROM knowledge_cards').get() as { total: number } | undefined)?.total ?? 0
+  return { seeded: seededAny, books: finalBooks, cards: finalCards }
 }
