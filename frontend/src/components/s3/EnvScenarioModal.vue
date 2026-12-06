@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ZhihuShowcaseScenario } from '@/api/zhihuService'
+import { createEnvBuild, streamEnvBuild } from '@/api/caseWorkspaceService'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from './BentoTelemetryPanel.vue'
 
 const props = defineProps<{
@@ -10,11 +11,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'select', scenarioId: string): void
+  (e: 'launched-custom', payload: { workspaceRunId: string; title: string }): void
 }>()
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const previewId = ref<string>(props.activeScenarioId || 'scenario-a-singleflight')
 const phase = ref<'before' | 'after'>('before')
+const customGoalInput = ref('')
+const buildingCustom = ref(false)
+const customBuildPhases = ref<string[]>([])
+const customBuildError = ref<string | null>(null)
+let buildAbort: AbortController | null = null
 
 const selectedScenario = computed(
   () => props.scenarios.find((s) => s.scenarioId === previewId.value) ?? props.scenarios[0] ?? null,
@@ -166,7 +173,47 @@ onMounted(() => {
   }
 })
 
+async function handleCustomEnvBuild() {
+  const text = customGoalInput.value.trim()
+  if (!text || buildingCustom.value) return
+  buildAbort?.abort()
+  buildAbort = new AbortController()
+  buildingCustom.value = true
+  customBuildError.value = null
+  customBuildPhases.value = ['正在提交自定义目标至 be/env-tutor 模板构建服务…']
+  try {
+    const created = await createEnvBuild({
+      customSource: { kind: 'pasted_markdown', title: text.slice(0, 48), content: text },
+    })
+    await streamEnvBuild(
+      created.buildJobId,
+      (envelope) => {
+        if (envelope.event === 'phase' && typeof envelope.payload.label === 'string') {
+          customBuildPhases.value = [...customBuildPhases.value, `✓ ${envelope.payload.label}`]
+        } else if (envelope.event === 'completed' && typeof envelope.payload.workspaceRunId === 'string') {
+          const selection = envelope.payload.selection as { title?: string } | undefined
+          emit('launched-custom', {
+            workspaceRunId: envelope.payload.workspaceRunId,
+            title: selection?.title || text.slice(0, 40),
+          })
+          close()
+        } else if (envelope.event === 'failed') {
+          customBuildError.value = typeof envelope.payload.message === 'string' ? envelope.payload.message : '模板构建失败'
+        }
+      },
+      buildAbort.signal,
+    )
+  } catch (err) {
+    if (!buildAbort.signal.aborted) {
+      customBuildError.value = err instanceof Error ? err.message : '构建请求失败'
+    }
+  } finally {
+    buildingCustom.value = false
+  }
+}
+
 onBeforeUnmount(() => {
+  buildAbort?.abort()
   const dialog = dialogRef.value
   if (dialog) dialog.removeEventListener('click', handleBackdropFallback)
 })
@@ -229,6 +276,28 @@ defineExpose({ open, close })
     </div>
 
     <BentoTelemetryPanel :payload="currentPreviewTelemetry" compact />
+
+    <div class="custom-build-box">
+      <div class="cb-head">
+        <strong>🎯 自定义学习目标动态构建（已接入 <code>be/env-tutor</code> 模板引擎）</strong>
+        <span class="cb-hint">支持 Python 测试 / Python 列表 / Go 表格驱动测试 / Linux Bash 日志统计</span>
+      </div>
+      <form class="cb-form" @submit.prevent="handleCustomEnvBuild">
+        <input
+          v-model="customGoalInput"
+          type="text"
+          placeholder="输入目标，例如：学习 Linux bash 日志文件统计与 grep，或 Python 列表切片可变性…"
+          :disabled="buildingCustom"
+        />
+        <button type="submit" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" :disabled="buildingCustom || !customGoalInput.trim()">
+          {{ buildingCustom ? '构建预检中…' : '🚀 动态构建并进入沙箱' }}
+        </button>
+      </form>
+      <div v-if="customBuildPhases.length" class="cb-phases">
+        <span v-for="(p, idx) in customBuildPhases" :key="idx" class="cb-phase-pill">{{ p }}</span>
+      </div>
+      <div v-if="customBuildError" class="cb-error">{{ customBuildError }}</div>
+    </div>
   </dialog>
 </template>
 
@@ -328,5 +397,65 @@ defineExpose({ open, close })
 .phase-tabs {
   display: flex;
   gap: 7px;
+}
+
+.custom-build-box {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f3f6ff 0%, #eefaf5 100%);
+  border: 1px solid #cdd8ff;
+}
+
+.cb-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+
+.cb-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cb-form {
+  display: flex;
+  gap: 8px;
+}
+
+.cb-form input {
+  flex: 1;
+  padding: 8px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 12.5px;
+}
+
+.cb-phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cb-phase-pill {
+  font-size: 11px;
+  font-family: var(--mono);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #c5ceff;
+  color: var(--indigo-deep);
+}
+
+.cb-error {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--coral);
 }
 </style>

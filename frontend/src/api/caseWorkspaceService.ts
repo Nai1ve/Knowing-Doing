@@ -1,4 +1,4 @@
-import { ApiError, apiClient } from './client'
+import { ApiError, apiClient, emitApiAuthRedirect } from './client'
 import type { ProductCaseGenerationJob, ProductCaseInput, ProductLearningCase, ProductWorkspaceCompletion, ProductWorkspaceSummary, ProductWorkspaceTutorHistory } from '@/types/product'
 import { createClientId } from '@/utils/client-id'
 
@@ -32,3 +32,57 @@ export async function executeWorkspace(workspaceRunId: string, command: string, 
 }
 export function resetWorkspace(workspaceRunId: string): Promise<ProductWorkspaceSummary> { return request(`/product/workspace-runs/${encodeURIComponent(workspaceRunId)}/reset`, { method: 'POST' }) }
 export function endWorkspace(workspaceRunId: string): Promise<ProductWorkspaceSummary> { return request(`/product/workspace-runs/${encodeURIComponent(workspaceRunId)}/end`, { method: 'POST' }) }
+
+export interface EnvBuildCreateInput {
+  planUnitId?: string
+  experimentIntent?: { nodeId: string; title: string; objective: string; suggestedRuntime?: string }
+  customSource?: { kind: 'pasted_markdown'; title?: string; content: string }
+}
+
+export function createEnvBuild(input: EnvBuildCreateInput): Promise<{ buildJobId: string; cacheHit: boolean }> {
+  return request('/product/env-builds', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export async function streamEnvBuild(
+  buildJobId: string,
+  onEvent: (envelope: { event: string; payload: Record<string, unknown> }) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? '/api'}/product/env-builds/${encodeURIComponent(buildJobId)}/stream`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'text/event-stream', 'X-Learner-Id': learnerId() },
+    signal,
+  })
+  if (!response.ok || !response.body) {
+    const text = await response.text().catch(() => '')
+    let payload: unknown
+    try { payload = JSON.parse(text) } catch { payload = text }
+    emitApiAuthRedirect(payload)
+    throw new Error(`环境构建进度连接失败：${response.status}`)
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const consume = (chunk: string) => {
+    buffer += chunk
+    const parts = buffer.split(/\r?\n\r?\n/)
+    buffer = parts.pop() ?? ''
+    for (const part of parts) {
+      const data = part.split(/\r?\n/).find((line) => line.startsWith('data:'))?.slice(5).trim()
+      if (!data) continue
+      try {
+        const parsed = JSON.parse(data) as { event?: string; payload?: Record<string, unknown> }
+        if (parsed.event && parsed.payload) onEvent({ event: parsed.event, payload: parsed.payload })
+      } catch {
+        // ignore keepalive frames
+      }
+    }
+  }
+  while (true) {
+    const result = await reader.read()
+    if (result.done) break
+    consume(decoder.decode(result.value, { stream: true }))
+  }
+  if (buffer.trim()) consume('\n\n')
+}

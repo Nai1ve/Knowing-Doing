@@ -18,6 +18,7 @@ import ZhidaModal from '@/components/s3/ZhidaModal.vue'
 import EnvScenarioModal from '@/components/s3/EnvScenarioModal.vue'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from '@/components/s3/BentoTelemetryPanel.vue'
 import LiveSensingTutor from '@/components/s3/LiveSensingTutor.vue'
+import S3InteractiveTerminal from '@/components/s3/S3InteractiveTerminal.vue'
 
 const router = useRouter()
 const s3 = useS3JourneyStore()
@@ -186,7 +187,9 @@ const scenarioContextForZhida = computed(() =>
   visibleArticles.value.map((a) => `《${a.title}》(${a.author}): ${a.excerpt.slice(0, 180)}`).join('\n'),
 )
 
-const isSingleflight = computed(() => activeScenario.value.scenarioId === 'scenario-a-singleflight')
+const customWorkspaceTitle = ref<string | null>(null)
+const isSingleflight = computed(() => activeScenario.value.scenarioId === 'scenario-a-singleflight' && !customWorkspaceTitle.value)
+const verificationCommand = computed(() => workspace.value?.case.spec?.verification.commands[0] || 'pytest -q')
 
 async function loadShowcase() {
   try {
@@ -240,6 +243,7 @@ function backToIntro() {
 }
 
 async function switchScenario(scenarioId: string) {
+  customWorkspaceTitle.value = null
   s3.setActiveScenario(scenarioId)
   latestTelemetry.value = null
   latestAssertions.value = []
@@ -247,6 +251,31 @@ async function switchScenario(scenarioId: string) {
   latestPassedAll.value = false
   if (s3.labStage === 'workbench') {
     await provisionWorkspaceForActiveScenario()
+  }
+}
+
+async function handleLaunchedCustom(payload: { workspaceRunId: string; title: string }) {
+  customWorkspaceTitle.value = payload.title
+  s3.setLabStage('workbench')
+  latestTelemetry.value = null
+  latestAssertions.value = []
+  latestTerminalLog.value = ''
+  latestPassedAll.value = false
+  launching.value = true
+  errorBanner.value = null
+  try {
+    const ws = await getWorkspaceRun(payload.workspaceRunId)
+    workspace.value = ws
+    const starter = ws.files.find((f) => !f.path.toLowerCase().endsWith('.md')) ?? ws.files[0]
+    if (starter) {
+      selectedFilePath.value = starter.path
+      editorContent.value = starter.content
+    }
+    statusText.value = `已载入动态构建沙箱 (${ws.workspace.templateKey}) · 点击右侧按钮执行 ${ws.case.spec?.verification.commands[0] || '验证命令'}`
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : '加载自定义工作区失败'
+  } finally {
+    launching.value = false
   }
 }
 
@@ -440,7 +469,8 @@ async function runVerification() {
       )
     }
 
-    const res = await executeWorkspace(workspace.value.workspace.id, 'pytest -q')
+    const cmd = verificationCommand.value
+    const res = await executeWorkspace(workspace.value.workspace.id, cmd)
     workspace.value = res.workspace
     const passed = res.execution.status === 'succeeded' || res.workspace.completion?.status === 'verified'
     const stdout = res.execution.stdout || ''
@@ -449,12 +479,12 @@ async function runVerification() {
 
     latestTelemetry.value = built.telemetry
     latestAssertions.value = built.assertions
-    latestTerminalLog.value = `$ pytest -q\n${stdout}${stderr ? `\n${stderr}` : ''}`.trim()
+    latestTerminalLog.value = `$ ${cmd}\n${stdout}${stderr ? `\n${stderr}` : ''}`.trim()
     latestPassedAll.value = passed
 
     statusText.value = passed
-      ? '通关成功 · 真实沙箱 pytest -q 全部通过！'
-      : '复现完成 · pytest -q 检测到故障断言失败，请根据右侧 Tutor 引导修改代码'
+      ? `通关成功 · 真实沙箱 ${cmd} 全部通过！`
+      : `复现完成 · ${cmd} 检测到故障断言失败，请根据右侧 Tutor 引导修改代码`
 
     const primaryArticle = visibleArticles.value[0]
     const recorded = s3.recordRun({
@@ -648,8 +678,8 @@ onMounted(async () => {
       <div class="center-stage">
         <div class="problem-strip">
           <div>
-            <h2>{{ activeScenario.labTitle }}</h2>
-            <p>验收目标：<strong>{{ activeScenario.verifierTarget }}</strong></p>
+            <h2>{{ customWorkspaceTitle || activeScenario.labTitle }}</h2>
+            <p>验收目标：<strong>{{ workspace?.case.spec?.learningGoal || activeScenario.verifierTarget }}</strong></p>
           </div>
           <div class="strip-actions">
             <button type="button" class="s3-btn s3-btn-zhihu s3-btn-sm s3-btn-pill" @click="zhidaModalRef?.open()">
@@ -723,10 +753,15 @@ onMounted(async () => {
               :disabled="running || launching"
               @click="runVerification"
             >
-              {{ running ? '⏳ 沙箱压测执行中…' : '▶ 运行实测验证 (pytest -q)' }}
+              {{ running ? '⏳ 沙箱压测执行中…' : `▶ 运行实测验证 (${verificationCommand})` }}
             </button>
           </div>
         </section>
+
+        <S3InteractiveTerminal
+          :workspace-run-id="workspace?.workspace.id ?? null"
+          :default-command="verificationCommand"
+        />
 
         <!-- BEAT 3: ON-DEMAND RESULTS (Hidden until first run!) -->
         <section v-if="latestTelemetry" class="s3-glass-card results-reveal">
@@ -781,6 +816,7 @@ onMounted(async () => {
       :scenarios="scenarios"
       :active-scenario-id="activeScenario.scenarioId"
       @select="switchScenario"
+      @launched-custom="handleLaunchedCustom"
     />
   </div>
 </template>

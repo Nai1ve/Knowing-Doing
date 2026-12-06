@@ -28,6 +28,7 @@ export default defineConfig({
       '/api/product': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:3001',
         changeOrigin: true,
+        ws: true,
       },
     },
   },

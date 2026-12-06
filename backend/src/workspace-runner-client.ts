@@ -154,6 +154,9 @@ export class LocalSubprocessWorkspaceRunnerClient implements WorkspaceRunnerClie
     } else if (trimmed === 'go test ./...') {
       bin = 'go'
       args = ['test', './...']
+    } else if (trimmed === 'bash check.sh') {
+      bin = 'bash'
+      args = ['check.sh']
     } else {
       return {
         runnerExecutionId: `local-exec-${randomUUID()}`,
@@ -265,4 +268,10 @@ export class FallbackWorkspaceRunnerClient implements WorkspaceRunnerClient {
   execute(runnerRunId: string, command: string, clientRequestId: string) { return this.targetFor(runnerRunId).execute(runnerRunId, command, clientRequestId) }
   reset(runnerRunId: string, files: RunnerFileInput[]) { return this.targetFor(runnerRunId).reset(runnerRunId, files) }
   end(runnerRunId: string) { return this.targetFor(runnerRunId).end(runnerRunId) }
+  openTerminal(runnerRunId: string): WebSocket {
+    if (!runnerRunId.startsWith('local-') && this.primary.openTerminal) {
+      return this.primary.openTerminal(runnerRunId)
+    }
+    throw new WorkspaceRunnerError('terminal_not_available', '本地子进程降级模式暂不支持容器 PTY，启动 Docker workspace-runner 后即可使用交互终端', false)
+  }
 }
