@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Settings2, RotateCcw, Sun, Moon, LogIn, LogOut } from 'lucide-vue-next'
+import { Sun, Moon, LogIn, LogOut } from 'lucide-vue-next'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 import { useAuthStore } from '@/stores/auth'
 
@@ -127,13 +127,6 @@ async function handleLogout() {
     oauthBusy.value = false
   }
 }
-
-function handleReset() {
-  s3.resetJourney()
-  if (routeName.value !== 'overview') {
-    void router.push({ name: 'overview' })
-  }
-}
 </script>
 
 <template>
@@ -162,16 +155,6 @@ function handleReset() {
 
     <div class="header-actions">
       <span v-if="oauthNotice" class="oauth-notice">{{ oauthNotice }}</span>
-
-      <span
-        class="status-chip"
-        :class="{
-          verified: s3.honestyStatus === 'independent_verified',
-          guided: s3.honestyStatus === 'guided_completed',
-        }"
-      >
-        {{ s3.honestyLabel }}
-      </span>
 
       <button
         type="button"
@@ -207,15 +190,6 @@ function handleReset() {
       >
         <LogIn :size="13" aria-hidden="true" />
         <span>知乎登录</span>
-      </button>
-
-      <RouterLink :to="{ name: 'settings' }" class="header-icon-btn" title="连接与设置" aria-label="连接与设置">
-        <Settings2 :size="14" aria-hidden="true" />
-      </RouterLink>
-
-      <button type="button" class="header-btn" title="重置当前实验状态" @click="handleReset">
-        <RotateCcw :size="12" aria-hidden="true" />
-        <span class="hide-narrow">重置</span>
       </button>
     </div>
   </header>
