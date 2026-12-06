@@ -3,6 +3,10 @@ services:
     image: mysql:8.4
     container_name: zhixing-lab-mysql
     restart: unless-stopped
+    command:
+      - "--innodb-buffer-pool-size=128M"
+      - "--performance-schema=OFF"
+      - "--max-connections=30"
     env_file:
       - /home/ubuntu/knowing-doing-data/mysql.env
     ports:
@@ -17,6 +21,7 @@ services:
       start_period: 30s
 
   workspace-runner:
+    profiles: ["full-docker"]
     image: zhixing-workspace-runner:server
     container_name: zhixing-workspace-runner
     restart: unless-stopped
@@ -36,6 +41,7 @@ services:
       retries: 20
 
   case-builder-agent:
+    profiles: ["full-docker"]
     image: zhixing-case-builder-agent:server
     container_name: zhixing-case-builder-agent
     restart: unless-stopped

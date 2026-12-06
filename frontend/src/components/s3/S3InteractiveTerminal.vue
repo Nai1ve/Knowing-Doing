@@ -8,7 +8,10 @@ const props = defineProps<{
 
 const expanded = ref(false)
 const status = ref<'idle' | 'connecting' | 'connected' | 'closed'>('idle')
-const statusReason = ref<string>('点击「连接容器交互终端」开启 WebSocket PTY（需 Docker workspace-runner 运行中）')
+const statusReason = ref<string>('当前使用预构建极速沙箱（<150ms），后续部署高配主机可无缝启用 Docker 容器 PTY 终端')
+function stripAnsi(text: string): string {
+  return text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+}
 const outputLog = ref('')
 const commandInput = ref('')
 const recordedCommands = ref<Array<{ command: string; exitCode: number }>>([])
@@ -66,7 +69,7 @@ function connect() {
             statusReason.value = msg.reason || '容器交互终端已关闭（本地子进程降级模式启动 Docker Runner 后可用）'
           }
         } else if (msg.type === 'output' && typeof msg.data === 'string') {
-          outputLog.value += msg.data
+          outputLog.value += stripAnsi(msg.data)
           if (outputLog.value.length > 40000) outputLog.value = outputLog.value.slice(-40000)
           scrollOutput()
         } else if (msg.type === 'command_recorded' && typeof msg.command === 'string') {
@@ -119,7 +122,7 @@ onBeforeUnmount(() => disconnect())
   <section v-if="workspaceRunId" class="s3-glass-card terminal-card">
     <div class="term-head">
       <div class="term-title-wrap">
-        <span class="term-badge" :class="status">{{ status === 'connected' ? 'PTY 已连接' : '交互终端 · be/env-tutor' }}</span>
+        <span class="term-badge" :class="status">{{ status === 'connected' ? 'Docker PTY 已连接' : '极速预构建沙箱 · 可扩展 Docker' }}</span>
         <span class="term-reason">{{ statusReason }}</span>
       </div>
       <div class="term-actions">

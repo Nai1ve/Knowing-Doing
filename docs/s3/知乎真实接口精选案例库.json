@@ -325,6 +325,114 @@
           "retrievedAt": "2026-12-05T15:20:28.416Z"
         }
       ]
+    },
+    {
+      "scenarioId": "case-ai-structured-output",
+      "act": "第二幕 / AI 工程师觉醒实测节点",
+      "labTitle": "LLM Structured Output 契约校验与 1 轮自愈修复",
+      "baguEssence": "生产级大模型接口绝不能裸调 json.loads()：必须剥离 Markdown 代码围栏、强制 JSON Schema 字段与数值范围校验，并在格式漂移时带错误反馈触发 1 轮自动修复重试。",
+      "verifierTarget": "脏 JSON 围栏剥离 + confidence 越界拦截 + 1 轮自动修复重试 100% 通过",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "3005561672522203951",
+          "contentType": "Article",
+          "title": "理解--剧本策划流水线 - 知乎",
+          "author": "GZalex",
+          "url": "https://zhuanlan.zhihu.com/p/2111778696289961546",
+          "excerpt": "节点 / 对比维度 原版用户消息 优化版用户消息 工程收益 **L3 是否保留 <idea>** 保留原始 <idea> **移除 <idea>**，仅依赖 L1 锁定结果 省 Token，避免原始粗糙点子干扰已锁定的 L1 主题与 L2 弧光 L3 <upstream> 层级 连续两个同名 <upstream> 明确标注 <upstream layer=\"L1\"> 与 <upstream layer=\"L2\"> 与系统提示词中“引用 L2 角色”的指令精准对应，降低寻址歧义 L3 角色白名单 隐含在冗长的 L2 JSON 中 在 <constraints> 中显式抽出：[\"陈默\", \"林岸\", \"阿澜\"] 防止模型把 L2 not",
+          "voteUpCount": 180,
+          "authorityLevel": "4",
+          "rankingScore": 1.8717134,
+          "query": "大模型 JSON 结构化输出 Schema",
+          "rank": 1,
+          "retrievedAt": "2026-12-06T03:48:15.926Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-288187717703052513",
+          "contentType": "Article",
+          "title": "LLM-04-输出-结构化输出 - 知乎",
+          "author": "垚思慕雪山茶",
+          "url": "https://zhuanlan.zhihu.com/p/2109648859593036473",
+          "excerpt": "json_schema 的结构 三个必须理解的点： ・name：schema 的名字，随便起，仅用于标识 ・strict: true：字段一个不多一个不少 ・additionalProperties: false：禁止模型自由发挥加字段——这条不写，模型经常给你加一个 notes 信封层：哪个键必填、哪个能删（2026-11-26 实测） 先看清层级，后面才不容易混： 真正的“返回值定义”只存在于 ⑥，前面五个都是把模板送去服务端的包装，模型输出里一个都不会出现。 逐个删字段实测的结果（qwen3.8-flash、compatible-mode/v1）： 键 性质 删/改之后 干什么用的 response_format 固定键名 不",
+          "voteUpCount": 155,
+          "authorityLevel": "4",
+          "rankingScore": 1.8528459,
+          "query": "大模型 JSON 结构化输出 Schema",
+          "rank": 2,
+          "retrievedAt": "2026-12-06T03:48:15.926Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "317337024745947387",
+          "contentType": "Article",
+          "title": "拒绝“玩具”AI:用Rust构建工业级智能体系统 - 知乎",
+          "author": "鱼XueTr",
+          "url": "https://zhuanlan.zhihu.com/p/2108818818504058805",
+          "excerpt": "现在市面上的Coze、Dify这类平台，把做AI原型的门槛压得极低。你花几小时拖一拖界面，就能拿出一个看起来完全能用的产品。 真要往生产环境推，你很快会撞上一堵硬墙。 第一个问题是黑盒集成难，你要把这套AI系统塞进公司存量的Java、Go微服务体系里，过程极其痛苦。 第二个问题是逻辑膨胀后完全不可维护，拖曳出来的连线一旦变多，很快就成了没人看得懂的意大利面代码，没人敢随便改。 最严重的问题是性能跟不上，生产环境的流量峰值根本不是原型阶段的小流量能比的。 低代码原型撑不住生产级的高并发请求 Python做AI原型好用但不适合生产后端 Python在AI领域的生态优势没人能比，Pydantic这类库做数据定义和验证非常顺手。搞研究做实验",
+          "voteUpCount": 130,
+          "authorityLevel": "4",
+          "rankingScore": 1.8500471,
+          "query": "大模型 JSON 结构化输出 Schema",
+          "rank": 3,
+          "retrievedAt": "2026-12-06T03:48:15.926Z"
+        }
+      ]
+    },
+    {
+      "scenarioId": "case-embedded-ringbuffer",
+      "act": "第二幕 / 嵌入式工程师觉醒实测节点",
+      "labTitle": "高频传感器 SPSC 零拷贝无锁 RingBuffer 边界修复",
+      "baguEssence": "嵌入式高频中断采样中动态内存分配与互斥锁会导致抖动或死锁；固定 2 的幂次容量 RingBuffer 通过单调读写指针与位掩码索引实现零拷贝，且满队列必须安全拒绝防止覆盖未读帧。",
+      "verifierTarget": "10,000 帧回绕零丢包 + 满队拒绝不覆盖未读数据 + 零动态扩容",
+      "articles": [
+        {
+          "provider": "zhihu",
+          "externalId": "-8847575227538628475",
+          "contentType": "Article",
+          "title": "【C++】面试常问的环形缓冲区,一定要懂! - 知乎",
+          "author": "竹一",
+          "url": "https://zhuanlan.zhihu.com/p/2080502918013268791",
+          "excerpt": "面试官问：\"如果用 C++ 实现一个高性能的队列，你打算怎么做？\" 你可能会想到 vector、deque、queue…… 。但最优雅的答案，往往是一个平平无奇的家伙 —— 环形缓冲区（Ring Buffer / Circular Buffer）。 环形缓冲区是操作系统内核、网络协议栈、音频驱动、日志系统里使用很高的数据结构，也是常问的面试题。这篇文章从原理到代码，把它一次讲透。 01｜普通队列，有什么问题？ 用数组当队列，会怎样呢？ ・push_back 追加数据很爽，但 pop_front 之后，数组头部空出一块，后面的数据必须「整体前移」，一次 O (n) 的搬移 ・不用 vector 而用 deque？它是分段连续的，头尾都",
+          "voteUpCount": 180,
+          "authorityLevel": "4",
+          "rankingScore": 1.6439636,
+          "query": "环形缓冲区 RingBuffer 无锁",
+          "rank": 1,
+          "retrievedAt": "2026-12-06T03:48:16.728Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-103586402255686764",
+          "contentType": "Article",
+          "title": "c/c++我一个线程一直往文件中写入数据,一个线程一直读取数据如何确保数据同步? - 知乎",
+          "author": "废柴",
+          "url": "https://www.zhihu.com/question/14325720944/answer/2024435999967573802",
+          "excerpt": "当你为了追求极致性能而选择 mmap 时，如果再用 std::shared_mutex（读写锁）去同步，这就好比“买了一台法拉利，却在早高峰的二环里开”——mmap 带来的纳秒级零拷贝优势，会被内核态频繁的锁竞争、上下文切换（微秒级）彻底抵消掉。 你担心的“读操作拿不到锁（饥饿问题）”也是完全存在的。在高频写入下，写锁的不断抢占很容易让读线程饿死。 针对这种“单生产者-单消费者（SPSC） + 高频 + 零拷贝”的场景，工业界有非常成熟且优雅的无锁（Lock-Free）解决方案。我们把你面临的两个核心问题（高频同步、安全销毁）拆开来解决。 一、 解决高频数据同步：无锁环形缓冲区 (SPSC Lock-Free Ring Buffer",
+          "voteUpCount": 155,
+          "authorityLevel": "4",
+          "rankingScore": 1.5937363,
+          "query": "环形缓冲区 RingBuffer 无锁",
+          "rank": 2,
+          "retrievedAt": "2026-12-06T03:48:16.728Z"
+        },
+        {
+          "provider": "zhihu",
+          "externalId": "-2573800867458679713",
+          "contentType": "Article",
+          "title": "《Developing High-Frequency Trading Systems》第九章Java & JVM——从 GC 地狱到微秒级 HFT 系统 - 知乎",
+          "author": "明赫佐希",
+          "url": "https://zhuanlan.zhihu.com/p/2013572827975025799",
+          "excerpt": "6.2 线程核心绑定 核心原则：热点路径线程绑定到专属CPU核心，避免上下文切换； 架构适配：线程需运行在同一NUMA域，共享内存缓存，避免跨NUMA边界的性能损耗； 工具/库： Linux：isolcpu隔离核心，taskset限制线程核心范围，htop手动绑定。 IRunnable command = new IRunnable() { @Override public void run() { // 从预分配列表获取空闲核心锁 Affinity.acquireLock(true); s_log.info(\"Cpu Lock:\" + Affinity.getCpu()); s_log.info(\"Core Assignment:",
+          "voteUpCount": 130,
+          "authorityLevel": "4",
+          "rankingScore": 1.5884382,
+          "query": "环形缓冲区 RingBuffer 无锁",
+          "rank": 3,
+          "retrievedAt": "2026-12-06T03:48:16.728Z"
+        }
+      ]
     }
   ]
 }

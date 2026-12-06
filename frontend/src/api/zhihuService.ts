@@ -64,11 +64,33 @@ export interface ZhihuShowcaseArticle {
   retrievedAt: string
 }
 
+export interface ZhihuShowcaseTelemetrySpec {
+  card1Label: string
+  failBefore: string
+  failAfter: string
+  passAfter: string
+  failSub: string
+  passSub: string
+  card2Label: string
+  latBefore: string
+  latFail: string
+  latPass: string
+}
+
+export interface ZhihuShowcaseCodeSenseHint {
+  pattern: string
+  missingPattern?: string
+  nudgeTitle: string
+  nudgeBody: string
+}
+
 export interface ZhihuShowcaseScenario {
   scenarioId: string
   act: string
   domain: string
-  domainKey: 'redis' | 'mysql' | 'kafka' | 'linux_shell'
+  domainKey: 'redis' | 'mysql' | 'kafka' | 'linux_shell' | 'ai' | 'embedded'
+  jobTrack?: 'base' | 'software' | 'ai' | 'embedded'
+  runeId?: string
   featured: boolean
   labTitle: string
   baguEssence: string
@@ -78,6 +100,10 @@ export interface ZhihuShowcaseScenario {
   environmentKey: string
   starterFilePath: string
   starterPreview: string
+  skeletonCode?: string
+  referenceCode?: string
+  codeSenseHint?: ZhihuShowcaseCodeSenseHint
+  telemetrySpec?: ZhihuShowcaseTelemetrySpec
   articles: ZhihuShowcaseArticle[]
 }
 
@@ -178,6 +204,105 @@ export async function streamZhidaAnswer(
     }
   }
 
+  while (true) {
+    const result = await reader.read()
+    if (result.done) break
+    consume(decoder.decode(result.value, { stream: true }))
+  }
+  if (buffer.trim()) consume('\n\n')
+  return full
+}
+
+export interface S3JourneyArtifactResponse {
+  practiceRunId: string
+  fileDiffs: Array<{ id: string; path: string; diff: string; linesAdded: number; linesRemoved: number; createdAt: string }>
+  verifications: Array<{ id: string; passed: boolean; content: string; createdAt: string }>
+  reflections: Array<{ id: string; content: string; createdAt: string }>
+  tutorTurnsCount: number
+}
+
+export function getS3PracticeJourney(runId: string): Promise<S3JourneyArtifactResponse> {
+  return request<S3JourneyArtifactResponse>(`/product/practice-runs/${encodeURIComponent(runId)}/s3-journey`)
+}
+
+export function saveS3Reflection(
+  runId: string,
+  content: string,
+  honestyStatus?: string,
+): Promise<{ id: string; content: string; createdAt: string }> {
+  return request(`/product/practice-runs/${encodeURIComponent(runId)}/s3-reflection`, {
+    method: 'POST',
+    body: JSON.stringify({ content, ...(honestyStatus ? { honestyStatus } : {}) }),
+  })
+}
+
+export function rewriteS3WritingContent(
+  runId: string,
+  content: string,
+  mode: 'block' | 'humanize' = 'block',
+): Promise<{ rewritten: string; provider: string }> {
+  return request(`/product/practice-runs/${encodeURIComponent(runId)}/s3-writing/rewrite`, {
+    method: 'POST',
+    body: JSON.stringify({ content, mode }),
+  })
+}
+
+export async function streamS3WritingReview(
+  runId: string,
+  payload: {
+    scenarioTitle: string
+    zhihuSourceTitle: string
+    zhihuSourceUrl: string
+    honestyStatus: string
+    runsSummary: string
+  },
+  onEvent: (event: { event: string; payload: Record<string, unknown> }) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const csrfToken = typeof localStorage === 'undefined' ? null : localStorage.getItem('zhixing.csrf-token')
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    'Content-Type': 'application/json',
+    'X-Learner-Id': learnerId(),
+  }
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+
+  const response = await fetch(
+    `${import.meta.env.VITE_API_BASE_URL ?? '/api'}/product/practice-runs/${encodeURIComponent(runId)}/s3-writing/stream`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    },
+  )
+  if (!response.ok || !response.body) {
+    throw new Error(`写作流式生成失败：${response.status}`)
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let full = ''
+
+  const consume = (chunk: string) => {
+    buffer += chunk
+    const parts = buffer.split(/\r?\n\r?\n/)
+    buffer = parts.pop() ?? ''
+    for (const part of parts) {
+      const data = part.split(/\r?\n/).find((line) => line.startsWith('data:'))?.slice(5).trim()
+      if (!data) continue
+      const parsed = JSON.parse(data) as { event?: string; payload?: Record<string, unknown> }
+      if (parsed.event && parsed.payload) {
+        if (parsed.event === 'delta' && typeof parsed.payload.text === 'string') {
+          full += parsed.payload.text
+        } else if (parsed.event === 'completed' && typeof parsed.payload.markdown === 'string' && !full) {
+          full = parsed.payload.markdown
+        }
+        onEvent({ event: parsed.event, payload: parsed.payload })
+      }
+    }
+  }
   while (true) {
     const result = await reader.read()
     if (result.done) break

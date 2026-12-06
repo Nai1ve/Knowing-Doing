@@ -12,12 +12,27 @@ import {
 } from '../zhihu-showcase-cases.js'
 import { learnerId, optionalString, productBody, stringField } from './helpers.js'
 
+export interface S3ModelConfig {
+  modelBaseUrl: string
+  modelApiKey: string
+  modelName: string
+  modelTimeoutMs: number
+}
+
+function stripReasoningTags(raw: string): string {
+  return raw
+    .replace(/<think(?:ing)?>[\s\S]*?<\/(?:think|thinking)>/gi, '')
+    .replace(/<\|(?:thinking|reasoning)[\s\S]*?<\|end(?:thinking|reasoning)\|>/gi, '')
+    .trim()
+}
+
 export function registerZhihuProductRoutes(
   app: FastifyInstance,
   zhihu: ZhihuOpenApiClient,
   repository?: ProductRepository,
   pdfParseEnabled = false,
   caseWorkspaceService?: CaseWorkspaceService,
+  modelConfig?: S3ModelConfig,
 ): void {
   app.get('/api/product/zhihu/status', async (_request, reply) => {
     reply.send({
@@ -251,4 +266,265 @@ export function registerZhihuProductRoutes(
       workspace: summary,
     })
   })
+
+  if (repository) {
+    const assertPracticeOwner = (runId: string, learner: string) => {
+      const run = repository.getPracticeRun(runId)
+      if (!run || run.learnerId !== learner) {
+        throw new LabError('not_found', '实践记录不存在', 404)
+      }
+      return run
+    }
+
+    app.get('/api/product/practice-runs/:runId/s3-journey', async (request, reply) => {
+      const { runId } = request.params as { runId: string }
+      const id = learnerId(request)
+      assertPracticeOwner(runId, id)
+      const artifacts = repository.listArtifacts(runId)
+      const fileDiffs = artifacts
+        .filter((item) => item.kind === 'file_diff')
+        .map((item) => ({
+          id: item.id,
+          path: typeof item.metadata.path === 'string' ? item.metadata.path : 'src/main.py',
+          diff: item.content,
+          linesAdded: Number(item.metadata.linesAdded ?? 0),
+          linesRemoved: Number(item.metadata.linesRemoved ?? 0),
+          createdAt: item.createdAt,
+        }))
+      const verifications = artifacts
+        .filter((item) => item.kind === 'verifier_result')
+        .map((item) => ({
+          id: item.id,
+          passed: Boolean(item.metadata.passed),
+          content: item.content,
+          createdAt: item.createdAt,
+        }))
+      const reflections = artifacts
+        .filter((item) => item.kind === 'external_text' && item.sourceKind === 'user')
+        .map((item) => ({
+          id: item.id,
+          content: item.content,
+          createdAt: item.createdAt,
+        }))
+      const tutorTurnsCount = repository.listTutorTurns(runId).length
+      reply.send({
+        practiceRunId: runId,
+        fileDiffs: fileDiffs.slice(-5),
+        verifications: verifications.slice(-10),
+        reflections: reflections.slice(-10),
+        tutorTurnsCount,
+      })
+    })
+
+    app.post('/api/product/practice-runs/:runId/s3-reflection', async (request, reply) => {
+      const { runId } = request.params as { runId: string }
+      const id = learnerId(request)
+      assertPracticeOwner(runId, id)
+      const body = productBody(request)
+      const content = stringField(body, 'content').slice(0, 2000)
+      const honestyStatus = optionalString(body, 'honestyStatus') ?? 'unverified'
+      const artifact = repository.createArtifact({
+        learnerId: id,
+        practiceRunId: runId,
+        kind: 'external_text',
+        sourceKind: 'user',
+        verificationStatus: 'not_applicable',
+        content,
+        metadata: { stage: 's3_reflection', honestyStatus },
+      })
+      reply.code(201).send({
+        id: artifact.id,
+        content: artifact.content,
+        createdAt: artifact.createdAt,
+      })
+    })
+
+    app.post('/api/product/practice-runs/:runId/s3-writing/stream', async (request, reply) => {
+      const { runId } = request.params as { runId: string }
+      const id = learnerId(request)
+      assertPracticeOwner(runId, id)
+      const body = productBody(request)
+      const scenarioTitle = optionalString(body, 'scenarioTitle') ?? '高并发工程实战案例'
+      const zhihuSourceTitle = optionalString(body, 'zhihuSourceTitle') ?? '知乎真实工程专栏'
+      const zhihuSourceUrl = optionalString(body, 'zhihuSourceUrl') ?? ''
+      const honestyStatus = optionalString(body, 'honestyStatus') ?? 'independent_verified'
+      const runsSummary = optionalString(body, 'runsSummary') ?? ''
+
+      const artifacts = repository.listArtifacts(runId)
+      const latestDiff = [...artifacts].reverse().find((item) => item.kind === 'file_diff')
+      const reflections = artifacts
+        .filter((item) => item.kind === 'external_text' && item.sourceKind === 'user')
+        .map((item) => item.content)
+
+      const writer = createFastifySseWriter(reply)
+      const buildFallbackMarkdown = () => {
+        const diffExcerpt = latestDiff ? `\n\n关键手写改动（\`${String(latestDiff.metadata.path ?? 'src')}\`）：新增 ${Number(latestDiff.metadata.linesAdded ?? 0)} 行，删除 ${Number(latestDiff.metadata.linesRemoved ?? 0)} 行 [diff]。` : ''
+        const reflectionExcerpt = reflections.length ? `\n\n本次亲手排查后的核心感悟：「${reflections[reflections.length - 1]}」 [感悟]。` : ''
+        return [
+          `## 1. 为什么背过八股，还是踩了「${scenarioTitle}」的坑？`,
+          `在真实沙箱复现中，常规写法在边界/高并发窗口期直接暴露故障。实测记录：${runsSummary || '初始基线断言失败，触发线上典型故障'} [1]。`,
+          `## 2. 核心代码修复与真实沙箱验证`,
+          `结合知乎社区一线实践《${zhihuSourceTitle}》 [zhihu]，完成核心边界修复并重跑测试通过（诚实状态：${honestyStatus}）。${diffExcerpt}`,
+          `## 3. 工程边界复盘与可迁移方法`,
+          `计算机八股本质上是前人线上故障后的最优工程解。只有亲手复现失败、看到真实指标收敛，才能真正内化。${reflectionExcerpt}`,
+        ].join('\n\n')
+      }
+
+      try {
+        writer.phase({ phase: 'collect_runs', label: '读取第一幕真实沙箱压测与断言记录', progress: 0.2 })
+        writer.phase({ phase: 'collect_diff', label: latestDiff ? `提取真实代码 Diff (${String(latestDiff.metadata.path ?? '')})` : '整理代码修复上下文', progress: 0.45 })
+        writer.phase({ phase: 'collect_reflection', label: reflections.length ? `融合 ${reflections.length} 条用户破局感悟与知乎原帖` : '融合知乎原帖出处', progress: 0.65 })
+
+        if (!modelConfig?.modelBaseUrl || !modelConfig?.modelApiKey) {
+          const fallback = buildFallbackMarkdown()
+          writer.delta(fallback)
+          writer.completed({ markdown: fallback, provider: 'fallback' })
+          return
+        }
+
+        writer.phase({ phase: 'generating', label: 'DeepSeek 正在基于真实 Diff 与感悟流式撰写复盘', progress: 0.85 })
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), Math.min(modelConfig.modelTimeoutMs || 45_000, 45_000))
+        let raw = ''
+        let emitted = ''
+        try {
+          const response = await fetch(`${modelConfig.modelBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${modelConfig.modelApiKey}`,
+            },
+            body: JSON.stringify({
+              model: modelConfig.modelName,
+              temperature: 0.25,
+              max_tokens: 1400,
+              stream: true,
+              thinking: { type: 'disabled' },
+              messages: [
+                {
+                  role: 'system',
+                  content:
+                    '你是知行平台的技术复盘写作助手。请以第一人称工程师口吻，基于用户本次真实的沙箱运行数据、真实代码 Diff、用户自己的破局感悟与知乎原帖，写一篇可直接发在知乎的高质量实测复盘（约 550~850 字）。\n' +
+                    '严格要求：\n' +
+                    '1. 必须恰好输出 3 个二级标题（`## 1. ...`、`## 2. ...`、`## 3. ...`），结构紧凑、说人话、杜绝空话套话；\n' +
+                    '2. 绝对禁止编造未发生的数字或指标；\n' +
+                    '3. 在引用运行数据时加上 `[1]`，引用代码改动时加上 `[diff]`，引用用户感悟时加上 `[感悟]`，引用知乎原帖原理时加上 `[zhihu]`。',
+                },
+                {
+                  role: 'user',
+                  content: JSON.stringify({
+                    scenarioTitle,
+                    honestyStatus,
+                    runsSummary,
+                    zhihuSource: { title: zhihuSourceTitle, url: zhihuSourceUrl },
+                    realCodeDiff: latestDiff ? latestDiff.content.slice(0, 1800) : null,
+                    learnerReflections: reflections.slice(-3),
+                  }),
+                },
+              ],
+            }),
+          })
+          if (!response.ok || !response.body) {
+            throw new Error(`HTTP ${response.status}`)
+          }
+          const reader = response.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          const consumeLine = (line: string) => {
+            if (!line.startsWith('data:')) return
+            const data = line.slice(5).trim()
+            if (!data || data === '[DONE]') return
+            try {
+              const payload = JSON.parse(data) as { choices?: Array<{ delta?: { content?: unknown } }> }
+              const piece = payload.choices?.[0]?.delta?.content
+              if (typeof piece !== 'string') return
+              raw += piece
+              const cleaned = stripReasoningTags(raw)
+              if (cleaned.length > emitted.length && cleaned.startsWith(emitted)) {
+                const delta = cleaned.slice(emitted.length)
+                emitted = cleaned
+                writer.delta(delta)
+              }
+            } catch {
+              // ignore malformed SSE chunk
+            }
+          }
+          while (true) {
+            const chunk = await reader.read()
+            if (chunk.done) break
+            buffer += decoder.decode(chunk.value, { stream: true })
+            let idx = buffer.indexOf('\n')
+            while (idx >= 0) {
+              consumeLine(buffer.slice(0, idx).replace(/\r$/, ''))
+              buffer = buffer.slice(idx + 1)
+              idx = buffer.indexOf('\n')
+            }
+          }
+          if (buffer.trim()) consumeLine(buffer.trim())
+          const finalMd = stripReasoningTags(raw) || buildFallbackMarkdown()
+          writer.completed({ markdown: finalMd, provider: 'deepseek' })
+        } catch {
+          const fallback = buildFallbackMarkdown()
+          if (!emitted) writer.delta(fallback)
+          writer.completed({ markdown: emitted || fallback, provider: 'fallback' })
+        } finally {
+          clearTimeout(timer)
+        }
+      } finally {
+        writer.close()
+      }
+    })
+
+    app.post('/api/product/practice-runs/:runId/s3-writing/rewrite', async (request, reply) => {
+      const { runId } = request.params as { runId: string }
+      const id = learnerId(request)
+      assertPracticeOwner(runId, id)
+      const body = productBody(request)
+      const content = stringField(body, 'content').slice(0, 3000)
+      const mode = optionalString(body, 'mode') === 'humanize' ? 'humanize' : 'block'
+
+      if (!modelConfig?.modelBaseUrl || !modelConfig?.modelApiKey) {
+        return reply.send({ rewritten: content.replace(/综上所述[，,]?/g, '').replace(/值得注意的是[，,]?/g, ''), provider: 'fallback' })
+      }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 25_000)
+      try {
+        const response = await fetch(`${modelConfig.modelBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${modelConfig.modelApiKey}`,
+          },
+          body: JSON.stringify({
+            model: modelConfig.modelName,
+            temperature: 0.2,
+            max_tokens: 900,
+            stream: false,
+            thinking: { type: 'disabled' },
+            messages: [
+              {
+                role: 'system',
+                content:
+                  mode === 'humanize'
+                    ? '你是资深知乎技术专栏编辑。请去除这段技术复盘的 AI 腔和空话，改成简洁、克制、干货密集的一线工程师口吻。必须原样保留所有 `[1]`、`[2]`、`[diff]`、`[感悟]`、`[zhihu]` 引用标记，不要新增任何未出现的数字。只返回改写后的正文。'
+                    : '你是资深技术编辑。请把这段文字改写得更精准紧凑，突出因果逻辑与工程取舍，必须原样保留所有 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 引用标记。只返回改写后的段落。',
+              },
+              { role: 'user', content },
+            ],
+          }),
+        })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        const json = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> }
+        const rewritten = stripReasoningTags(json.choices?.[0]?.message?.content ?? '') || content
+        reply.send({ rewritten, provider: 'deepseek' })
+      } catch {
+        reply.send({ rewritten: content, provider: 'fallback' })
+      } finally {
+        clearTimeout(timer)
+      }
+    })
+  }
 }

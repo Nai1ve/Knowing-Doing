@@ -19,6 +19,8 @@ export interface TimelineItem {
   chips?: TutorChip[]
 }
 
+import type { ZhihuShowcaseCodeSenseHint } from '@/api/zhihuService'
+
 const props = defineProps<{
   scenarioId: string
   filePath: string
@@ -26,6 +28,7 @@ const props = defineProps<{
   codeContent: string
   referenceCode?: string
   skeletonCode?: string
+  codeSenseHint?: ZhihuShowcaseCodeSenseHint
 }>()
 
 const emit = defineEmits<{
@@ -132,31 +135,37 @@ function onCodeEdited(code: string) {
   sensorText.value = '正在感知编辑器输入…'
   if (editTimer) clearTimeout(editTimer)
   editTimer = setTimeout(() => {
-    const hasInflight = /_?inflight/.test(code)
-    const hasFinally = /finally\s*:|finally\s*\{/.test(code)
-    const hasCleanup = /pop\(|delete\(/.test(code)
-    if (hasInflight && !nudgedInflight) {
+    const hint = props.codeSenseHint
+    const mainPattern = hint?.pattern ? new RegExp(hint.pattern, 'i') : /_?inflight/
+    const missingPattern = hint?.missingPattern ? new RegExp(hint.missingPattern, 'i') : null
+    const matchedMain = mainPattern.test(code)
+    const missingBoundary = missingPattern ? !missingPattern.test(code) : false
+    if (matchedMain && !nudgedInflight) {
       nudgedInflight = true
       pushItem({
         kind: 'trace',
         tone: 'neutral',
-        text: '✏️ 感知编辑 · 检测到你引入了 inflight 并发合并结构',
+        text: `✏️ 感知编辑 · 检测到关键优化结构改动 (${props.filePath})`,
       })
-      if (!hasFinally || !hasCleanup) {
-        sensorMode.value = 'warn'
-        sensorText.value = '感知到 inflight · 提醒检查 finally 异常清理边界'
+      if (missingBoundary || !missingPattern) {
+        sensorMode.value = missingBoundary ? 'warn' : 'ok'
+        sensorText.value = missingBoundary
+          ? `感知到核心改动 · 提醒检查关键边界`
+          : `感知到核心修复结构 · 随时可运行验证`
         pushItem({
           kind: 'nudge',
-          title: '编码实时提醒 · 注意异常清理边界',
-          text: '方向对了！但还没看到 try / finally 清理 inflight 槽位。若首次回源抛错不清理，后续请求会拿到残留的失败 Task 导致雪崩。',
+          title: hint?.nudgeTitle || '编码实时提醒 · 注意异常清理边界',
+          text:
+            hint?.nudgeBody ||
+            '方向对了！但还没看到 try / finally 清理 inflight 槽位。若首次回源抛错不清理，后续请求会拿到残留的失败 Task 导致雪崩。',
           chips: [
-            { label: '👌 明白，我补上 finally 后运行', action: 'ack_focus' },
-            { label: '💡 查知乎直答：异常传播边界', action: 'open_zhida' },
+            { label: '👌 明白，我改完立刻运行验证', action: 'ack_focus' },
+            { label: '💡 查知乎直答核对原理', action: 'open_zhida' },
           ],
         })
       } else {
         sensorMode.value = 'ok'
-        sensorText.value = '感知到完整 inflight + finally 结构 · 随时可运行验证'
+        sensorText.value = '感知到完整边界结构 · 随时可运行验证'
       }
     } else {
       sensorMode.value = 'editing'

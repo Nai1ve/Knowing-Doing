@@ -31,9 +31,9 @@ afterEach(() => {
 })
 
 describe('Zhihu showcase cases & API', () => {
-  it('loads all 6 real Zhihu engineering scenarios with valid CaseSpecs and ReferenceSolutions', () => {
+  it('loads all 8 real Zhihu engineering scenarios with valid CaseSpecs and ReferenceSolutions', () => {
     const scenarios = loadZhihuShowcaseScenarios()
-    expect(scenarios.length).toBe(6)
+    expect(scenarios.length).toBe(8)
     expect(scenarios[0]?.scenarioId).toBe('scenario-a-singleflight')
     for (const scenario of scenarios) {
       expect(scenario.articles.length).toBeGreaterThan(0)
@@ -83,7 +83,7 @@ describe('Zhihu showcase cases & API', () => {
       const listRes = await app.inject({ method: 'GET', url: '/api/product/zhihu/showcase' })
       expect(listRes.statusCode).toBe(200)
       const listBody = listRes.json() as { count: number; scenarios: Array<{ scenarioId: string; articles: Array<{ id?: string }> }> }
-      expect(listBody.count).toBe(6)
+      expect(listBody.count).toBe(8)
       expect(listBody.scenarios[0]?.articles[0]?.id).toBeTruthy()
 
       const launchRes = await app.inject({
@@ -107,7 +107,7 @@ describe('Zhihu showcase cases & API', () => {
     }
   })
 
-  it('runs real pytest -q via LocalSubprocessWorkspaceRunnerClient: starter fails and referenceSolution passes for all 6 scenarios', async () => {
+  it('runs real pytest -q via LocalSubprocessWorkspaceRunnerClient: starter fails and referenceSolution passes for all 8 scenarios', async () => {
     const runner = new LocalSubprocessWorkspaceRunnerClient()
     const scenarios = loadZhihuShowcaseScenarios()
     for (const scenario of scenarios) {

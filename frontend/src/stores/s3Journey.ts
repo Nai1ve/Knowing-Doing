@@ -32,20 +32,24 @@ export interface S3ExecutionEvidence {
 
 export const SCENARIO_TO_RUNE_ID: Record<string, string> = {
   'scenario-a-singleflight': 'B2',
-  'case-linux-oom': 'B3',
-  'case-mysql-index': 'SW1',
+  'case-linux-perf': 'B3',
+  'case-mysql-covering-index': 'SW1',
   'case-redis-bigkey': 'SW2',
   'case-mysql-deadlock': 'SW3',
   'case-kafka-rebalance': 'SW4',
+  'case-ai-structured-output': 'AI1',
+  'case-embedded-ringbuffer': 'EM1',
 }
 
 export const RUNE_TO_SCENARIO_ID: Record<string, string> = {
   B2: 'scenario-a-singleflight',
-  B3: 'case-linux-oom',
-  SW1: 'case-mysql-index',
+  B3: 'case-linux-perf',
+  SW1: 'case-mysql-covering-index',
   SW2: 'case-redis-bigkey',
   SW3: 'case-mysql-deadlock',
   SW4: 'case-kafka-rebalance',
+  AI1: 'case-ai-structured-output',
+  EM1: 'case-embedded-ringbuffer',
 }
 
 export const RUNE_XP_MAP: Record<string, number> = {
@@ -83,6 +87,7 @@ interface PersistedS3State {
   verifiedRunes: string[]
   guidedRunes: string[]
   mockLitRunes: string[]
+  reflections: Array<{ scenarioId: string; content: string; timestamp: string }>
 }
 
 function loadPersisted(): Partial<PersistedS3State> {
@@ -110,6 +115,9 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   const verifiedRunes = ref<string[]>(Array.isArray(initial.verifiedRunes) ? initial.verifiedRunes : [])
   const guidedRunes = ref<string[]>(Array.isArray(initial.guidedRunes) ? initial.guidedRunes : [])
   const mockLitRunes = ref<string[]>(Array.isArray(initial.mockLitRunes) ? initial.mockLitRunes : [])
+  const reflections = ref<Array<{ scenarioId: string; content: string; timestamp: string }>>(
+    Array.isArray(initial.reflections) ? initial.reflections : [],
+  )
 
   function persist() {
     if (typeof window === 'undefined') return
@@ -126,6 +134,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
         verifiedRunes: verifiedRunes.value,
         guidedRunes: guidedRunes.value,
         mockLitRunes: mockLitRunes.value,
+        reflections: reflections.value.slice(-15),
       }
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
     } catch {
@@ -222,6 +231,16 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     persist()
   }
 
+  function addReflection(scenarioId: string, content: string) {
+    const trimmed = content.trim()
+    if (!trimmed) return
+    reflections.value = [
+      ...reflections.value,
+      { scenarioId, content: trimmed, timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }) },
+    ]
+    persist()
+  }
+
   function resetJourney() {
     activeScenarioId.value = 'scenario-a-singleflight'
     labStage.value = 'intro'
@@ -233,6 +252,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     verifiedRunes.value = []
     guidedRunes.value = []
     mockLitRunes.value = []
+    reflections.value = []
     persist()
   }
 
@@ -248,6 +268,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     verifiedRunes,
     guidedRunes,
     mockLitRunes,
+    reflections,
     totalEarnedExp,
     honestyLabel,
     setActiveScenario,
@@ -257,6 +278,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     markUsedReferenceSolution,
     recordRun,
     toggleMockRune,
+    addReflection,
     resetJourney,
   }
 })

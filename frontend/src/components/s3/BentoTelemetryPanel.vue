@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { S3AssertionItem } from '@/stores/s3Journey'
 
 export interface BentoTelemetryPayload {
@@ -21,6 +21,8 @@ const props = withDefaults(
     completionTitle?: string
     completionDesc?: string
     compact?: boolean
+    savingReflection?: boolean
+    reflectionSaved?: boolean
   }>(),
   {
     assertions: () => [],
@@ -29,13 +31,32 @@ const props = withDefaults(
     completionTitle: '',
     completionDesc: '',
     compact: false,
+    savingReflection: false,
+    reflectionSaved: false,
   },
 )
 
 const emit = defineEmits<{
   (e: 'go-writing'): void
   (e: 'go-roadmap'): void
+  (e: 'save-reflection', content: string): void
 }>()
+
+const reflectionText = ref('')
+const QUICK_REFLECTIONS = [
+  '原来光背概念没用，亲手看到并发/边界故障复现才真正理解根因',
+  '边界清理与异常恢复逻辑最容易被忽略，必须靠 Verifier 硬断言兜底',
+  '把实测前后数据写进复盘，比死记八股印象深太多',
+]
+
+function submitReflection(andGoWriting = false) {
+  const val = reflectionText.value.trim()
+  if (val) {
+    emit('save-reflection', val)
+    reflectionText.value = ''
+  }
+  if (andGoWriting) emit('go-writing')
+}
 
 const gradientId = useId()
 
@@ -186,17 +207,48 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
     </details>
 
     <div v-if="!compact && passedAll" class="completion-banner">
-      <div>
-        <strong class="completion-title">{{ completionTitle || '🎉 Verifier 断言全部通过！' }}</strong>
-        <div class="completion-desc">{{ completionDesc }}</div>
+      <div class="completion-top">
+        <div>
+          <strong class="completion-title">{{ completionTitle || '🎉 Verifier 断言全部通过！' }}</strong>
+          <div class="completion-desc">{{ completionDesc }}</div>
+        </div>
+        <div class="completion-actions">
+          <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" @click="submitReflection(true)">
+            ✍ 带着 Diff 与感悟去写知乎复盘 →
+          </button>
+          <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="emit('go-roadmap')">
+            ⚔️ 查看已点亮的职业技能树 →
+          </button>
+        </div>
       </div>
-      <div class="completion-actions">
-        <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" @click="emit('go-writing')">
-          去生成实测复盘回馈知乎 →
-        </button>
-        <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="emit('go-roadmap')">
-          查看已点亮的职业技能树 →
-        </button>
+
+      <div class="reflection-box">
+        <div class="reflection-head">
+          <span>💬 记录一句你的破局感悟 / 体验反馈（将自动收集进右侧证据与写作复盘）</span>
+          <span v-if="reflectionSaved" class="reflection-saved">✓ 已收录到本次实测证据</span>
+        </div>
+        <div class="reflection-chips">
+          <button
+            v-for="pill in QUICK_REFLECTIONS"
+            :key="pill"
+            type="button"
+            class="reflection-chip"
+            @click="reflectionText = pill"
+          >
+            {{ pill }}
+          </button>
+        </div>
+        <form class="reflection-form" @submit.prevent="submitReflection(false)">
+          <input
+            v-model="reflectionText"
+            type="text"
+            placeholder="写下你刚刚踩坑最深的一点、或给本案例的反馈…"
+            :disabled="savingReflection"
+          />
+          <button type="submit" class="s3-btn s3-btn-sm s3-btn-pill" :disabled="savingReflection || !reflectionText.trim()">
+            {{ savingReflection ? '收录中…' : '收录感悟' }}
+          </button>
+        </form>
       </div>
     </div>
   </div>
@@ -464,10 +516,77 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
   border-radius: 14px;
   padding: 14px 16px;
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.completion-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.reflection-box {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.reflection-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #065f46;
+  margin-bottom: 7px;
+}
+
+.reflection-saved {
+  font-size: 11px;
+  color: var(--emerald-deep);
+  background: var(--emerald-soft);
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.reflection-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.reflection-chip {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f0fdf4;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+.reflection-chip:hover {
+  background: #dcfce7;
+}
+
+.reflection-form {
+  display: flex;
+  gap: 8px;
+}
+
+.reflection-form input {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid #a7f3d0;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 12.5px;
 }
 
 .completion-title {

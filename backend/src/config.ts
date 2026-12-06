@@ -48,6 +48,7 @@ export interface LabConfig {
   workspaceRunnerToken: string
   workspaceRunnerTimeoutMs: number
   workspaceRunnerFake: boolean
+  workspaceRunnerMode: 'auto' | 'local' | 'docker'
   workspaceRunnerLocalFallback: boolean
   environmentRuntimeSigningKey: string
   environmentRuntimeReferenceTtlMs: number
@@ -176,7 +177,13 @@ export function loadConfig(): LabConfig {
     workspaceRunnerToken: process.env.WORKSPACE_RUNNER_TOKEN ?? 'development-workspace-runner-token',
     workspaceRunnerTimeoutMs: numberEnv('WORKSPACE_RUNNER_TIMEOUT_MS', 35_000),
     workspaceRunnerFake: process.env.WORKSPACE_RUNNER_FAKE === 'true',
-    workspaceRunnerLocalFallback: process.env.WORKSPACE_RUNNER_LOCAL_FALLBACK === 'true',
+    workspaceRunnerMode:
+      process.env.WORKSPACE_RUNNER_MODE === 'local'
+        ? 'local'
+        : process.env.WORKSPACE_RUNNER_MODE === 'docker'
+          ? 'docker'
+          : 'auto',
+    workspaceRunnerLocalFallback: process.env.WORKSPACE_RUNNER_LOCAL_FALLBACK !== 'false',
     environmentRuntimeSigningKey,
     environmentRuntimeReferenceTtlMs: numberEnv('ENVIRONMENT_RUNTIME_REFERENCE_TTL_MS', 10 * 60_000),
     caseBuilderProvider: process.env.ZHIXING_CASE_BUILDER_PROVIDER === 'model' ? 'model' : 'fixture',

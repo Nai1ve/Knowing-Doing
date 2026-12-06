@@ -18,7 +18,10 @@ const images: Record<string, string> = {
 }
 const maxOutputBytes = 1024 * 1024
 const leaseMs = 30 * 60_000
-const idleMs = 5 * 60_000
+const idleMs = 2 * 60_000
+const maxActiveRuns = Number(process.env.WORKSPACE_MAX_ACTIVE_RUNS ?? 4)
+const containerMemory = process.env.WORKSPACE_CONTAINER_MEMORY ?? '256m'
+const containerCpus = process.env.WORKSPACE_CONTAINER_CPUS ?? '0.5'
 const tmpfsSize = (templateKey: string) => templateKey === 'go-test-v1' ? '128m' : '16m'
 const workspaceSize = (templateKey: string) => templateKey === 'go-test-v1' ? '128m' : '32m'
 
@@ -151,8 +154,12 @@ async function createRun(input: Record<string, unknown>): Promise<{ runnerRunId:
   }
   if (totalBytes > MAX_TOTAL_FILE_BYTES) throw new RunnerError('invalid_file', '工作区文件总大小过大', 422)
   const allowed = new Set(commands.map((item) => String(item).trim())); if (commands.some((item) => !isValidTemplateCommand(templateKey, String(item), allowed))) throw new RunnerError('unsupported_command', '命令不在模板 allowlist 内')
+  const activeRuns = [...runs.values()].filter((item) => !item.ended).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
+  if (activeRuns.length >= maxActiveRuns && activeRuns[0]) {
+    await endRun(activeRuns[0]).catch(() => undefined)
+  }
   const id = randomUUID()
-  const created = await docker(['run', '-d', '--rm', '--name', `zhixing-ws-${id}`, '--network', 'none', '--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', learnerUser, '--tmpfs', `/workspace:rw,exec,nosuid,nodev,mode=0700,uid=10001,gid=10001,size=${workspaceSize(templateKey)}`, '--tmpfs', `/tmp:rw,noexec,nosuid,mode=1777,size=${tmpfsSize(templateKey)}`, '--memory', '512m', '--cpus', '1', '--pids-limit', '128', '--workdir', '/workspace', image, 'tail', '-f', '/dev/null'])
+  const created = await docker(['run', '-d', '--rm', '--name', `zhixing-ws-${id}`, '--network', 'none', '--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', learnerUser, '--tmpfs', `/workspace:rw,exec,nosuid,nodev,mode=0700,uid=10001,gid=10001,size=${workspaceSize(templateKey)}`, '--tmpfs', `/tmp:rw,noexec,nosuid,mode=1777,size=${tmpfsSize(templateKey)}`, '--memory', containerMemory, '--cpus', containerCpus, '--pids-limit', '128', '--workdir', '/workspace', image, 'tail', '-f', '/dev/null'])
   const containerId = created.stdout.trim(); const run: Run = { id, templateKey, containerId, files: new Map(), fileBytes: new Map(), commands: allowed, leaseExpiresAt: Date.now() + leaseMs, lastUsedAt: Date.now(), ended: false }; runs.set(id, run)
   try { await ensureTemplateDirectories(run); for (const item of files) { const file = item as Record<string, unknown>; await writeContainerFile(run, stringField(file, 'path'), file.content as string) } } catch (error) { await endRun(run).catch(() => undefined); throw error }
   return { runnerRunId: id, leaseExpiresAt: new Date(run.leaseExpiresAt).toISOString() }

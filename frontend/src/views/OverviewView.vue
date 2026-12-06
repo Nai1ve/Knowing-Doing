@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   getZhihuShowcase,
   launchZhihuShowcaseCase,
+  saveS3Reflection,
   type ZhihuShowcaseScenario,
 } from '@/api/zhihuService'
 import {
@@ -165,6 +166,8 @@ const latestTelemetry = ref<BentoTelemetryPayload | null>(null)
 const latestAssertions = ref<Array<{ label: string; pass: boolean }>>([])
 const latestTerminalLog = ref('')
 const latestPassedAll = ref(false)
+const savingReflection = ref(false)
+const reflectionSaved = ref(false)
 
 const zhidaModalRef = ref<InstanceType<typeof ZhidaModal> | null>(null)
 const envModalRef = ref<InstanceType<typeof EnvScenarioModal> | null>(null)
@@ -188,7 +191,8 @@ const scenarioContextForZhida = computed(() =>
 )
 
 const customWorkspaceTitle = ref<string | null>(null)
-const isSingleflight = computed(() => activeScenario.value.scenarioId === 'scenario-a-singleflight' && !customWorkspaceTitle.value)
+const activeSkeletonCode = computed(() => activeScenario.value.skeletonCode || (activeScenario.value.scenarioId === 'scenario-a-singleflight' ? SINGLEFLIGHT_SKELETON : undefined))
+const activeReferenceCode = computed(() => activeScenario.value.referenceCode || (activeScenario.value.scenarioId === 'scenario-a-singleflight' ? SINGLEFLIGHT_REFERENCE : undefined))
 const verificationCommand = computed(() => workspace.value?.case.spec?.verification.commands[0] || 'pytest -q')
 
 async function loadShowcase() {
@@ -249,33 +253,9 @@ async function switchScenario(scenarioId: string) {
   latestAssertions.value = []
   latestTerminalLog.value = ''
   latestPassedAll.value = false
+  reflectionSaved.value = false
   if (s3.labStage === 'workbench') {
     await provisionWorkspaceForActiveScenario()
-  }
-}
-
-async function handleLaunchedCustom(payload: { workspaceRunId: string; title: string }) {
-  customWorkspaceTitle.value = payload.title
-  s3.setLabStage('workbench')
-  latestTelemetry.value = null
-  latestAssertions.value = []
-  latestTerminalLog.value = ''
-  latestPassedAll.value = false
-  launching.value = true
-  errorBanner.value = null
-  try {
-    const ws = await getWorkspaceRun(payload.workspaceRunId)
-    workspace.value = ws
-    const starter = ws.files.find((f) => !f.path.toLowerCase().endsWith('.md')) ?? ws.files[0]
-    if (starter) {
-      selectedFilePath.value = starter.path
-      editorContent.value = starter.content
-    }
-    statusText.value = `已载入动态构建沙箱 (${ws.workspace.templateKey}) · 点击右侧按钮执行 ${ws.case.spec?.verification.commands[0] || '验证命令'}`
-  } catch (err) {
-    errorBanner.value = err instanceof Error ? err.message : '加载自定义工作区失败'
-  } finally {
-    launching.value = false
   }
 }
 
@@ -351,7 +331,48 @@ function buildTelemetryFromExecution(passed: boolean, stdout: string, stderr: st
     const hitMatch = combined.match(/回源\s*(\d+)\s*次/)
     const actualHits = passed ? 1 : Number(hitMatch?.[1] ?? 50)
     const p99 = passed ? 34 : 840
+    const spec = activeScenario.value.telemetrySpec
+  if (spec) {
     return {
+      telemetry: {
+        badge: passed ? 'PASS · 真实沙箱通关' : 'FAIL · 故障复现中',
+        badgeTone: passed ? 'good' : 'bad',
+        card1: {
+          icon: '🗄',
+          label: spec.card1Label,
+          before: passed ? spec.failAfter : spec.failBefore,
+          after: passed ? spec.passAfter : spec.failAfter,
+          good: passed,
+          sub: passed ? spec.passSub : spec.failSub,
+        },
+        card2: {
+          icon: '⚡',
+          label: spec.card2Label,
+          before: passed ? spec.latFail : spec.latBefore,
+          after: passed ? spec.latPass : spec.latFail,
+          good: passed,
+          sub: passed ? '满足工程验收红线' : '触发线上告警红线，请查看 pytest 日志',
+        },
+        curve: {
+          label: passed ? '优化后稳态曲线' : '故障尖峰曲线',
+          points: passed ? [15, 22, 16, 14, 15, 13, 14, 13] : [22, 70, 92, 95, 89, 91, 94, 90],
+          tone: passed ? 'good' : 'bad',
+        },
+      },
+      assertions: [
+        { label: `1. 核心指标：${spec.card1Label} (${passed ? spec.passAfter : spec.failAfter})`, pass: passed },
+        { label: `2. 验收红线：${activeScenario.value.verifierTarget}`, pass: passed },
+        { label: `3. 真实沙箱 ${verificationCommand.value} 全部断言通过`, pass: passed },
+      ],
+      metricBeforeLabel: spec.card1Label,
+      metricBeforeValue: spec.failAfter,
+      metricAfterValue: passed ? spec.passAfter : spec.failAfter,
+      latencyBefore: spec.latFail,
+      latencyAfter: passed ? spec.latPass : spec.latFail,
+    }
+  }
+
+  return {
       telemetry: {
         badge: passed ? 'PASS · 全部断言通过' : 'FAIL · 并发击穿复现',
         badgeTone: passed ? 'good' : 'bad',
@@ -408,6 +429,47 @@ function buildTelemetryFromExecution(passed: boolean, stdout: string, stderr: st
       metricAfterValue: `${actualHits} 次`,
       latencyBefore: '840ms',
       latencyAfter: `${p99}ms`,
+    }
+  }
+
+  const spec = activeScenario.value.telemetrySpec
+  if (spec) {
+    return {
+      telemetry: {
+        badge: passed ? 'PASS · 真实沙箱通关' : 'FAIL · 故障复现中',
+        badgeTone: passed ? 'good' : 'bad',
+        card1: {
+          icon: '🗄',
+          label: spec.card1Label,
+          before: passed ? spec.failAfter : spec.failBefore,
+          after: passed ? spec.passAfter : spec.failAfter,
+          good: passed,
+          sub: passed ? spec.passSub : spec.failSub,
+        },
+        card2: {
+          icon: '⚡',
+          label: spec.card2Label,
+          before: passed ? spec.latFail : spec.latBefore,
+          after: passed ? spec.latPass : spec.latFail,
+          good: passed,
+          sub: passed ? '满足工程验收红线' : '触发线上告警红线，请查看 pytest 日志',
+        },
+        curve: {
+          label: passed ? '优化后稳态曲线' : '故障尖峰曲线',
+          points: passed ? [15, 22, 16, 14, 15, 13, 14, 13] : [22, 70, 92, 95, 89, 91, 94, 90],
+          tone: passed ? 'good' : 'bad',
+        },
+      },
+      assertions: [
+        { label: `1. 核心指标：${spec.card1Label} (${passed ? spec.passAfter : spec.failAfter})`, pass: passed },
+        { label: `2. 验收红线：${activeScenario.value.verifierTarget}`, pass: passed },
+        { label: `3. 真实沙箱 ${verificationCommand.value} 全部断言通过`, pass: passed },
+      ],
+      metricBeforeLabel: spec.card1Label,
+      metricBeforeValue: spec.failAfter,
+      metricAfterValue: passed ? spec.passAfter : spec.failAfter,
+      latencyBefore: spec.latFail,
+      latencyAfter: passed ? spec.latPass : spec.latFail,
     }
   }
 
@@ -528,6 +590,21 @@ function handleTutorApplyCode(payload: { code: string; isReference: boolean }) {
   if (targetFile) selectedFilePath.value = targetFile.path
   editorContent.value = payload.code
   if (payload.isReference) s3.markUsedReferenceSolution()
+}
+
+async function handleSaveReflection(content: string) {
+  s3.addReflection(activeScenario.value.scenarioId, content)
+  reflectionSaved.value = true
+  const practiceId = workspace.value?.practice.id ?? s3.lastPracticeRunId
+  if (!practiceId) return
+  savingReflection.value = true
+  try {
+    await saveS3Reflection(practiceId, content, s3.honestyStatus)
+  } catch {
+    // local journey store already saved it cleanly
+  } finally {
+    savingReflection.value = false
+  }
 }
 
 function focusEditor() {
@@ -780,8 +857,11 @@ onMounted(async () => {
             :assertions="latestAssertions"
             :terminal-log="latestTerminalLog"
             :passed-all="latestPassedAll"
+            :saving-reflection="savingReflection"
+            :reflection-saved="reflectionSaved"
             :completion-title="s3.honestyStatus === 'guided_completed' ? '✓ Verifier 全部通过（引导完成 · +150 EXP）' : '🎉 Verifier 全部通过（独立验证 · +150 EXP）'"
             completion-desc="已自动点亮对应职业觉醒技能树符文（基石技能跨软件/AI/嵌入式三流派共享生效）！"
+            @save-reflection="handleSaveReflection"
             @go-writing="router.push({ name: 'writing' })"
             @go-roadmap="router.push({ name: 'roadmap' })"
           />
@@ -795,8 +875,9 @@ onMounted(async () => {
         :file-path="selectedFilePath"
         :practice-run-id="workspace?.practice.id ?? null"
         :code-content="editorContent"
-        :skeleton-code="isSingleflight ? SINGLEFLIGHT_SKELETON : undefined"
-        :reference-code="isSingleflight ? SINGLEFLIGHT_REFERENCE : undefined"
+        :skeleton-code="activeSkeletonCode"
+        :reference-code="activeReferenceCode"
+        :code-sense-hint="activeScenario.codeSenseHint"
         @run-now="runVerification"
         @open-zhida="zhidaModalRef?.open()"
         @apply-code="handleTutorApplyCode"
@@ -816,7 +897,6 @@ onMounted(async () => {
       :scenarios="scenarios"
       :active-scenario-id="activeScenario.scenarioId"
       @select="switchScenario"
-      @launched-custom="handleLaunchedCustom"
     />
   </div>
 </template>

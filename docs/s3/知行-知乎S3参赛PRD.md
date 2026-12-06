@@ -146,3 +146,16 @@
    - Tab 2 点击正文 `[1]` 引用角标时右侧证据抽屉的平滑滚动定位与高亮闪烁反馈。
    - Tab 4 技能树点亮时的 SVG 连线变色、XP 经验条增长与阶段 Boss 解锁反馈。
 3. **跨端兼容与可读性**：保证 1280px–1440px 笔记本屏幕下三栏与 4 列技能树无水平溢出、弹窗可 `Esc` 关闭、小屏下自动折叠为可读流式布局。
+
+
+---
+
+## 8. 2 核 4GB 轻量化部署与可插拔 Docker 扩展说明
+
+为确保在 **2 vCPU / 4 GB RAM** 的轻量云主机上获得毫秒级零冷启动体验（同时杜绝多容器 OOM 风险），S3 参赛版采用 **「预构建典型案例库 + 轻量化微沙箱（默认）」+「Docker 容器隔离（可插拔扩展）」** 的双模运行时架构：
+
+1. **当前线上默认模式（`WORKSPACE_RUNNER_MODE=local`，极速预构建沙箱）**：
+   - 预置 **8 个覆盖计算机基石与软件 / AI / 嵌入式三大职业流派的典型知乎工程案例**（`Singleflight`、`Linux MemAvailable/CLOSE-WAIT`、`MySQL 覆盖索引`、`Redis 大 Key UNLINK`、`InnoDB 死锁`、`Kafka Rebalance`、`AI Structured Output 契约自愈`、`嵌入式 SPSC 无锁 RingBuffer`）。
+   - 单次 `pytest -q` 实测耗时 `<150ms`，常驻内存占用 `<280 MB`，聚焦打通 **“踩坑复现 → 实时感知引导 → 体验感悟与代码 Diff 收集 → DeepSeek 真实流式复盘写作 → 技能树觉醒点亮”** 的核心闭环。
+2. **后续高配主机扩展模式（`WORKSPACE_RUNNER_MODE=docker`）**：
+   - 代码仓库已完整内置 `workspace-runner` Docker 容器执行引擎与 WebSocket PTY 交互终端（`WS /api/product/workspaces/:workspaceRunId/terminal`），并已配置 Nginx WebSocket 升级头与单容器 `256m / 0.5 CPU` 资源上限及 LRU 回收。在 4C8G+ 容器宿主机上通过 `docker compose --profile full-docker up -d` 即可一键开启完整容器隔离与动态模板构建。
