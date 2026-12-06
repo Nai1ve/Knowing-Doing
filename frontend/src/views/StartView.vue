@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { uploadPlanningResume } from '@/api/planningService'
+import { RUNE_NAME_MAP } from '@/data/s3SkillTreeConfig'
 import { usePlanningAgentStore } from '@/stores/planningAgent'
 import { useS3JourneyStore, type S3JobKey } from '@/stores/s3Journey'
+
+interface QuizQuestion {
+  q: string
+  opts: string[]
+  ans: number
+  runeId: string
+}
 
 const router = useRouter()
 const planning = usePlanningAgentStore()
@@ -11,49 +19,63 @@ const s3 = useS3JourneyStore()
 
 const JOB_LABELS: Record<S3JobKey, { title: string; goal: string }> = {
   software: {
-    title: '⚔️ 软件工程师（高并发后端架构）',
-    goal: '成为高并发后端架构师，攻克缓存击穿、MySQL 覆盖索引与 InnoDB 死锁、Kafka Rebalance',
+    title: '⚔️ 软件工程师（高并发与分布式架构）',
+    goal: '成为高并发与分布式架构师，夯实 CS 底层并攻克缓存击穿 Singleflight、MySQL 覆盖索引、InnoDB 死锁、Kafka Rebalance 与性能剖析',
   },
   ai: {
-    title: '🤖 AI 工程师（大模型与智能体系统）',
-    goal: '成为生产级 AI 系统与智能体架构师，攻克 Structured Output、混合 RAG、Multi-Agent 状态机与 SSE 网关',
+    title: '🤖 Agent 算法工程师（大模型与智能体算法）',
+    goal: '成为 Agent 算法工程师，夯实 CS 底层并攻克 Attention/KV-Cache、Structured Output 工具契约、ReAct 规划状态机、Agentic RAG、记忆压缩与 GRPO 后训练评测',
   },
   embedded: {
-    title: '🔧 嵌入式工程师（RTOS 与系统内核）',
-    goal: '成为硬实时嵌入式内核专家，攻克零拷贝 RingBuffer、RTOS 优先级反转、中断下半部与 eBPF 内存追踪',
+    title: '🔧 嵌入式工程师（硬实时 RTOS 与系统内核）',
+    goal: '成为硬实时嵌入式内核专家，夯实 CS 底层并攻克位运算对齐、外设总线 FSM、零拷贝 RingBuffer、RTOS 优先级继承、ISR 调优与端侧量化',
   },
 }
 
-const QUIZ_BANK = [
-  { q: '高并发下热点 key 刚过期时，普通 get/set 缓存为何依然击穿 DB？', opts: ['并发协程同时判定 cache miss', 'Redis 内存回收慢', 'TCP 连接数不够'], ans: 0, runeId: 'B2' },
-  { q: 'Singleflight 合并回源时，为什么必须在 finally 中删除 inflight key？', opts: ['防止异常后阻塞后续所有请求', '降低 GC 压力', '为了支持热更新'], ans: 0, runeId: 'B2' },
-  { q: 'MySQL 联合索引 (a, b, c) 查询 WHERE a=1 AND c=3，通常用到哪几列？', opts: ['仅用到 a', '用到 a 和 c', '全部失效'], ans: 0, runeId: 'SW1' },
-  { q: 'Kafka Consumer Group 中消费者数多于 Partition 数时会发生什么？', opts: ['多余消费者空闲无分区可消费', '吞吐量翻倍', '自动扩容 Partition'], ans: 0, runeId: 'SW4' },
-  { q: 'Linux 容器频繁 OOMKill，最直接的排查指标是？', opts: ['cgroup 限制与 MemAvailable/RSS', '只看宿主机 free -m', '重启 Docker'], ans: 0, runeId: 'B3' },
-  { q: 'P99 延迟陡增但平均延迟正常，优先排查哪类问题？', opts: ['尾部排队、连接池打满或 GC STW', 'CPU 利用率过低', '磁盘空间充足'], ans: 0, runeId: 'SW2' },
-  { q: '逻辑过期缓存方案的核心代价是什么？', opts: ['允许短暂返回旧数据（弱一致）', '无法使用 Redis', '必然死锁'], ans: 0, runeId: 'B2' },
-  { q: 'InnoDB 聚簇索引叶子节点存的是什么？', opts: ['完整行数据', '仅主键指针', 'Binlog 偏移量'], ans: 0, runeId: 'SW3' },
-  { q: 'Kafka 生产者防丢消息的关键组合参数是？', opts: ['acks=all 与 min.insync.replicas >= 2', 'acks=0', '关闭重试'], ans: 0, runeId: 'SW4' },
-  { q: 'ss -tan 出现大量 CLOSE-WAIT 通常说明什么？', opts: ['本端应用未正确关闭连接（句柄泄漏）', 'DNS 超时', '磁盘坏道'], ans: 0, runeId: 'B3' },
-  { q: '大模型生产接口为什么要做 Structured Output 校验与重试？', opts: ['防止自由文本格式漂移导致下游解析崩溃', '减少显卡功耗', '不需要提示词'], ans: 0, runeId: 'AI1' },
-  { q: 'RTOS 中解决优先级反转的标准机制是？', opts: ['优先级继承互斥量 (Priority Inheritance)', '关闭所有中断', '加大栈空间'], ans: 0, runeId: 'EM1' },
+const CS_BASE_QUIZ: QuizQuestion[] = [
+  { q: '【CS 通识】在 5 万条记录中高频判断元素是否存在，list 线性查找退化为 O(N²) 的根因与最优解法是？', opts: ['改用哈希表/dict 将均摊复杂度降至 O(1)', '多开几个 for 循环拆分查找', '改用递归遍历列表'], ans: 0, runeId: 'CS1' },
+  { q: '【CS 通识】为什么按行主序顺序遍历二维连续数组比跨步列访问快数倍？', opts: ['充分利用 CPU Cache Line 空间局部性减少 Cache Miss', '编译器自动跳过了循环体', '因为行主序不需要栈内存'], ans: 0, runeId: 'CS2' },
+  { q: '【CS 通识】Linux 排查进程真实物理内存占用时，为什么不能只看 VIRT（虚拟内存）？', opts: ['VIRT 包含未分配物理页的映射，需看 RSS 与 MemAvailable', 'VIRT 单位是字节而非 KB', 'Linux 不支持虚拟内存'], ans: 0, runeId: 'CS4' },
+  { q: '【CS 通识】TCP 通信出现“粘包/半包”问题的本质原因是什么？', opts: ['TCP 是面向字节流的无边界协议，需在应用层做长度/分隔符定界', '网卡丢弃了全部 ACK 包', 'HTTP 不允许发送 JSON'], ans: 0, runeId: 'CS5' },
 ]
 
-const RUNE_NAME_MAP: Record<string, string> = {
-  B2: '[B2] 异步并发与时序 (Singleflight)',
-  B3: '[B3] OS 进程与网络栈 (MemAvailable / CLOSE-WAIT)',
-  SW1: '[SW1] B+树覆盖索引斩',
-  SW2: '[SW2] Redis UNLINK 卸压',
-  SW3: '[SW3] InnoDB 间隙锁破局',
-  SW4: '[SW4] Kafka Rebalance 稳态',
-  AI1: '[AI1] Structured Output 契约',
-  EM1: '[EM1] 零拷贝 RingBuffer',
+const JOB_SPECIFIC_QUIZ: Record<S3JobKey, QuizQuestion[]> = {
+  software: [
+    { q: '【软件】高并发下热点 key 刚过期时，普通 get/set 缓存为何依然击穿 DB？', opts: ['并发协程在 await 窗口同时判定 cache miss 穿透回源', 'Redis 内存回收慢', 'TCP 连接数不够'], ans: 0, runeId: 'SW1' },
+    { q: '【软件】MySQL 联合索引 (a, b, c) 查询 WHERE a=1 AND c=3，通常用到哪几列？', opts: ['仅用到 a（最左前缀中断）', '用到 a 和 c', '全部失效'], ans: 0, runeId: 'SW2' },
+    { q: '【软件】单线程 Redis 下删除千万级字段大 Hash，为什么应改用 HSCAN + UNLINK？', opts: ['同步 DEL 会阻塞主线程导致全实例 P99 飙升', 'UNLINK 可以跳过鉴权', 'DEL 不能删除 Hash 类型'], ans: 0, runeId: 'SW3' },
+    { q: '【软件】InnoDB 在 RR 隔离级别下高并发交叉更新易触发 1213 死锁，最根本的工程治本法是？', opts: ['统一资源加锁顺序并采用原子条件扣减', '彻底关闭事务日志', '把隔离级别改为 Serializable'], ans: 0, runeId: 'SW4' },
+    { q: '【软件】相比固定时间窗口限流，令牌桶算法的核心优势是什么？', opts: ['消除跨秒边界 2 倍突发毛刺并允许可控平滑突发', '无需记录时间戳', '自动扩容数据库'], ans: 0, runeId: 'SW5' },
+    { q: '【软件】Kafka Consumer 单批处理耗时超过 max.poll.interval.ms 会引发什么故障？', opts: ['消费者被踢出组触发反复 Rebalance 与重复消费', 'Broker 自动增加分区', '消息永久加密'], ans: 0, runeId: 'SW6' },
+    { q: '【软件】ss -tan 出现大量 CLOSE-WAIT 连接通常说明什么？', opts: ['本端应用未正确关闭连接（句柄泄漏）', 'DNS 解析超时', '磁盘空间不足'], ans: 0, runeId: 'SW7' },
+    { q: '【软件】为了避免主库写入成功但搜索引擎/MQ 双写失败导致脏索引，推荐使用？', opts: ['本地消息表（Outbox 模式）+ 幂等异步投递', '去掉数据库事务', '仅依赖前端重试'], ans: 0, runeId: 'SW8' },
+  ],
+  ai: [
+    { q: '【Agent 算法】计算 Softmax 时为何必须先减去 max(logits)（Log-Sum-Exp 技巧）？', opts: ['防止大数值 exp(x) 上溢产生 NaN/Inf', '减少词表长度', '跳过反向传播'], ans: 0, runeId: 'AI1' },
+    { q: '【Agent 算法】大模型自回归解码阶段引入 KV-Cache 的核心收益是什么？', opts: ['缓存历史 Key/Value 避免重复计算，将单步生成复杂度降至 O(L)', '彻底消除位置编码', '让模型不再需要注意力掩码'], ans: 0, runeId: 'AI2' },
+    { q: '【Agent 算法】Agent 生产接口为何要做 JSON Schema Structured Output 校验与自愈重试？', opts: ['拦截自由文本格式漂移与幻觉字段，保障工具入参 100% 可执行', '减少显卡风扇转速', '替代所有系统提示词'], ans: 0, runeId: 'AI3' },
+    { q: '【Agent 算法】ReAct 规划循环中工具持续返回相同报错时，状态机最关键的防御机制是？', opts: ['重复动作检测与最大步数有界熔断降级', '无限放大 Temperature 重试', '清空系统提示词继续跑'], ans: 0, runeId: 'AI4' },
+    { q: '【Agent 算法】Agentic RAG 相比纯向量检索，引入 BM25 + 向量 RRF 融合与 Rerank 解决了什么痛点？', opts: ['弥补纯向量对精确代码符号/专有名词召回弱的短板并压低幻觉', '完全不需要文本切块', '取消上下文长度限制'], ans: 0, runeId: 'AI5' },
+    { q: '【Agent 算法】长程多轮 Agent 任务中出现“Lost in the Middle”与上下文腐化，应如何治理？', opts: ['对工具长输出折叠摘要并分层编译工作记忆与情景记忆', '把所有原始日志原封不动拼进 Prompt', '只保留最后 1 个字符'], ans: 0, runeId: 'AI6' },
+    { q: '【Agent 算法】在 GRPO 可验证奖励（RLVR）后训练 Agent 时，最需防范哪类风险？', opts: ['奖励函数漏洞引发 Reward Hacking（投机跳过真实校验）', '验证集样本太干净', 'Python 缩进为 4 个空格'], ans: 0, runeId: 'AI7' },
+    { q: '【Agent 算法】上线 Agent 迭代前，为何必须建立轨迹级 Pass@k 离线 Eval 与间接注入护栏？', opts: ['防止提示词微调导致回归退化，并拦截网页/工具返回的恶意指令劫持', '只是为了画好看的图表', '因为大模型不需要测试'], ans: 0, runeId: 'AI8' },
+  ],
+  embedded: [
+    { q: '【嵌入式】在 C 语言中访问硬件状态寄存器时为何必须声明 volatile？', opts: ['防止编译器将轮询读取优化缓存到寄存器导致死循环', '增大栈空间容量', '自动开启 DMA 通道'], ans: 0, runeId: 'EM1' },
+    { q: '【嵌入式】MCU 串口接收变长二进制帧时，为何推荐非阻塞有限状态机（FSM）+ CRC 校验？', opts: ['遇到单字节总线噪声错位可快速重同步，不阻塞其他实时任务', '可以省去波特率配置', '不需要帧头标志'], ans: 0, runeId: 'EM2' },
+    { q: '【嵌入式】SPSC 无锁 RingBuffer 要求容量为 2 的幂次，核心工程意图是？', opts: ['用位掩码 & (cap-1) 替代昂贵取模除法，实现零 malloc 高频无锁读写', '为了多占用一倍 SRAM', '方便在中断里调用 malloc'], ans: 0, runeId: 'EM3' },
+    { q: '【嵌入式】RTOS 中根治“火星探路者”式优先级反转的标准机制是？', opts: ['支持优先级继承（Priority Inheritance）的互斥量 Mutex', '全程关闭所有硬件中断', '无限增大低优先级任务栈'], ans: 0, runeId: 'EM4' },
+    { q: '【嵌入式】为什么要将硬件中断拆分为极短的顶半部（ISR）与延迟处理的底半部？', opts: ['把关中断时间压缩到微秒级，保障全系统硬实时截止期', '让 ISR 里可以安全打印长日志', '减少 Flash 存储占用'], ans: 0, runeId: 'EM5' },
+    { q: '【嵌入式】7×24 运行的工业控制器为何倾向用 O(1) 固定块静态内存池替代标准 malloc/free？', opts: ['根除长期运行产生的堆外部碎片并保证分配耗时确定性', '因为标准库不支持指针', '为了提高动态分配随机性'], ans: 0, runeId: 'EM6' },
+    { q: '【嵌入式】在嵌入式 Linux 边缘网关上定位潜伏 72 小时的慢内存/句柄泄漏，最佳手段是？', opts: ['结合 MemAvailable、cgroup 水位与低开销 eBPF 追踪分配栈', '每小时定时硬重启设备', '盲目关闭 Swap 分区'], ans: 0, runeId: 'EM7' },
+    { q: '【嵌入式】在无 GPU 的边缘 MCU 上部署 INT8 量化算子时，乘累加阶段为何通常使用 INT32 累加器？', opts: ['防止多个 INT8 乘积连续累加溢出导致推理精度崩坏', 'INT32 比 INT8 占用更少内存', '因为 MCU 不支持 8 位加法'], ans: 0, runeId: 'EM8' },
+  ],
 }
 
 const DEFAULT_JOB_RUNE: Record<S3JobKey, string> = {
   software: 'SW1',
-  ai: 'AI1',
-  embedded: 'EM1',
+  ai: 'AI3',
+  embedded: 'EM3',
 }
 
 const targetJob = ref<S3JobKey>(s3.activeJob)
@@ -68,23 +90,71 @@ const resumeFileInputRef = ref<HTMLInputElement | null>(null)
 const pendingResumeFile = ref<File | null>(null)
 const resumeImportHint = ref<string | null>(null)
 
-const visibleQuestions = computed(() => QUIZ_BANK.slice(0, quizMode.value))
+const visibleQuestions = computed(() => {
+  const baseCount = quizMode.value === 6 ? 2 : 4
+  const trackCount = quizMode.value === 6 ? 4 : 8
+  return [...CS_BASE_QUIZ.slice(0, baseCount), ...JOB_SPECIFIC_QUIZ[targetJob.value].slice(0, trackCount)]
+})
+
+watch(targetJob, () => {
+  answers.value = {}
+  diagnosed.value = false
+})
 
 const proficiencyBars = computed(() => {
   const act1Lit = s3.honestyStatus !== 'unverified'
+  const csLit = ['CS1', 'CS2', 'CS3', 'CS4', 'CS5'].some((id) => s3.verifiedRunes.includes(id))
+  if (targetJob.value === 'ai') {
+    return [
+      {
+        name: '计算机通识底盘（数据结构 / 体系结构 / OS 网络）',
+        score: csLit ? 86 : Math.max(40, diagnosisScore.value),
+        badge: csLit ? '已实测验证' : '测评推断',
+      },
+      {
+        name: '大模型内核与解码（Attention / KV-Cache / 采样）',
+        score: Math.max(35, diagnosisScore.value - 4),
+        badge: '测评推断',
+      },
+      {
+        name: 'Agent 规划、RAG 检索与后训练 Eval',
+        score: s3.verifiedRunes.includes('AI3') ? 88 : Math.max(32, diagnosisScore.value - 8),
+        badge: s3.verifiedRunes.includes('AI3') ? '已实测点亮' : '测评推断',
+      },
+    ]
+  }
+  if (targetJob.value === 'embedded') {
+    return [
+      {
+        name: '计算机通识底盘（数据结构 / 体系结构 / OS 网络）',
+        score: csLit ? 86 : Math.max(40, diagnosisScore.value),
+        badge: csLit ? '已实测验证' : '测评推断',
+      },
+      {
+        name: 'C 底层位操作、外设 FSM 与无锁 RingBuffer',
+        score: s3.verifiedRunes.includes('EM3') ? 88 : Math.max(35, diagnosisScore.value - 5),
+        badge: s3.verifiedRunes.includes('EM3') ? '已实测点亮' : '测评推断',
+      },
+      {
+        name: 'RTOS 硬实时调度、静态内存池与端侧量化',
+        score: Math.max(30, diagnosisScore.value - 10),
+        badge: '测评推断',
+      },
+    ]
+  }
   return [
     {
-      name: '计算机基石：异步并发与时序',
-      score: act1Lit ? 88 : Math.max(36, diagnosisScore.value),
+      name: '计算机通识底盘（数据结构 / 体系结构 / OS 网络）',
+      score: csLit ? 86 : Math.max(40, diagnosisScore.value),
+      badge: csLit ? '已实测验证' : '测评推断',
+    },
+    {
+      name: '高并发缓存与存储事务（Singleflight / MySQL / Redis）',
+      score: act1Lit ? 88 : Math.max(35, diagnosisScore.value - 4),
       badge: act1Lit ? '第一幕已实测点亮' : '待实测验证',
     },
     {
-      name: '存储索引与系统性能',
-      score: Math.max(35, diagnosisScore.value - 5),
-      badge: '测评推断',
-    },
-    {
-      name: 'OS 内核与线上排障诊断',
+      name: '分布式消息、性能剖析与一致性架构',
       score: Math.max(30, diagnosisScore.value - 10),
       badge: '测评推断',
     },
@@ -92,7 +162,13 @@ const proficiencyBars = computed(() => {
 })
 
 function loadSampleResume() {
-  resumeKeywords.value = '熟悉 Python / Node.js，用过 Redis 与 MySQL，希望冲刺高并发后端或 AI 系统岗位'
+  if (targetJob.value === 'ai') {
+    resumeKeywords.value = '熟悉 Python / PyTorch，做过 RAG 与 Function Calling，希望冲刺 Agent 算法工程师岗位'
+  } else if (targetJob.value === 'embedded') {
+    resumeKeywords.value = '熟悉 C/C++、STM32 外设与 FreeRTOS，希望冲刺硬实时嵌入式/边缘系统工程师岗位'
+  } else {
+    resumeKeywords.value = '熟悉 Python / Go / Node.js，用过 Redis、MySQL 与 Kafka，希望冲刺高并发后端架构师岗位'
+  }
 }
 
 async function handleQuickResumeImport(event: Event) {
@@ -132,13 +208,10 @@ function submitQuiz() {
     }
   })
   diagnosisScore.value = Math.round((correct / visibleQuestions.value.length) * 100)
-  const recommended =
-    targetJob.value === 'software'
-      ? firstWrongRune ?? DEFAULT_JOB_RUNE.software
-      : DEFAULT_JOB_RUNE[targetJob.value]
+  const recommended = firstWrongRune ?? DEFAULT_JOB_RUNE[targetJob.value]
   s3.setRecommendedRune(recommended)
   diagnosed.value = true
-  streamLog.value = `[Planning Agent] 测评得分 ${correct}/${visibleQuestions.value.length} (${diagnosisScore.value}%)\n[Job Target] 已锁定转职流派：${JOB_LABELS[targetJob.value].title}\n[Recommended Rune] 推荐优先觉醒符文：${RUNE_NAME_MAP[recommended] ?? recommended}\n[Skill Tree] 底层计算机基石已自动继承，技能树已为推荐符文亮起金色引导环！`
+  streamLog.value = `[Planning Agent] 测评得分 ${correct}/${visibleQuestions.value.length} (${diagnosisScore.value}%)\n[Job Target] 已锁定转职流派：${JOB_LABELS[targetJob.value].title}\n[Recommended Rune] 推荐优先觉醒符文：${RUNE_NAME_MAP[recommended] ?? recommended}\n[Skill Tree] 5 颗计算机通识基石已自动共享，技能树已为推荐符文亮起金色引导环！`
 }
 
 async function launchDeepPlanningAgent() {
@@ -223,9 +296,9 @@ onMounted(() => {
           <div>
             <label for="plan-goal" class="field-label">期望转职职业</label>
             <select id="plan-goal" v-model="targetJob" class="field-control">
-              <option value="software">⚔️ 软件工程师（高并发后端架构）</option>
-              <option value="ai">🤖 AI 工程师（大模型与智能体系统）</option>
-              <option value="embedded">🔧 嵌入式工程师（RTOS 与系统内核）</option>
+              <option value="software">⚔️ 软件工程师（高并发与分布式架构）</option>
+              <option value="ai">🤖 Agent 算法工程师（大模型与智能体算法）</option>
+              <option value="embedded">🔧 嵌入式工程师（硬实时 RTOS 与系统内核）</option>
             </select>
           </div>
           <div>

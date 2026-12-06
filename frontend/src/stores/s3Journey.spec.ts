@@ -9,7 +9,7 @@ describe('useS3JourneyStore', () => {
     setActivePinia(createPinia())
   })
 
-  it('lights up shared base rune B2 upon passing scenario-a-singleflight and preserves honesty status', () => {
+  it('lights up Software specialization rune SW1 upon passing scenario-a-singleflight and preserves honesty status', () => {
     const store = useS3JourneyStore()
     expect(store.honestyStatus).toBe('unverified')
     expect(store.verifiedRunes).toEqual([])
@@ -33,12 +33,37 @@ describe('useS3JourneyStore', () => {
     })
 
     expect(store.honestyStatus).toBe('independent_verified')
-    expect(store.verifiedRunes).toContain('B2')
+    expect(store.verifiedRunes).toContain('SW1')
     expect(store.totalEarnedExp).toBe(150)
     expect(store.lastPracticeRunId).toBe('pr-1')
   })
 
-  it('records guided_completed when reference solution was used and resets cleanly', () => {
+  it('registers custom dynamic sandbox rune mappings and lights them up upon verification', () => {
+    const store = useS3JourneyStore()
+    store.registerScenarioRune('case-dyn-react-loop', 'AI4')
+    store.recordRun({
+      scenarioId: 'case-dyn-react-loop',
+      scenarioTitle: 'ReAct Loop Guard',
+      passedAll: true,
+      metricBeforeLabel: '循环熔断',
+      metricBeforeValue: 'FAIL',
+      metricAfterValue: 'PASS',
+      latencyBefore: '超时',
+      latencyAfter: '稳态',
+      assertions: [],
+      stdout: '2 passed',
+      stderr: '',
+      workspaceRunId: 'ws-dyn',
+      practiceRunId: 'pr-dyn',
+      zhihuSourceTitle: 'ReAct Agent 规划',
+      zhihuSourceUrl: 'https://www.zhihu.com',
+    })
+
+    expect(store.verifiedRunes).toContain('AI4')
+    expect(store.totalEarnedExp).toBe(210)
+  })
+
+  it('records guided_completed on SW3 when reference solution was used and resets cleanly', () => {
     const store = useS3JourneyStore()
     store.markUsedReferenceSolution()
     store.recordRun({
@@ -60,12 +85,13 @@ describe('useS3JourneyStore', () => {
     })
 
     expect(store.honestyStatus).toBe('guided_completed')
-    expect(store.guidedRunes).toContain('SW2')
+    expect(store.guidedRunes).toContain('SW3')
 
     store.resetJourney()
     expect(store.honestyStatus).toBe('unverified')
     expect(store.runs).toEqual([])
     expect(store.verifiedRunes).toEqual([])
     expect(store.guidedRunes).toEqual([])
+    expect(store.scenarioRuneOverrides).toEqual({})
   })
 })

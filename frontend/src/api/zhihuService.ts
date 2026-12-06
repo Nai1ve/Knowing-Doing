@@ -268,6 +268,8 @@ export async function streamLaunchZhihuDynamicSandbox(
     query: string
     articles?: Array<{ id?: string; title: string; author?: string | null; url: string; excerpt: string; voteUpCount?: number }>
     forceDynamic?: boolean
+    jobTrack?: 'base' | 'software' | 'ai' | 'embedded'
+    runeId?: string
   },
   handlers: {
     onPhase?: (phase: { phase: string; label: string; progress: number }) => void

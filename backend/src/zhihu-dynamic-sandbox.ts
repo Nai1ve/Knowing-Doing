@@ -29,6 +29,8 @@ export interface DynamicSandboxLaunchInput {
   query: string
   articles?: DynamicSandboxArticleInput[]
   forceDynamic?: boolean
+  jobTrack?: 'base' | 'software' | 'ai' | 'embedded'
+  runeId?: string
 }
 
 export interface DynamicSandboxPhaseEvent {
@@ -249,13 +251,21 @@ async function synthesizeWithDeepSeek(
   query: string,
   articles: ZhihuShowcaseArticle[],
   repairFeedback?: string,
+  targetTrack?: 'base' | 'software' | 'ai' | 'embedded',
 ): Promise<GeneratedMicroSandboxPayload | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), Math.min(modelConfig.modelTimeoutMs || 45_000, 45_000))
   try {
+    const trackHintMap: Record<'base' | 'software' | 'ai' | 'embedded', string> = {
+      base: '计算机通识底盘（数据结构/复杂度、内存局部性、编程语言契约、OS/Linux 或 TCP 帧协议）',
+      software: '软件/后端工程（高并发缓存、限流熔断、事务一致性、检索与分布式架构）',
+      ai: 'Agent 算法工程（LLM 采样/Attention/KV-Cache、Structured Output、ReAct 规划状态机、Hybrid RAG、记忆压缩、GRPO/Eval）',
+      embedded: '嵌入式与系统工程（位运算对齐、总线协议 FSM、无锁队列、RTOS 优先级继承、ISR/静态内存池、INT8 量化）',
+    }
     const systemPrompt = [
       '你是知行（Knowing-Doing）平台的动态实战沙箱铸造引擎。',
       '请把用户的知乎真实工程问题转化为一个极简、自包含的 Python 3.12 + pytest 实战排障沙箱。',
+      targetTrack ? `目标方向：${trackHintMap[targetTrack]}（请确保 jobTrack 为 "${targetTrack}"）。` : '',
       '严格要求：',
       '1. 只输出合法 JSON，不要输出任何额外说明或 Markdown 围栏外文本；',
       '2. 仅输出 8 个精炼字段：title, jobTrack("base"|"software"|"ai"|"embedded"), zhihuSummary, verifierTarget, starterCode, skeletonCode, referenceCode, testCode；',
@@ -263,7 +273,9 @@ async function synthesizeWithDeepSeek(
       '4. starterCode 与 referenceCode 必须导出完全一致的函数/类名；',
       '5. starterCode 必须包含真实工程 Bug 使得 testCode 下触发 AssertionError 失败，referenceCode 必须在同一份 testCode 下 100% 通过；',
       '6. skeletonCode 保留函数签名与 # TODO 提示；testCode 用 `from src.solution import ...` 导入，含 2 个清晰断言函数。',
-    ].join('\n')
+    ]
+      .filter(Boolean)
+      .join('\n')
 
     const userPayload: Record<string, unknown> = {
       query,
@@ -313,12 +325,17 @@ function buildCaseFromGenerated(
   query: string,
   articles: ZhihuShowcaseArticle[],
   payload: GeneratedMicroSandboxPayload,
+  overrides?: { jobTrack?: 'base' | 'software' | 'ai' | 'embedded'; runeId?: string },
 ): { scenario: ZhihuShowcaseScenario; spec: CaseSpec; referenceSolution: ReferenceSolution } {
   const starterFilePath = payload.starterFilePath && payload.starterFilePath.startsWith('src/') ? payload.starterFilePath : 'src/solution.py'
   const testFilePath = payload.testFilePath && payload.testFilePath.startsWith('tests/') ? payload.testFilePath : 'tests/test_case.py'
-  const jobTrack = payload.jobTrack && ['base', 'software', 'ai', 'embedded'].includes(payload.jobTrack) ? payload.jobTrack : 'software'
+  const jobTrack =
+    overrides?.jobTrack ??
+    (payload.jobTrack && ['base', 'software', 'ai', 'embedded'].includes(payload.jobTrack) ? payload.jobTrack : 'software')
   const domainKey = jobTrack === 'ai' ? 'ai' : jobTrack === 'embedded' ? 'embedded' : 'redis'
-  const runeId = jobTrack === 'ai' ? 'AI1' : jobTrack === 'embedded' ? 'EM1' : jobTrack === 'base' ? 'B2' : 'SW1'
+  const runeId =
+    overrides?.runeId ||
+    (jobTrack === 'ai' ? 'AI3' : jobTrack === 'embedded' ? 'EM3' : jobTrack === 'base' ? 'CS1' : 'SW1')
 
   const scenario: ZhihuShowcaseScenario = {
     scenarioId,
@@ -558,7 +575,12 @@ export class ZhihuDynamicSandboxService {
     if (matched) {
       onPhase?.({ phase: 'archetype_match', label: `命中经典工程母题「${matched.labTitle}」，正在挂载知乎实时原帖...`, progress: 0.65 })
       const mergedArticles = [...liveArticles, ...matched.articles].slice(0, 4)
-      const hydratedScenario: ZhihuShowcaseScenario = { ...matched, articles: mergedArticles }
+      const hydratedScenario: ZhihuShowcaseScenario = {
+        ...matched,
+        jobTrack: input.jobTrack ?? matched.jobTrack,
+        runeId: input.runeId ?? matched.runeId,
+        articles: mergedArticles,
+      }
       const built = buildZhihuShowcaseCase(matched.scenarioId)
       if (!built) throw new Error(`未找到经典场景构建器：${matched.scenarioId}`)
       const fingerprint = createHash('sha256')
@@ -605,7 +627,11 @@ export class ZhihuDynamicSandboxService {
           const workspace = await this.caseWorkspaceService.startPractice(learnerId, cachedRow.id)
           return {
             track: 'dynamic_cached',
-            scenario: snap.dynamicScenario,
+            scenario: {
+              ...snap.dynamicScenario,
+              jobTrack: input.jobTrack ?? snap.dynamicScenario.jobTrack,
+              runeId: input.runeId ?? snap.dynamicScenario.runeId,
+            },
             caseId: cachedRow.id,
             workspaceRunId: workspace.workspace.id,
             workspace,
@@ -620,7 +646,7 @@ export class ZhihuDynamicSandboxService {
       onPhase?.({ phase: 'analyze_zhihu', label: '正在提炼知乎高赞回答中的工程故障模型与复现边界...', progress: 0.28 })
       onPhase?.({ phase: 'synthesize_code', label: 'DeepSeek 正在铸造可运行 Python 故障源码与 pytest 压测断言...', progress: 0.52 })
 
-      let generated = await synthesizeWithDeepSeek(this.modelConfig, query, liveArticles)
+      let generated = await synthesizeWithDeepSeek(this.modelConfig, query, liveArticles, undefined, input.jobTrack)
       let preflightDuration = 0
 
       if (generated) {
@@ -638,7 +664,13 @@ export class ZhihuDynamicSandboxService {
 
         if (!preflight.ok) {
           onPhase?.({ phase: 'repair_sandbox', label: '首轮预检未过，自动触发 1 轮 AI 定向自愈修复...', progress: 0.84 })
-          const repaired = await synthesizeWithDeepSeek(this.modelConfig, query, liveArticles, preflight.errorSummary)
+          const repaired = await synthesizeWithDeepSeek(
+            this.modelConfig,
+            query,
+            liveArticles,
+            preflight.errorSummary,
+            input.jobTrack,
+          )
           if (repaired) {
             const rStarter = repaired.starterFilePath?.startsWith('src/') ? repaired.starterFilePath : 'src/solution.py'
             const rTest = repaired.testFilePath?.startsWith('tests/') ? repaired.testFilePath : 'tests/test_case.py'
@@ -656,7 +688,10 @@ export class ZhihuDynamicSandboxService {
 
         if (preflight.ok) {
           const scenarioId = `case-dyn-${fingerprint.slice(0, 10)}`
-          const { scenario, spec, referenceSolution } = buildCaseFromGenerated(scenarioId, query, liveArticles, generated)
+          const { scenario, spec, referenceSolution } = buildCaseFromGenerated(scenarioId, query, liveArticles, generated, {
+            jobTrack: input.jobTrack,
+            runeId: input.runeId,
+          })
           onPhase?.({ phase: 'provision_workspace', label: `双阶段预检通过 (${preflightDuration}ms)，正在挂载工作区...`, progress: 0.94 })
           const { caseId, workspace } = await this.persistAndLaunchCase({
             learnerId,

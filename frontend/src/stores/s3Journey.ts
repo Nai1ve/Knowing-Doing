@@ -1,7 +1,14 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import {
+  RUNE_TO_SCENARIO_ID,
+  RUNE_XP_MAP,
+  SCENARIO_TO_RUNE_ID,
+  SYNERGY_PARTNER_MAP,
+  type S3JobKey,
+} from '@/data/s3SkillTreeConfig'
 
-export type S3JobKey = 'software' | 'ai' | 'embedded'
+export { RUNE_TO_SCENARIO_ID, RUNE_XP_MAP, SCENARIO_TO_RUNE_ID, SYNERGY_PARTNER_MAP, type S3JobKey }
 export type S3HonestyStatus = 'unverified' | 'independent_verified' | 'guided_completed'
 export type S3LabStage = 'intro' | 'workbench'
 
@@ -30,50 +37,7 @@ export interface S3ExecutionEvidence {
   zhihuSourceUrl: string
 }
 
-export const SCENARIO_TO_RUNE_ID: Record<string, string> = {
-  'scenario-a-singleflight': 'B2',
-  'case-linux-perf': 'B3',
-  'case-mysql-covering-index': 'SW1',
-  'case-redis-bigkey': 'SW2',
-  'case-mysql-deadlock': 'SW3',
-  'case-kafka-rebalance': 'SW4',
-  'case-ai-structured-output': 'AI1',
-  'case-embedded-ringbuffer': 'EM1',
-}
-
-export const RUNE_TO_SCENARIO_ID: Record<string, string> = {
-  B2: 'scenario-a-singleflight',
-  B3: 'case-linux-perf',
-  SW1: 'case-mysql-covering-index',
-  SW2: 'case-redis-bigkey',
-  SW3: 'case-mysql-deadlock',
-  SW4: 'case-kafka-rebalance',
-  AI1: 'case-ai-structured-output',
-  EM1: 'case-embedded-ringbuffer',
-}
-
-export const RUNE_XP_MAP: Record<string, number> = {
-  B1: 120,
-  B2: 150,
-  B3: 130,
-  SW1: 150,
-  SW2: 140,
-  SW3: 200,
-  SW4: 180,
-  SW5: 280,
-  AI1: 150,
-  AI2: 150,
-  AI3: 200,
-  AI4: 180,
-  AI5: 280,
-  EM1: 150,
-  EM2: 160,
-  EM3: 200,
-  EM4: 180,
-  EM5: 280,
-}
-
-const STORAGE_KEY = 'zhixing.s3.journey.v1'
+const STORAGE_KEY = 'zhixing.s3.journey.v2'
 
 interface PersistedS3State {
   activeScenarioId: string
@@ -88,6 +52,7 @@ interface PersistedS3State {
   verifiedRunes: string[]
   guidedRunes: string[]
   mockLitRunes: string[]
+  scenarioRuneOverrides: Record<string, string>
   reflections: Array<{ scenarioId: string; content: string; timestamp: string }>
 }
 
@@ -117,6 +82,11 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   const verifiedRunes = ref<string[]>(Array.isArray(initial.verifiedRunes) ? initial.verifiedRunes : [])
   const guidedRunes = ref<string[]>(Array.isArray(initial.guidedRunes) ? initial.guidedRunes : [])
   const mockLitRunes = ref<string[]>(Array.isArray(initial.mockLitRunes) ? initial.mockLitRunes : [])
+  const scenarioRuneOverrides = ref<Record<string, string>>(
+    initial.scenarioRuneOverrides && typeof initial.scenarioRuneOverrides === 'object'
+      ? initial.scenarioRuneOverrides
+      : {},
+  )
   const reflections = ref<Array<{ scenarioId: string; content: string; timestamp: string }>>(
     Array.isArray(initial.reflections) ? initial.reflections : [],
   )
@@ -137,6 +107,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
         verifiedRunes: verifiedRunes.value,
         guidedRunes: guidedRunes.value,
         mockLitRunes: mockLitRunes.value,
+        scenarioRuneOverrides: scenarioRuneOverrides.value,
         reflections: reflections.value.slice(-15),
       }
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
@@ -184,9 +155,28 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     persist()
   }
 
+  function registerScenarioRune(scenarioId: string, runeId: string) {
+    if (!scenarioId || !runeId) return
+    scenarioRuneOverrides.value = {
+      ...scenarioRuneOverrides.value,
+      [scenarioId]: runeId,
+    }
+    persist()
+  }
+
   function markUsedReferenceSolution() {
     usedReferenceSolution.value = true
     persist()
+  }
+
+  function resolveScenarioRuneId(scenarioId: string): string | undefined {
+    if (scenarioRuneOverrides.value[scenarioId]) {
+      return scenarioRuneOverrides.value[scenarioId]
+    }
+    if (scenarioId === 'case-linux-perf') {
+      return activeJob.value === 'embedded' ? 'EM7' : 'SW7'
+    }
+    return SCENARIO_TO_RUNE_ID[scenarioId]
   }
 
   function recordRun(input: Omit<S3ExecutionEvidence, 'runNumber' | 'timestamp'> & { timestamp?: string }) {
@@ -212,7 +202,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     if (input.passedAll) {
       const guided = usedReferenceSolution.value
       honestyStatus.value = guided ? 'guided_completed' : 'independent_verified'
-      const runeId = SCENARIO_TO_RUNE_ID[input.scenarioId]
+      const runeId = resolveScenarioRuneId(input.scenarioId)
       if (runeId) {
         if (guided) {
           if (!verifiedRunes.value.includes(runeId) && !guidedRunes.value.includes(runeId)) {
@@ -260,6 +250,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     verifiedRunes.value = []
     guidedRunes.value = []
     mockLitRunes.value = []
+    scenarioRuneOverrides.value = {}
     recommendedRuneId.value = null
     reflections.value = []
     persist()
@@ -278,6 +269,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     verifiedRunes,
     guidedRunes,
     mockLitRunes,
+    scenarioRuneOverrides,
     reflections,
     totalEarnedExp,
     honestyLabel,
@@ -286,6 +278,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     selectScenarioAndEnterWorkbench,
     setActiveJob,
     setRecommendedRune,
+    registerScenarioRune,
     markUsedReferenceSolution,
     recordRun,
     toggleMockRune,

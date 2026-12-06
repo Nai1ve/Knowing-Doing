@@ -276,12 +276,18 @@ export function registerZhihuProductRoutes(
       const body = productBody(request)
       const query = stringField(body, 'query')
       const forceDynamic = Boolean(body.forceDynamic)
+      const rawJobTrack = typeof body.jobTrack === 'string' ? body.jobTrack.trim() : undefined
+      const jobTrack =
+        rawJobTrack && ['base', 'software', 'ai', 'embedded'].includes(rawJobTrack)
+          ? (rawJobTrack as 'base' | 'software' | 'ai' | 'embedded')
+          : undefined
+      const runeId = typeof body.runeId === 'string' && body.runeId.trim() ? body.runeId.trim() : undefined
       const rawArticles = Array.isArray(body.articles) ? (body.articles as DynamicSandboxArticleInput[]) : []
       const writer = createFastifySseWriter(reply)
       try {
         const result = await dynamicSandbox.launch(
           id,
-          { query, articles: rawArticles, forceDynamic },
+          { query, articles: rawArticles, forceDynamic, jobTrack, runeId },
           (phase) => writer.phase({ phase: phase.phase, label: phase.label, progress: phase.progress }),
         )
         writer.completed({

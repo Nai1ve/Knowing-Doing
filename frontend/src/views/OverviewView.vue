@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   getZhihuShowcase,
   launchZhihuShowcaseCase,
@@ -23,6 +23,7 @@ import LiveSensingTutor from '@/components/s3/LiveSensingTutor.vue'
 import S3InteractiveTerminal from '@/components/s3/S3InteractiveTerminal.vue'
 import CodeHighlightEditor from '@/components/s3/CodeHighlightEditor.vue'
 
+const route = useRoute()
 const router = useRouter()
 const s3 = useS3JourneyStore()
 
@@ -263,6 +264,9 @@ async function handleLaunchedDynamicSandbox(payload: DynamicSandboxLaunchResult)
     scenarios.value = [payload.scenario, ...scenarios.value]
   }
   s3.setActiveScenario(payload.scenario.scenarioId)
+  if (payload.scenario.runeId) {
+    s3.registerScenarioRune(payload.scenario.scenarioId, payload.scenario.runeId)
+  }
   s3.setLabStage('workbench')
   latestTelemetry.value = null
   latestAssertions.value = []
@@ -631,11 +635,34 @@ watch(
   },
 )
 
+function checkDynamicTopicQuery() {
+  const topic = typeof route.query.dynamicTopic === 'string' ? route.query.dynamicTopic.trim() : ''
+  if (!topic) return
+  const rawTrack = typeof route.query.jobTrack === 'string' ? route.query.jobTrack.trim() : undefined
+  const jobTrack =
+    rawTrack && ['base', 'software', 'ai', 'embedded'].includes(rawTrack)
+      ? (rawTrack as 'base' | 'software' | 'ai' | 'embedded')
+      : undefined
+  const runeId = typeof route.query.runeId === 'string' && route.query.runeId.trim() ? route.query.runeId.trim() : undefined
+  void nextTick(() => {
+    envModalRef.value?.open({ dynamicTopic: topic, jobTrack, runeId })
+    void router.replace({ name: 'overview' })
+  })
+}
+
+watch(
+  () => route.query.dynamicTopic,
+  () => {
+    checkDynamicTopicQuery()
+  },
+)
+
 onMounted(async () => {
   await loadShowcase()
   if (s3.labStage === 'workbench') {
     await provisionWorkspaceForActiveScenario()
   }
+  checkDynamicTopicQuery()
 })
 </script>
 

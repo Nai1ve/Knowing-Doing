@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const previewId = ref<string>(props.activeScenarioId || 'scenario-a-singleflight')
-const activeTrack = ref<'all' | 'base' | 'software' | 'ai' | 'embedded'>('all')
+const activeTrack = ref<'all' | 'software' | 'ai' | 'embedded'>('all')
 const phase = ref<'before' | 'after'>('before')
 
 // Live Zhihu Search -> Dual-Track Sandbox state
@@ -31,23 +31,24 @@ const searchError = ref<string | null>(null)
 const searchResults = ref<ZhihuSearchItem[]>([])
 const selectedUrls = ref<string[]>([])
 const forceDynamic = ref(false)
+const requestedJobTrack = ref<'base' | 'software' | 'ai' | 'embedded' | undefined>(undefined)
+const requestedRuneId = ref<string | undefined>(undefined)
 const buildingDynamic = ref(false)
 const buildPhaseLabel = ref('')
 const buildProgress = ref(0)
 
 const QUICK_TOPICS = [
+  { label: 'ReAct Agent 规划死循环熔断', dynamic: true },
+  { label: 'Python 哈希表装载因子与 O(1) 优化', dynamic: true },
   { label: '令牌桶限流突发毛刺', dynamic: true },
-  { label: 'LRU 缓存淘汰并发安全', dynamic: true },
-  { label: '指数退避与重试风暴', dynamic: true },
+  { label: 'RTOS 优先级继承互斥量', dynamic: true },
   { label: '缓存击穿 Singleflight', dynamic: false },
-  { label: 'InnoDB 死锁排查', dynamic: false },
 ]
 
-const TRACK_TABS: Array<{ key: 'all' | 'base' | 'software' | 'ai' | 'embedded'; label: string }> = [
+const TRACK_TABS: Array<{ key: 'all' | 'software' | 'ai' | 'embedded'; label: string }> = [
   { key: 'all', label: '全部经典案例' },
-  { key: 'base', label: '🎓 计算机基石' },
   { key: 'software', label: '⚔️ 软件工程师' },
-  { key: 'ai', label: '🤖 AI 工程师' },
+  { key: 'ai', label: '🤖 Agent 算法工程师' },
   { key: 'embedded', label: '🔧 嵌入式工程师' },
 ]
 
@@ -135,6 +136,8 @@ function toggleSelectUrl(url: string) {
 function pickQuickTopic(topic: { label: string; dynamic: boolean }) {
   searchQuery.value = topic.label
   forceDynamic.value = topic.dynamic
+  requestedJobTrack.value = undefined
+  requestedRuneId.value = undefined
   void runZhihuSearch()
 }
 
@@ -161,6 +164,8 @@ async function launchFromZhihuSearch() {
         query: q,
         articles: chosenArticles.length ? chosenArticles : undefined,
         forceDynamic: forceDynamic.value,
+        jobTrack: requestedJobTrack.value,
+        runeId: requestedRuneId.value,
       },
       {
         onPhase: (p) => {
@@ -179,17 +184,33 @@ async function launchFromZhihuSearch() {
   }
 }
 
-function open() {
+function open(opts?: {
+  dynamicTopic?: string
+  jobTrack?: 'base' | 'software' | 'ai' | 'embedded'
+  runeId?: string
+}) {
   previewId.value = props.activeScenarioId || props.scenarios[0]?.scenarioId || 'scenario-a-singleflight'
   activeTrack.value = 'all'
   phase.value = 'before'
   searchError.value = null
+  if (opts?.dynamicTopic) {
+    searchQuery.value = opts.dynamicTopic
+    forceDynamic.value = true
+    requestedJobTrack.value = opts.jobTrack
+    requestedRuneId.value = opts.runeId
+  } else {
+    requestedJobTrack.value = undefined
+    requestedRuneId.value = undefined
+  }
   const el = dialogRef.value
   if (!el) return
   if (typeof el.showModal === 'function') {
     if (!el.open) el.showModal()
   } else {
     el.setAttribute('open', '')
+  }
+  if (opts?.dynamicTopic) {
+    void runZhihuSearch()
   }
 }
 
