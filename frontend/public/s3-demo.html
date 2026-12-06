@@ -412,11 +412,61 @@
       .lab-grid { grid-template-columns: 1fr; }
     }
 
-    /* Left Rail: Challenge Card + Zhihu Sources + Mountain Artwork */
+    /* Left Rail: Stacked Challenge Card + Standalone Zhihu Zhida Card */
+    .left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
     .left-challenge-card {
       position: relative;
       overflow: hidden;
-      padding-bottom: 112px;
+      padding-bottom: 92px;
+    }
+    .zhida-standalone-card {
+      background: linear-gradient(180deg, rgba(244, 248, 255, 0.96) 0%, rgba(255, 255, 255, 0.94) 100%);
+      border: 1px solid #d5e2ff;
+    }
+    .zhida-brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e8f1ff;
+      color: #0066ff;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .zhida-search-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 9px;
+    }
+    .zhida-search-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 10px;
+      border: 1px solid #cdd8f5;
+      border-radius: 10px;
+      background: #fff;
+      font-size: 12px;
+      color: var(--ink);
+    }
+    .zhida-search-btn {
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: #0066ff;
+      color: #fff;
+      border-color: transparent;
+      font-size: 12px;
+      font-weight: 600;
+      flex: none;
+    }
+    .zhida-search-btn:hover:not(:disabled) {
+      background: #0055d6;
+      border-color: transparent;
     }
     .left-intro {
       margin: 0 0 14px;
@@ -899,21 +949,44 @@
     }
     .completion-banner.visible { display: flex; }
 
-    /* ==================== RIGHT RAIL: TUTOR AGENT AI COACH ==================== */
+    /* ==================== RIGHT RAIL: LIVE ACTION-SENSING TUTOR AGENT ==================== */
+    @keyframes radarPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+    @keyframes typingBlink {
+      0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+      40% { opacity: 1; transform: translateY(-2px); }
+    }
     .coach-card {
       display: flex;
       flex-direction: column;
-      gap: 13px;
+      gap: 12px;
+      height: 768px;
+      position: sticky;
+      top: 76px;
+    }
+    @media (max-width: 1220px) {
+      .coach-card { height: 640px; position: static; }
     }
     .coach-header {
       display: flex;
       align-items: center;
-      gap: 12px;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .coach-header-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
     }
     .coach-avatar {
-      width: 52px;
-      height: 52px;
-      border-radius: 16px;
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
       background: linear-gradient(135deg, #eef1ff 0%, #dbe2ff 100%);
       border: 1px solid #c9d4ff;
       display: grid;
@@ -923,90 +996,188 @@
     }
     .coach-title {
       margin: 0;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 800;
       color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
     .coach-sub {
       margin: 2px 0 0;
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
-      line-height: 1.45;
     }
-
-    .stuck-bubble {
-      display: none;
-      background: var(--amber-soft);
-      border: 1px solid #fcd34d;
-      border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 12px;
-      color: #92400e;
-    }
-    .stuck-bubble.visible { display: block; }
-
-    .try-list-head {
-      font-size: 12.5px;
+    .stage-pill {
+      font-family: var(--mono);
+      font-size: 10.5px;
       font-weight: 700;
-      color: var(--ink-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--indigo-soft);
+      color: var(--indigo-deep);
+      border: 1px solid #cbd3ff;
+      white-space: nowrap;
+      flex: none;
+    }
+
+    /* Live Operation Perception Radar Bar */
+    .sensor-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 7px;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #f3f6ff 0%, #eefaf5 100%);
+      border: 1px solid #d7e2fb;
+      font-size: 11.8px;
+      color: var(--ink-soft);
     }
-    .chevron-actions {
+    .sensor-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .sensor-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      animation: radarPulse 1.8s infinite;
+      flex: none;
+    }
+    .sensor-dot.warn { background: var(--amber); }
+    .sensor-dot.editing { background: var(--indigo); }
+    .sensor-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .sensor-sim-btn {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--border-soft);
+      color: var(--indigo-deep);
+      white-space: nowrap;
+      flex: none;
+    }
+
+    /* Full-Height Conversational Stream */
+    .tutor-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
+      padding: 2px 4px 4px 0;
     }
-    .chevron-btn {
-      width: 100%;
+    .trace-event {
+      align-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f1f4fc;
+      border: 1px solid #dde3f6;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.8px;
+      max-width: 100%;
+    }
+    .trace-event.fail {
+      background: var(--coral-soft);
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+    .trace-event.pass {
+      background: var(--emerald-soft);
+      border-color: #a7f3d0;
+      color: #047857;
+    }
+
+    .nudge-card {
+      background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%);
+      border: 1px solid #fcd34d;
+      border-left: 3.5px solid var(--amber);
+      border-radius: 13px;
+      padding: 10px 12px;
+      font-size: 12.3px;
+      color: #78350f;
+    }
+    .nudge-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 10px 13px;
-      border-radius: 12px;
-      background: #fff;
-      border: 1px solid var(--border-soft);
-      color: var(--ink);
-      font-size: 12.8px;
-      font-weight: 600;
-      text-align: left;
-      box-shadow: 0 2px 8px rgba(34, 43, 104, 0.04);
-    }
-    .chevron-btn:hover:not(:disabled) {
-      border-color: #aeb8ff;
-      background: var(--card-tint);
-      transform: translateX(2px);
-    }
-    .chevron-left {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .chevron-icon {
-      color: var(--indigo);
-      font-family: var(--mono);
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
+      color: #b45309;
+      margin-bottom: 4px;
     }
-    .chevron-arrow { color: var(--muted); font-size: 14px; }
-    .chevron-btn.l3-btn {
-      background: #fffaf0;
-      border-color: #fde68a;
+
+    .msg {
+      padding: 10px 12px;
+      border-radius: 14px;
+      font-size: 12.6px;
+      line-height: 1.58;
+    }
+    .msg.tutor {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      color: var(--ink-soft);
+      box-shadow: 0 3px 10px rgba(34, 43, 104, 0.04);
+      border-top-left-radius: 5px;
+    }
+    .msg.tutor code {
+      background: var(--indigo-soft);
+      color: var(--indigo-deep);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .msg.user {
+      background: linear-gradient(135deg, #5a6dff 0%, #4453e8 100%);
+      color: #fff;
+      align-self: flex-end;
+      max-width: 86%;
+      border-bottom-right-radius: 5px;
+      box-shadow: 0 4px 12px rgba(75, 93, 255, 0.24);
+    }
+
+    .msg-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border-soft);
+    }
+    .reply-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--card-tint);
+      border: 1px solid #d4dcff;
+      color: var(--indigo-deep);
+    }
+    .reply-chip:hover:not(:disabled) {
+      background: var(--indigo-soft);
+      border-color: var(--indigo);
+    }
+    .reply-chip.warn-chip {
+      background: var(--amber-soft);
+      border-color: #fcd34d;
       color: #92400e;
     }
 
-    .l3-ref-drawer {
-      display: none;
-      background: var(--amber-soft);
-      border: 1px solid #fcd34d;
-      border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 12px;
-    }
-    .l3-ref-drawer.visible { display: block; }
     .l3-code-pre {
       background: var(--ide-bg);
       color: #e6ecff;
@@ -1015,65 +1186,57 @@
       padding: 9px 10px;
       border-radius: 9px;
       overflow-x: auto;
-      margin: 7px 0;
+      margin: 8px 0;
       white-space: pre;
     }
 
-    .tutor-messages {
-      max-height: 205px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding-right: 2px;
-    }
-    .msg {
-      padding: 9px 11px;
+    .typing-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
       border-radius: 12px;
-      font-size: 12.4px;
-      line-height: 1.55;
-    }
-    .msg.tutor {
       background: var(--card-tint);
       border: 1px solid var(--border-soft);
-      color: var(--ink-soft);
+      font-size: 11.5px;
+      color: var(--muted);
+      align-self: flex-start;
     }
-    .msg.user {
-      background: linear-gradient(135deg, #5a6dff 0%, #4453e8 100%);
-      color: #fff;
-      align-self: flex-end;
-      max-width: 88%;
+    .typing-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--indigo);
+      display: inline-block;
+      animation: typingBlink 1.1s infinite;
     }
+    .typing-dot:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.36s; }
 
-    .zhida-box {
-      background: var(--card-tint);
-      border: 1px solid var(--border-soft);
-      border-radius: 14px;
-      padding: 11px 12px;
-    }
     .zhida-chips {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      margin-top: 7px;
+      margin-top: 8px;
     }
     .zhida-chip {
       font-size: 11.5px;
       padding: 4px 9px;
       border-radius: 999px;
       background: #fff;
-      border: 1px solid var(--border-soft);
-      color: var(--indigo-deep);
+      border: 1px solid #d2e0ff;
+      color: #0055d6;
     }
     .zhida-stream {
-      margin-top: 8px;
-      padding: 8px 10px;
-      border-radius: 10px;
+      margin-top: 9px;
+      padding: 9px 11px;
+      border-radius: 11px;
       background: #fff;
-      border: 1px solid var(--border-soft);
+      border: 1px solid #dde6fa;
       font-size: 12px;
       color: var(--ink-soft);
-      min-height: 58px;
+      min-height: 76px;
+      line-height: 1.55;
     }
 
     .coach-input-wrap {
@@ -1085,6 +1248,7 @@
       border-radius: 14px;
       padding: 5px 6px 5px 12px;
       box-shadow: 0 4px 14px rgba(42, 54, 128, 0.06);
+      flex: none;
     }
     .coach-input-wrap input {
       flex: 1;
@@ -1442,66 +1606,90 @@
 
     <main class="main-wrap">
       <div class="lab-grid">
-        <!-- LEFT COLUMN: Challenge Mission + Real Zhihu Sources + Mountain Artwork -->
-        <aside class="glass-card left-challenge-card">
-          <div class="card-head">
-            <h2 class="card-head-title"><span class="icon-badge">📚</span>学习与挑战</h2>
-          </div>
-          <p class="left-intro">
-            通过工程实践掌握高并发缓存防护的核心方法，在真实 100 并发压测场景中手写代码完成挑战。
-          </p>
+        <!-- LEFT COLUMN: Stacked (1) Challenge & Zhihu Sources + (2) Standalone Zhihu Zhida Card -->
+        <div class="left-stack">
+          <aside class="glass-card left-challenge-card">
+            <div class="card-head">
+              <h2 class="card-head-title"><span class="icon-badge">📚</span>学习与挑战</h2>
+            </div>
+            <p class="left-intro">
+              在真实 100 并发压测场景中手写代码完成挑战，掌握高并发缓存防护的核心方法。
+            </p>
 
-          <div class="mission-box">
-            <div class="mission-head">
-              <span>🚩 挑战任务</span>
-              <span id="task-progress-text" style="font-family:var(--mono);font-size:11.5px;">0 / 3</span>
+            <div class="mission-box">
+              <div class="mission-head">
+                <span>🚩 挑战任务</span>
+                <span id="task-progress-text" style="font-family:var(--mono);font-size:11.5px;">0 / 3</span>
+              </div>
+              <div class="task-item" id="task-1">
+                <span class="task-dot">1</span>
+                <div><strong>踩坑复现</strong>：运行普通 TTL 缓存，亲眼验证 100 并发为何击穿 DB</div>
+              </div>
+              <div class="task-item" id="task-2">
+                <span class="task-dot">2</span>
+                <div><strong>手写合并</strong>：用 <code>ctx.inflight</code> 合并同 key 回源（右侧教练会实时感知指导）</div>
+              </div>
+              <div class="task-item" id="task-3">
+                <span class="task-dot">3</span>
+                <div><strong>Verifier 通关</strong>：4 项断言全绿，点亮技能树 N1 并写入实测证据</div>
+              </div>
             </div>
-            <div class="task-item" id="task-1">
-              <span class="task-dot">1</span>
-              <div><strong>踩坑复现</strong>：直接运行初始普通 TTL 缓存，亲眼验证 100 并发如何击穿 DB</div>
-            </div>
-            <div class="task-item" id="task-2">
-              <span class="task-dot">2</span>
-              <div><strong>手写合并</strong>：用 <code>ctx.inflight</code> 合并同 key 回源（卡住可向右侧 AI 教练要提示）</div>
-            </div>
-            <div class="task-item" id="task-3">
-              <span class="task-dot">3</span>
-              <div><strong>Verifier 通关</strong>：4 项压测断言全绿，点亮技能树 N1 并写入实测证据</div>
-            </div>
-          </div>
 
-          <div class="zhihu-sources-wrap">
-            <div class="sub-section-label">
-              <span>知乎真实出处 (zhihu_search)</span>
-              <span style="font-family:var(--mono);color:var(--indigo);">3 篇已抓取</span>
+            <div class="zhihu-sources-wrap">
+              <div class="sub-section-label">
+                <span>知乎真实出处 (zhihu_search)</span>
+                <span style="font-family:var(--mono);color:var(--indigo);">3 篇已抓取</span>
+              </div>
+              <div id="zhihu-source-list"></div>
             </div>
-            <div id="zhihu-source-list"></div>
-          </div>
 
-          <button type="button" class="btn-primary btn-pill left-summit-cta" id="btn-left-start">
-            开始实战 · 立即压测 →
-          </button>
+            <button type="button" class="btn-primary btn-pill left-summit-cta" id="btn-left-start">
+              开始实战 · 立即压测 →
+            </button>
 
-          <!-- Mountain Peak Flag Illustration (matches mockup bottom-left) -->
-          <svg class="summit-art" viewBox="0 0 290 105" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="mtn1" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#c9d4ff" stop-opacity="0.72" />
-                <stop offset="100%" stop-color="#eef1ff" stop-opacity="0.1" />
-              </linearGradient>
-              <linearGradient id="mtn2" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#8b9bff" stop-opacity="0.58" />
-                <stop offset="100%" stop-color="#e0e7ff" stop-opacity="0.15" />
-              </linearGradient>
-            </defs>
-            <polygon points="0,105 92,42 185,105" fill="url(#mtn1)" />
-            <polygon points="115,105 186,28 290,105" fill="url(#mtn2)" />
-            <polygon points="50,105 145,48 245,105" fill="url(#mtn1)" />
-            <!-- Summit Flag -->
-            <line x1="186" y1="28" x2="186" y2="9" stroke="#4b5dff" stroke-width="2" />
-            <polygon points="186,9 205,14 186,20" fill="#5a6dff" />
-          </svg>
-        </aside>
+            <svg class="summit-art" viewBox="0 0 290 105" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="mtn1" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#c9d4ff" stop-opacity="0.72" />
+                  <stop offset="100%" stop-color="#eef1ff" stop-opacity="0.1" />
+                </linearGradient>
+                <linearGradient id="mtn2" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#8b9bff" stop-opacity="0.58" />
+                  <stop offset="100%" stop-color="#e0e7ff" stop-opacity="0.15" />
+                </linearGradient>
+              </defs>
+              <polygon points="0,105 92,42 185,105" fill="url(#mtn1)" />
+              <polygon points="115,105 186,28 290,105" fill="url(#mtn2)" />
+              <polygon points="50,105 145,48 245,105" fill="url(#mtn1)" />
+              <line x1="186" y1="28" x2="186" y2="9" stroke="#4b5dff" stroke-width="2" />
+              <polygon points="186,9 205,14 186,20" fill="#5a6dff" />
+            </svg>
+          </aside>
+
+          <!-- Standalone Card 2: Zhihu Zhida (Decoupled from Tutor Agent!) -->
+          <section class="glass-card zhida-standalone-card" aria-label="知乎直答原理查证台">
+            <div class="card-head" style="margin-bottom:8px;">
+              <h2 class="card-head-title" style="font-size:14.5px;">
+                <span class="icon-badge" style="background:#e8f1ff;color:#0066ff;">知</span>
+                知乎直答 · 原理查证
+              </h2>
+              <span class="zhida-brand-badge">不剧透代码</span>
+            </div>
+            <p style="margin:0;font-size:11.8px;color:var(--muted);">
+              独立检索知乎社区技术共识与底层原理（与右侧代码教练解耦）。
+            </p>
+            <div class="zhida-search-row">
+              <input type="text" id="zhida-custom-input" placeholder="输入原理词（如：逻辑过期、互斥锁）" />
+              <button type="button" class="zhida-search-btn" id="btn-zhida-search">直答</button>
+            </div>
+            <div class="zhida-chips">
+              <button type="button" class="zhida-chip zhida-ask" data-topic="why-ttl-fails">为何普通缓存仍击穿？</button>
+              <button type="button" class="zhida-chip zhida-ask" data-topic="singleflight-vs-lock">Singleflight vs 分布式锁</button>
+              <button type="button" class="zhida-chip zhida-ask" data-topic="error-propagation">异常如何避免雪崩？</button>
+            </div>
+            <div class="zhida-stream" id="zhida-stream">点选上方问题或输入技术关键词，流式检索知乎技术社区原理共识（带来源标注）。</div>
+          </section>
+        </div>
 
         <!-- CENTER COLUMN: Dark IDE Workbench + Bento Experiment Results -->
         <div class="center-stack">
@@ -1571,89 +1759,49 @@
           </section>
         </div>
 
-        <!-- RIGHT COLUMN: Tutor Agent AI Coach + Chevron Prompts + Zhida + Chat Input -->
-        <aside class="glass-card coach-card">
+        <!-- RIGHT COLUMN: 100% Dedicated Live Action-Sensing Tutor Agent -->
+        <aside class="glass-card coach-card" aria-label="Tutor Agent 实时感知教练">
           <div class="coach-header">
-            <div class="coach-avatar" aria-hidden="true">
-              <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-                <rect x="6" y="10" width="24" height="18" rx="8" fill="url(#botGrad)" />
-                <rect x="10" y="14" width="16" height="10" rx="5" fill="#171d42" />
-                <circle cx="14.5" cy="19" r="2.2" fill="#67e8f9" />
-                <circle cx="21.5" cy="19" r="2.2" fill="#67e8f9" />
-                <line x1="18" y1="5" x2="18" y2="10" stroke="#4b5dff" stroke-width="2" stroke-linecap="round" />
-                <circle cx="18" cy="4.5" r="2.2" fill="#5a6dff" />
-                <defs>
-                  <linearGradient id="botGrad" x1="6" y1="10" x2="30" y2="28" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#ffffff" />
-                    <stop offset="100%" stop-color="#b8c4ff" />
-                  </linearGradient>
-                </defs>
-              </svg>
+            <div class="coach-header-left">
+              <div class="coach-avatar" aria-hidden="true">
+                <svg width="32" height="32" viewBox="0 0 36 36" fill="none">
+                  <rect x="6" y="10" width="24" height="18" rx="8" fill="url(#botGrad)" />
+                  <rect x="10" y="14" width="16" height="10" rx="5" fill="#171d42" />
+                  <circle cx="14.5" cy="19" r="2.2" fill="#67e8f9" />
+                  <circle cx="21.5" cy="19" r="2.2" fill="#67e8f9" />
+                  <line x1="18" y1="5" x2="18" y2="10" stroke="#4b5dff" stroke-width="2" stroke-linecap="round" />
+                  <circle cx="18" cy="4.5" r="2.2" fill="#5a6dff" />
+                  <defs>
+                    <linearGradient id="botGrad" x1="6" y1="10" x2="30" y2="28" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ffffff" />
+                      <stop offset="100%" stop-color="#b8c4ff" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </div>
+              <div>
+                <h2 class="coach-title">Tutor Agent</h2>
+                <p class="coach-sub">实时感知你的编码与压测 · 主动提醒与对话引导</p>
+              </div>
             </div>
-            <div>
-              <h2 class="coach-title">Tutor Agent · AI 教练</h2>
-              <p class="coach-sub">你的 AI 工程教练，提供渐进思路引导、代码诊断与实验反馈。</p>
-            </div>
+            <span class="stage-pill" id="hint-level-label">感知观察</span>
           </div>
 
-          <div class="stuck-bubble" id="stuck-bubble">
-            <strong>👀 检测到卡点：</strong>
-            <span>你已连续遭遇并发击穿。建议先点 L1/L2，或用 L2.5 插入带 TODO 的代码骨架继续手写。</span>
+          <!-- Live Operation Telemetry Sensor Bar -->
+          <div class="sensor-bar">
+            <div class="sensor-left">
+              <span class="sensor-dot" id="sensor-dot" aria-hidden="true"></span>
+              <span class="sensor-text" id="sensor-text">实时感知中 · 等待你在左侧运行压测或编辑代码</span>
+            </div>
+            <button type="button" class="sensor-sim-btn" id="btn-sim-stall" title="立即预览：当开发者停顿卡住时 Tutor 的主动提醒">模拟卡点提醒</button>
           </div>
 
-          <div>
-            <div class="try-list-head">
-              <span>✨ 你可以尝试（渐进引导阶梯）：</span>
-              <span id="hint-level-label" style="font-family:var(--mono);font-size:11px;color:var(--indigo);">L0 就绪</span>
-            </div>
-            <div class="chevron-actions">
-              <button type="button" class="chevron-btn" id="btn-hint-l1">
-                <span class="chevron-left"><span class="chevron-icon">▷</span>L1 · 理解 Singleflight 的核心思路</span>
-                <span class="chevron-arrow">›</span>
-              </button>
-              <button type="button" class="chevron-btn" id="btn-hint-l2">
-                <span class="chevron-left"><span class="chevron-icon">&lt;/&gt;</span>L2 · 优化当前实现的关键代码结构</span>
-                <span class="chevron-arrow">›</span>
-              </button>
-              <button type="button" class="chevron-btn" id="btn-hint-l25">
-                <span class="chevron-left"><span class="chevron-icon">🧩</span>L2.5 · 插入带 TODO 留空的手写骨架</span>
-                <span class="chevron-arrow">›</span>
-              </button>
-              <button type="button" class="chevron-btn l3-btn" id="btn-hint-l3">
-                <span class="chevron-left"><span class="chevron-icon" style="color:#b45309;">🔓</span>L3 · 展开兜底参考解法 (引导完成)</span>
-                <span class="chevron-arrow">›</span>
-              </button>
-            </div>
-          </div>
+          <!-- Spacious Full-Height Conversational Stream -->
+          <div class="tutor-messages" id="tutor-messages"></div>
 
-          <div class="l3-ref-drawer" id="l3-ref-drawer">
-            <div><strong>⚠ 兜底参考解法（展开后通过将诚实标记为 guided_completed）</strong></div>
-            <pre class="l3-code-pre" id="l3-code-pre"></pre>
-            <div style="display:flex;justify-content:flex-end;gap:6px;">
-              <button type="button" class="btn-sm" id="btn-close-l3">收起</button>
-              <button type="button" class="btn-sm btn-amber" id="btn-apply-l3">一键填入编辑器并运行</button>
-            </div>
-          </div>
-
-          <div class="tutor-messages" id="tutor-messages">
-            <div class="msg tutor">先点击「运行实验 (100 并发)」，亲眼看看为什么写了普通 <code>if (cached)</code> 依然打死数据库；然后亲手写并发合并，卡住了再点上方阶梯提示。</div>
-          </div>
-
-          <div class="zhida-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:var(--ink-soft);">
-              <span>知乎直答 (zhida) · 原理不剧透</span>
-              <span style="font-size:10.5px;color:var(--emerald-deep);">已屏蔽答案</span>
-            </div>
-            <div class="zhida-chips">
-              <button type="button" class="zhida-chip zhida-ask" data-topic="why-ttl-fails">为何普通缓存仍击穿？</button>
-              <button type="button" class="zhida-chip zhida-ask" data-topic="singleflight-vs-lock">Singleflight vs 分布式锁</button>
-              <button type="button" class="zhida-chip zhida-ask" data-topic="error-propagation">异常如何避免雪崩？</button>
-            </div>
-            <div class="zhida-stream" id="zhida-stream">点击上方胶囊，流式检索知乎技术社区原理共识（带来源标注，不剧透本题代码）。</div>
-          </div>
-
+          <!-- Natural Language Chat Input -->
           <div class="coach-input-wrap">
-            <input type="text" id="tutor-input" placeholder="✨ 向 Tutor 提问，获取更深入的指导..." />
+            <input type="text" id="tutor-input" placeholder="✨ 向 Tutor 描述你的思路、报错或卡点..." />
             <button type="button" class="btn-primary send-square" id="btn-tutor-send" aria-label="发送给 Tutor">➤</button>
           </div>
         </aside>
@@ -2418,36 +2566,380 @@
       `;
     }
 
-    // ==================== 7. TUTOR DIAGNOSIS & UI RENDERERS ====================
-    function appendTutorMessage(role, text) {
+    // ==================== 7. LIVE ACTION-SENSING TUTOR AGENT ENGINE ====================
+    const TutorRuntime = {
+      editDebounce: null,
+      idleTimer: null,
+      nudgedMissingFinally: false,
+      nudgedInflightDetected: false,
+      nudgedIdleStall: false
+    };
+
+    function setSensorState(text, mode = "ok") {
+      const dot = document.getElementById("sensor-dot");
+      const label = document.getElementById("sensor-text");
+      if (!dot || !label) return;
+      dot.className = "sensor-dot" + (mode === "warn" ? " warn" : mode === "editing" ? " editing" : "");
+      label.textContent = text;
+    }
+
+    function setTutorStageBadge(label) {
+      const el = document.getElementById("hint-level-label");
+      if (el) el.textContent = label;
+    }
+
+    function scrollTutorToBottom() {
+      const box = document.getElementById("tutor-messages");
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+
+    function appendTraceEvent(text, tone = "neutral") {
       const box = document.getElementById("tutor-messages");
       const div = document.createElement("div");
-      div.className = `msg ${role}`;
+      div.className = `trace-event${tone === "fail" ? " fail" : tone === "pass" ? " pass" : ""}`;
       div.textContent = text;
       box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
+      scrollTutorToBottom();
+    }
+
+    function buildChipsHtml(chips) {
+      if (!chips || !chips.length) return "";
+      return `<div class="msg-chips">${chips.map((c) => `
+        <button type="button" class="reply-chip ${c.warn ? "warn-chip" : ""}" data-tutor-action="${escapeHtml(c.action)}">${escapeHtml(c.label)}</button>
+      `).join("")}</div>`;
+    }
+
+    function appendNudgeCard(title, bodyHtml, chips = []) {
+      const box = document.getElementById("tutor-messages");
+      const div = document.createElement("div");
+      div.className = "nudge-card";
+      div.innerHTML = `
+        <div class="nudge-head"><span>🔔 ${escapeHtml(title)}</span><span>实时感知</span></div>
+        <div>${bodyHtml}</div>
+        ${buildChipsHtml(chips)}
+      `;
+      box.appendChild(div);
+      scrollTutorToBottom();
+    }
+
+    function appendUserMessage(text) {
+      const box = document.getElementById("tutor-messages");
+      const div = document.createElement("div");
+      div.className = "msg user";
+      div.textContent = text;
+      box.appendChild(div);
+      scrollTutorToBottom();
+    }
+
+    function appendTutorReply(bodyHtml, chips = [], options = {}) {
+      const box = document.getElementById("tutor-messages");
+      const render = () => {
+        const div = document.createElement("div");
+        div.className = "msg tutor";
+        const codeHtml = options.codeBlock
+          ? `<pre class="l3-code-pre">${escapeHtml(options.codeBlock)}</pre>`
+          : "";
+        div.innerHTML = `<div>${bodyHtml}</div>${codeHtml}${buildChipsHtml(chips)}`;
+        box.appendChild(div);
+        scrollTutorToBottom();
+      };
+
+      if (options.instant) {
+        render();
+        return;
+      }
+
+      const typing = document.createElement("div");
+      typing.className = "typing-row";
+      typing.innerHTML = `<span>Tutor 正在结合你的代码分析</span><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>`;
+      box.appendChild(typing);
+      scrollTutorToBottom();
+      setTimeout(() => {
+        typing.remove();
+        render();
+      }, 280);
+    }
+
+    function initTutorWelcome() {
+      const box = document.getElementById("tutor-messages");
+      box.innerHTML = "";
+      appendTraceEvent("⚡ 已挂载工作区传感器 · product-service.js");
+      appendTutorReply(
+        "你好！我会全程关注你的<strong>代码编辑</strong>与<strong>100 并发压测结果</strong>。先跑一次当前的普通 TTL 缓存代码，看看为什么 <code>if (cached)</code> 在高并发冷过期瞬间照样打穿 DB？",
+        [
+          { label: "▶ 帮我先跑一次看击穿现象", action: "run_now" },
+          { label: "🤔 为什么普通缓存防不住并发？", action: "ask_why_fail" }
+        ],
+        { instant: true }
+      );
+      setTutorStageBadge("感知观察");
+      setSensorState("实时感知中 · 等待你在左侧运行压测或编辑代码", "ok");
+    }
+
+    function scheduleIdleStallCheck() {
+      clearTimeout(TutorRuntime.idleTimer);
+      if (AppState.honestyStatus !== "unverified" || TutorRuntime.nudgedIdleStall) return;
+      TutorRuntime.idleTimer = setTimeout(() => {
+        if (AppState.honestyStatus !== "unverified" || AppState.runs.length === 0 || TutorRuntime.nudgedIdleStall) return;
+        triggerStallNudge();
+      }, 12000);
+    }
+
+    function triggerStallNudge() {
+      TutorRuntime.nudgedIdleStall = true;
+      setSensorState("感知到停顿卡点 · 已发送温和引导提醒", "warn");
+      setTutorStageBadge("主动关怀 · L2");
+      appendNudgeCard(
+        "卡点主动提醒（检测到你在 getProduct 停顿）",
+        "看你卡在并发合并这里一会儿了——别着急，核心其实就三步：先查 <code>ctx.inflight.has(key)</code>，没有就建一个 Promise 放进去，并在 <code>finally</code> 删掉它。要不要我先给你标出 TODO 留空骨架，核心三行由你亲手填？",
+        [
+          { label: "🧩 帮我插入 TODO 留空骨架，我自己填", action: "insert_skeleton" },
+          { label: "💡 先讲讲结构思路，我自己写", action: "guide_l2" },
+          { label: "🔓 展开参考解法对照（记为引导完成）", action: "reveal_l3", warn: true }
+        ]
+      );
+    }
+
+    function inspectLiveCodeEdits(codeStr) {
+      if (AppState.honestyStatus !== "unverified") return;
+      const hasInflight = /inflight/.test(codeStr);
+      const hasSet = /inflight\.set\s*\(/.test(codeStr);
+      const hasDelete = /inflight\.delete\s*\(/.test(codeStr);
+      const hasFinally = /finally\s*\{/.test(codeStr);
+
+      if (hasInflight && !TutorRuntime.nudgedInflightDetected) {
+        TutorRuntime.nudgedInflightDetected = true;
+        setSensorState("感知到引入 ctx.inflight · 正在检查并发时序与清理逻辑", "editing");
+        appendTraceEvent("✏️ 感知编辑 · 检测到你在代码中使用了 ctx.inflight");
+        if (!hasFinally || !hasDelete) {
+          TutorRuntime.nudgedMissingFinally = true;
+          appendNudgeCard(
+            "编码实时提醒 · 注意异常清理边界",
+            "方向完全对了！不过我注意到代码里还没有 <code>try / finally { ctx.inflight.delete(key) }</code>。如果不清理，一旦 DB 偶发超时，后续请求会一直拿到失败的 Promise 哦。",
+            [
+              { label: "👌 明白了，我补上 finally 后跑压测", action: "ack_and_focus" },
+              { label: "🧐 为什么 set 必须写在 await 之前？", action: "ask_set_before_await" }
+            ]
+          );
+        }
+      } else if (hasInflight && hasSet && hasDelete && hasFinally) {
+        setSensorState("感知到完整 Singleflight 结构 · 随时可点击「运行实验」验收", "ok");
+      } else {
+        setSensorState("实时感知编辑中 · 修改完成后点「运行实验」查看 100 并发效果", "editing");
+      }
     }
 
     function diagnoseUserCode(codeStr, res) {
       if (res.passedAll) {
+        clearTimeout(TutorRuntime.idleTimer);
+        setSensorState("验收通过 · 4 项硬断言全绿，已同步写入实测证据", "ok");
+        setTutorStageBadge(AppState.usedReferenceSolution ? "引导通关" : "独立验证 ✓");
+        appendTraceEvent(`✓ 捕获第 #${res.runNumber} 次压测 · DB=${res.dbQueries} · P99=${res.p99LatencyMs}ms (PASS)`, "pass");
         if (!AppState.usedReferenceSolution) {
-          appendTutorMessage("tutor", "🎉 漂亮！你靠自己手写的并发合并逻辑通过了全部 4 项 Verifier 硬断言，系统已如实记为「独立验证通关」。");
+          appendTutorReply(
+            `漂亮！你靠自己手写的并发合并把 DB 查询从 <strong>100 次压到了 ${res.dbQueries} 次</strong>，P99 降到 <strong>${res.p99LatencyMs}ms</strong>，系统已诚实记为「独立验证通关」。接下来想把这次实测数据沉淀成知乎复盘文章，还是进入第二幕测测你的后端短板？`,
+            [
+              { label: "✍ 去生成实测复盘回馈知乎 →", action: "go_writing" },
+              { label: "🧭 进入第二幕：水平测评与技能树 →", action: "go_planning" }
+            ]
+          );
         } else {
-          appendTutorMessage("tutor", "✓ 已运行并全部通过（参照了 L3 参考解法，本次诚实记为 guided_completed）。建议再亲手修改 try/finally 体会异常边界。");
+          appendTutorReply(
+            `已验证全部 4 项断言通过（因参考了 L3 解法，诚实记为 <code>guided_completed</code>）。你也可以试着删掉 <code>finally</code> 里的 <code>delete</code> 看看边界会发生什么，或者直接进入下一环节：`,
+            [
+              { label: "✍ 去生成实测复盘文章 →", action: "go_writing" },
+              { label: "🧭 进入第二幕：测评与技能树 →", action: "go_planning" }
+            ]
+          );
         }
         return;
       }
+
+      appendTraceEvent(`⚡ 捕获第 #${res.runNumber} 次压测 · DB=${res.dbQueries}次 · P99=${res.p99LatencyMs}ms (FAIL)`, "fail");
+      setSensorState(`感知到压测失败（第 ${AppState.failedRuns} 次）· DB 被击穿 ${res.dbQueries} 次`, "warn");
+      scheduleIdleStallCheck();
+
       const hasInflight = /inflight/.test(codeStr);
       const hasDelete = /\.delete\s*\(/.test(codeStr);
       const hasCache = /cache\.get/.test(codeStr);
+
+      if (AppState.failedRuns >= 2) {
+        setTutorStageBadge("L2 结构聚焦");
+        appendNudgeCard(
+          `连续 ${AppState.failedRuns} 次未通过 · 需要更具体的手写脚手架吗？`,
+          hasInflight && !hasDelete
+            ? "你已经引入了 <code>ctx.inflight</code>，只差把 <code>ctx.inflight.set(key, pending)</code> 放在 <code>await</code> 前，并在 <code>finally</code> 清理。"
+            : `第 #${res.runNumber} 次压测仍触发了 <strong>${res.dbQueries} 次 DB 回源</strong>。我们可以先看结构拆解，或直接把带 3 处 TODO 的手写骨架放进编辑器。`,
+          [
+            { label: "🧩 插入 TODO 留空骨架，我自己补全", action: "insert_skeleton" },
+            { label: "💡 讲一下 3 步代码结构", action: "guide_l2" },
+            { label: "🔓 展开兜底参考解法（记为引导完成）", action: "reveal_l3", warn: true }
+          ]
+        );
+        return;
+      }
+
+      setTutorStageBadge("L1 观察启发");
       if (!hasCache && !hasInflight) {
-        appendTutorMessage("tutor", `【代码诊断】第 #${res.runNumber} 次压测打入 DB ${res.dbQueries} 次：当前函数没有读取 ctx.cache 也没有请求去重。`);
+        appendTutorReply(
+          `我看到第 #${res.runNumber} 次压测直接打入 DB <strong>${res.dbQueries} 次</strong>：当前既没有读 <code>ctx.cache</code> 也没有做请求去重。先思考一个问题：100 个并发请求同时发现缓存为空时，后 99 个该怎么办？`,
+          [
+            { label: "💡 给点方向：怎么让后 99 个等第 1 个？", action: "guide_l1" },
+            { label: "🧩 直接给我留个 TODO 骨架我来填", action: "insert_skeleton" }
+          ]
+        );
       } else if (hasCache && !hasInflight) {
-        appendTutorMessage("tutor", `【代码诊断】你加了普通缓存，热读已降为 0 次，但冷过期瞬间的 100 并发仍全部打穿 DB（${res.dbQueries} 次）。试着用 ctx.inflight Map 把并发合并为 1 次！`);
-      } else if (hasInflight && !hasDelete) {
-        appendTutorMessage("tutor", "【代码诊断】你已用上 ctx.inflight，但缺少清理逻辑（ctx.inflight.delete）。记得放在 try/finally 里防止异常永久阻塞。");
+        appendTutorReply(
+          `看实验结果：你加了普通缓存，二次热读已经降为 0 次，但冷过期瞬间的 100 个并发请求因为都在等第一个 <code>await ctx.db.query(id)</code>，依然全部打穿了 DB（<strong>${res.dbQueries} 次</strong>）！你想怎么让这 99 个后来者复用同一个正在进行中的查询？`,
+          [
+            { label: "💡 给我一点合并思路提示 (L1)", action: "guide_l1" },
+            { label: "📐 讲讲 ctx.inflight 怎么组织 (L2)", action: "guide_l2" }
+          ]
+        );
       } else {
-        appendTutorMessage("tutor", `【代码诊断】第 #${res.runNumber} 次压测仍触发 ${res.dbQueries} 次 DB，请检查是否在第一次 await 之前就执行了 ctx.inflight.set(key, pending)？`);
+        appendTutorReply(
+          `第 #${res.runNumber} 次压测仍触发了 <strong>${res.dbQueries} 次 DB 查询</strong>。提示：检查一下 <code>ctx.inflight.set(key, p)</code> 是不是写在了 <code>await</code> 后面？如果先 await 了，其他 99 个协程进来时 Map 里还是空的。`,
+          [
+            { label: "🧩 插入 TODO 骨架对照检查", action: "insert_skeleton" },
+            { label: "🔓 展开参考解法（记为引导完成）", action: "reveal_l3", warn: true }
+          ]
+        );
+      }
+    }
+
+    function handleTutorAction(action) {
+      if (action === "run_now") {
+        document.getElementById("btn-run-burst").click();
+        return;
+      }
+      if (action === "ack_and_focus") {
+        codeEditor.focus();
+        showToast("已聚焦编辑器，补全后点击「运行实验」");
+        return;
+      }
+      if (action === "go_writing") {
+        switchTab("writing");
+        document.getElementById("btn-gen-article").click();
+        return;
+      }
+      if (action === "go_planning") {
+        switchTab("planning");
+        return;
+      }
+      if (action === "ask_why_fail") {
+        appendUserMessage("为什么普通 if(cached) 防不住高并发击穿？");
+        appendTutorReply(
+          "因为 JS/Node/Python 都是异步并发执行：第 1 个请求在 <code>t=0ms</code> 发现 cache 为空，开始 <code>await ctx.db.query(id)</code>（耗时 ~36ms）；在这 36ms 窗口期内涌入的其余 99 个请求执行 <code>ctx.cache.get(key)</code> 全都拿到 <code>null</code>，于是 100 个请求同时打进数据库！",
+          [
+            { label: "▶ 跑一次亲眼验证这个现象", action: "run_now" },
+            { label: "💡 那怎么把这 100 个合并成 1 个？", action: "guide_l1" }
+          ]
+        );
+        return;
+      }
+      if (action === "guide_l1") {
+        AppState.hintLevel = Math.max(AppState.hintLevel, 1);
+        setTutorStageBadge("L1 思路启发");
+        appendUserMessage("给我一点合并同 key 并发请求的思路");
+        appendTutorReply(
+          "记住一个核心直觉：<strong>Promise 本身就是一份可被多人同时 await 的未来结果</strong>。我们在 <code>ctx.inflight</code>（一个 Map）里以 <code>key</code> 登记首个正在回源的 Promise，后 99 个请求只要发现 Map 里已经有它，直接 <code>return await ctx.inflight.get(key)</code> 即可！",
+          [
+            { label: "📐 再具体一点：3 步结构怎么写？(L2)", action: "guide_l2" },
+            { label: "🧩 帮我插个 TODO 骨架我自己填", action: "insert_skeleton" }
+          ]
+        );
+        return;
+      }
+      if (action === "guide_l2") {
+        AppState.hintLevel = Math.max(AppState.hintLevel, 2);
+        setTutorStageBadge("L2 结构聚焦");
+        appendUserMessage("讲一下用 ctx.inflight 的 3 步代码结构");
+        appendTutorReply(
+          "标准 3 步顺序非常清晰：<br/>① 先查 <code>ctx.cache.get(key)</code>，命中直接返回；<br/>② 再查 <code>ctx.inflight.has(key)</code>，有就直接 <code>return await ctx.inflight.get(key)</code>；<br/>③ 否则创建一个 <code>async () => { try { 查库并写缓存 } finally { ctx.inflight.delete(key) } }()</code>，<strong>同步执行</strong> <code>ctx.inflight.set(key, pending)</code> 后再 <code>return await pending</code>。",
+          [
+            { label: "🧩 插入带 TODO 的骨架，我来补这 3 行", action: "insert_skeleton" },
+            { label: "🔓 展开参考解法对照（记为引导完成）", action: "reveal_l3", warn: true }
+          ]
+        );
+        return;
+      }
+      if (action === "insert_skeleton") {
+        AppState.hintLevel = Math.max(AppState.hintLevel, 2.5);
+        setTutorStageBadge("L2.5 骨架引导");
+        codeEditor.value = SKELETON_CODE;
+        syncLineNumbers();
+        setSensorState("已向编辑器注入 TODO 留空骨架 · 补全后仍算独立验证", "editing");
+        appendTraceEvent("🧩 Tutor 已将 3 处 TODO 留空脚手架写入编辑器");
+        appendTutorReply(
+          "已经在左侧编辑器里标好了 <code>TODO(1)</code>、<code>TODO(2)</code>、<code>TODO(3)</code> 三处留空。亲手补完这 3 行再点「运行实验」，依然算作你的<strong>独立验证通关</strong>！",
+          [
+            { label: "🧐 为什么 TODO(3) 的 set 必须在 await 前？", action: "ask_set_before_await" },
+            { label: "🔓 还是卡住了，看参考解法", action: "reveal_l3", warn: true }
+          ]
+        );
+        showToast("已插入带 TODO 留空的手写骨架");
+        return;
+      }
+      if (action === "ask_set_before_await") {
+        appendUserMessage("为什么 ctx.inflight.set 必须写在 await 之前？");
+        appendTutorReply(
+          "一旦执行到 <code>await</code>，当前协程就会立刻让出事件循环，第 2~100 个请求会马上切进来执行 <code>ctx.inflight.has(key)</code>。如果 <code>set</code> 写在 <code>await</code> 后面，它们进来时 Map 还是空的，合并就会彻底失效！",
+          [{ label: "👌 懂了，我去改代码跑压测", action: "ack_and_focus" }]
+        );
+        return;
+      }
+      if (action === "reveal_l3") {
+        AppState.hintLevel = 3;
+        AppState.usedReferenceSolution = true;
+        setTutorStageBadge("L3 参考兜底");
+        setSensorState("已展开 L3 参考解法 · 通关将诚实记为引导完成", "warn");
+        appendUserMessage("我卡住了，展开参考解法对照一下");
+        appendTutorReply(
+          "以下是完整的 <code>Singleflight</code> 参考实现（注意：展开/使用后通关将诚实标注为 <code>guided_completed</code>，不会伪造独立验证）：",
+          [
+            { label: "⚡ 一键填入编辑器并运行验收", action: "apply_l3", warn: true },
+            { label: "✍ 我自己照着敲一遍", action: "ack_and_focus" }
+          ],
+          { codeBlock: REFERENCE_SOLUTION }
+        );
+        return;
+      }
+      if (action === "apply_l3") {
+        AppState.usedReferenceSolution = true;
+        codeEditor.value = REFERENCE_SOLUTION;
+        syncLineNumbers();
+        appendTraceEvent("⚡ 已填入 L3 参考解法并触发 100 并发验收");
+        document.getElementById("btn-run-burst").click();
+      }
+    }
+
+    function replyToUserQuestion(q, codeStr) {
+      const lower = q.toLowerCase();
+      if (/finally|delete|异常|清理|报错/.test(lower)) {
+        appendTutorReply(
+          "好问题！如果首个回源请求因为 DB 抖动抛出异常，而你没有在 <code>finally</code> 里执行 <code>ctx.inflight.delete(key)</code>，这个已 rejected 的 Promise 会一直留在 Map 里，导致之后所有请求都直接报错形成二次雪崩。",
+          [{ label: "🧩 给我 TODO 骨架练一下 finally", action: "insert_skeleton" }]
+        );
+      } else if (/骨架|todo|脚手架/.test(lower)) {
+        handleTutorAction("insert_skeleton");
+      } else if (/答案|参考|解法/.test(lower)) {
+        handleTutorAction("reveal_l3");
+      } else if (/锁|redis|集群|多实例/.test(lower)) {
+        appendTutorReply(
+          "单机内用 <code>Singleflight</code>（进程内 Map 共享 Promise）零锁竞争、延迟最低；如果是 10 台机器组成的集群，每台机器最多回源 1 次（1000 并发 → 10 次 DB），通常已完全扛得住；极端场景再叠加 Redis 互斥锁或逻辑过期。左边「知乎直答」里也可以查更多社区讨论！",
+          [{ label: "▶ 回到编辑器运行压测", action: "run_now" }]
+        );
+      } else {
+        const hasInflight = /inflight/.test(codeStr);
+        appendTutorReply(
+          hasInflight
+            ? `结合你当前编辑器代码（已引入 <code>ctx.inflight</code>）：关于「${escapeHtml(q)}」，重点核对两件事：① <code>ctx.inflight.set(key, p)</code> 是否在首次 <code>await</code> 之前同步完成；② <code>finally</code> 是否清理了 <code>key</code>。`
+            : `关于「${escapeHtml(q)}」：我看到你的编辑器目前还是普通 TTL 缓存代码。建议先点「运行实验」复现 100 次 DB 击穿，再用 <code>ctx.inflight</code> 把并发请求挂在同一个 Promise 上。`,
+          [
+            { label: "💡 给我 3 步结构提示 (L2)", action: "guide_l2" },
+            { label: "🧩 插入 TODO 骨架我来补", action: "insert_skeleton" }
+          ]
+        );
       }
     }
 
@@ -2822,9 +3314,17 @@
       if (!document.getElementById("panel-roadmap").hidden) requestAnimationFrame(drawSkillTreeEdges);
     });
 
-    // Editor line numbers + Tab key support
+    // Editor line numbers + live operation sensing + Tab key support
     const codeEditor = document.getElementById("code-editor");
-    codeEditor.addEventListener("input", syncLineNumbers);
+    codeEditor.addEventListener("input", () => {
+      syncLineNumbers();
+      setSensorState("正在感知编辑器输入...", "editing");
+      clearTimeout(TutorRuntime.editDebounce);
+      TutorRuntime.editDebounce = setTimeout(() => {
+        inspectLiveCodeEdits(codeEditor.value);
+      }, 900);
+      scheduleIdleStallCheck();
+    });
     codeEditor.addEventListener("scroll", () => {
       document.getElementById("line-gutter").scrollTop = codeEditor.scrollTop;
     });
@@ -2866,6 +3366,7 @@
         AppState.activeBaseline = btn.dataset.baseline;
         codeEditor.value = STARTER_CODE[AppState.activeBaseline];
         syncLineNumbers();
+        appendTraceEvent(`🔄 感知切换代码基线：${AppState.activeBaseline === "naiveCache" ? "普通 TTL 缓存" : "无缓存裸查"}`);
         showToast(AppState.activeBaseline === "naiveCache" ? "已重置为普通 TTL 缓存故障基线" : "已切换为无缓存裸查基线");
       });
     });
@@ -2875,18 +3376,17 @@
       const code = codeEditor.value;
       const statusText = document.getElementById("editor-status-text");
       statusText.textContent = "压测执行中 · 100 并发请求涌入...";
+      setSensorState("捕获到压测触发 · 正在收集 100 并发遥测数据...", "editing");
       try {
         const res = await runScenarioABurst(code);
         AppState.runs.push(res);
         AppState.lastCode = code;
         if (!res.passedAll) {
           AppState.failedRuns += 1;
-          if (AppState.failedRuns >= 2) document.getElementById("stuck-bubble").classList.add("visible");
           statusText.textContent = `压测完成 · 发生缓存击穿（DB ${res.dbQueries} 次，P99 ${res.p99LatencyMs}ms）`;
         } else {
           AppState.lastPassedRun = res;
           AppState.honestyStatus = AppState.usedReferenceSolution ? "guided_completed" : "independent_verified";
-          document.getElementById("stuck-bubble").classList.remove("visible");
           statusText.textContent = `通关成功 · DB ${res.dbQueries} 次，P99 ${res.p99LatencyMs}ms`;
         }
         renderRunResult(res);
@@ -2898,78 +3398,66 @@
       } catch (err) {
         statusText.textContent = "运行出错 · 请查看语法提示";
         document.getElementById("terminal-log").textContent += `\n[Syntax / Runtime Error] ${err.message}`;
-        appendTutorMessage("tutor", `【语法提示】你的手写代码运行报错：${err.message}。`);
+        appendTraceEvent(`✕ 感知到运行期语法异常：${err.message}`, "fail");
+        appendTutorReply(`你的手写代码运行报错：<code>${escapeHtml(err.message)}</code>。检查一下括号配对或 <code>async / await</code> 语法。`, [
+          { label: "🧩 帮我恢复为 TODO 骨架重来", action: "insert_skeleton" }
+        ]);
         showToast("代码语法报错，请查看 Tutor 提示");
       }
     });
 
-    // Tutor Hints L1 -> L2 -> L2.5 -> L3
-    document.getElementById("btn-hint-l1").addEventListener("click", () => {
-      AppState.hintLevel = Math.max(AppState.hintLevel, 1);
-      document.getElementById("hint-level-label").textContent = "L1 思路提示";
-      appendTutorMessage("tutor", "【L1 思路追问】100 个并发请求在同一毫秒发现 cache 为空：第 1 个请求还在 await ctx.db.query(id) 时，其余 99 个应该再次查库，还是挂在同一个正在进行的查询 Promise 上？");
+    // Delegate inline conversational action chips inside Tutor stream
+    document.getElementById("tutor-messages").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-tutor-action]");
+      if (!chip) return;
+      handleTutorAction(chip.dataset.tutorAction);
     });
-    document.getElementById("btn-hint-l2").addEventListener("click", () => {
-      AppState.hintLevel = Math.max(AppState.hintLevel, 2);
-      document.getElementById("hint-level-label").textContent = "L2 结构提示";
-      appendTutorMessage("tutor", "【L2 结构提示】上下文注入了 ctx.inflight（Map）。顺序：① 查 cache → ② 若 ctx.inflight.has(key) 直接 return await ctx.inflight.get(key) → ③ 否则包一层 async IIFE 并在 finally 删除 key，同步 ctx.inflight.set(key, pending) 后再 await。");
-    });
-    document.getElementById("btn-hint-l25").addEventListener("click", () => {
-      AppState.hintLevel = Math.max(AppState.hintLevel, 2.5);
-      document.getElementById("hint-level-label").textContent = "L2.5 骨架已插入";
-      codeEditor.value = SKELETON_CODE;
-      syncLineNumbers();
-      appendTutorMessage("tutor", "【L2.5 TODO 骨架】已将带 3 处 TODO 留空的脚手架插入编辑器。补全这 3 行依然算你的独立验证通关！");
-      showToast("已插入 TODO 手写骨架，补全后点击运行实验");
-    });
-    document.getElementById("btn-hint-l3").addEventListener("click", () => {
-      AppState.hintLevel = 3;
-      AppState.usedReferenceSolution = true;
-      document.getElementById("hint-level-label").textContent = "L3 参考解法";
-      document.getElementById("l3-code-pre").textContent = REFERENCE_SOLUTION;
-      document.getElementById("l3-ref-drawer").classList.add("visible");
-      appendTutorMessage("tutor", "【L3 参考解法已展开】建议先对照手敲理解，或点「一键填入编辑器并运行」（将诚实标记为 guided_completed）。");
-    });
-    document.getElementById("btn-close-l3").addEventListener("click", () => {
-      document.getElementById("l3-ref-drawer").classList.remove("visible");
-    });
-    document.getElementById("btn-apply-l3").addEventListener("click", () => {
-      AppState.usedReferenceSolution = true;
-      codeEditor.value = REFERENCE_SOLUTION;
-      syncLineNumbers();
-      document.getElementById("l3-ref-drawer").classList.remove("visible");
-      document.getElementById("btn-run-burst").click();
+
+    // Simulate idle stall proactive nudge button
+    document.getElementById("btn-sim-stall").addEventListener("click", () => {
+      TutorRuntime.nudgedIdleStall = false;
+      triggerStallNudge();
     });
 
     function sendTutorQuestion() {
       const inp = document.getElementById("tutor-input");
       const q = inp.value.trim();
       if (!q) return;
-      appendTutorMessage("user", q);
+      appendUserMessage(q);
       inp.value = "";
-      setTimeout(() => {
-        appendTutorMessage("tutor", `关于「${q}」：核心在于在第一次 await 之前同步把 pending 写入 ctx.inflight.set(key, pending)，并在 try/finally 中执行 ctx.inflight.delete(key) 防止异常污染。`);
-      }, 200);
+      replyToUserQuestion(q, codeEditor.value);
     }
     document.getElementById("btn-tutor-send").addEventListener("click", sendTutorQuestion);
     document.getElementById("tutor-input").addEventListener("keydown", (e) => {
       if (e.key === "Enter") sendTutorQuestion();
     });
 
-    // Zhida streaming chips
+    // Standalone Zhihu Zhida Streaming Panel (Left Card 2)
+    function streamZhidaText(text) {
+      const target = document.getElementById("zhida-stream");
+      target.textContent = "正在检索知乎直答 (zhida)...";
+      let i = 0;
+      clearInterval(window._zhidaTimer);
+      window._zhidaTimer = setInterval(() => {
+        i += 6;
+        target.textContent = text.slice(0, i);
+        if (i >= text.length) clearInterval(window._zhidaTimer);
+      }, 16);
+    }
     document.querySelectorAll(".zhida-ask").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const text = ZHIDA_ANSWERS[btn.dataset.topic] || "";
-        const target = document.getElementById("zhida-stream");
-        target.textContent = "正在检索知乎直答 (zhida)...";
-        let i = 0;
-        clearInterval(window._zhidaTimer);
-        window._zhidaTimer = setInterval(() => {
-          i += 6;
-          target.textContent = text.slice(0, i);
-          if (i >= text.length) clearInterval(window._zhidaTimer);
-        }, 16);
+        streamZhidaText(ZHIDA_ANSWERS[btn.dataset.topic] || "");
       });
+    });
+    function runCustomZhida() {
+      const inp = document.getElementById("zhida-custom-input");
+      const q = inp.value.trim();
+      if (!q) return;
+      streamZhidaText(`【知乎直答 · 社区共识】围绕「${q}」：高并发缓存治理需区分单机热点聚合（Singleflight 共享 Promise）、多节点互斥锁与逻辑过期弱一致方案；核心目标是避免缓存失效窗口期的并发回源风暴（已自动屏蔽本题代码实现）。[来源: 知乎高并发工程专栏]`);
+    }
+    document.getElementById("btn-zhida-search").addEventListener("click", runCustomZhida);
+    document.getElementById("zhida-custom-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runCustomZhida();
     });
 
     document.getElementById("btn-go-writing").addEventListener("click", () => {
@@ -3172,12 +3660,14 @@
       codeEditor.value = STARTER_CODE.naiveCache;
       syncLineNumbers();
       document.querySelectorAll("[data-baseline]").forEach((b) => b.classList.toggle("active-preset", b.dataset.baseline === "naiveCache"));
-      document.getElementById("hint-level-label").textContent = "L0 就绪";
-      document.getElementById("l3-ref-drawer").classList.remove("visible");
+      TutorRuntime.nudgedMissingFinally = false;
+      TutorRuntime.nudgedInflightDetected = false;
+      TutorRuntime.nudgedIdleStall = false;
+      clearTimeout(TutorRuntime.idleTimer);
       document.getElementById("completion-banner").classList.remove("visible");
-      document.getElementById("stuck-bubble").classList.remove("visible");
       document.getElementById("editor-status-text").textContent = "就绪 · 可直接手写修改代码并运行 100 并发压测";
       document.getElementById("terminal-log").textContent = "$ reset — 已重置为普通 TTL 缓存故障代码。";
+      initTutorWelcome();
       renderTelemetryPanel(document.getElementById("telemetry-panel"), null);
       updateHonestyAndTasks();
       renderEvidenceDrawer();
@@ -3191,6 +3681,7 @@
     codeEditor.value = STARTER_CODE.naiveCache;
     syncLineNumbers();
     renderZhihuSources();
+    initTutorWelcome();
     renderTelemetryPanel(document.getElementById("telemetry-panel"), null);
     updateHonestyAndTasks();
     renderEvidenceDrawer();
