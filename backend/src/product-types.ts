@@ -23,6 +23,7 @@ export type EventType =
   | 'workspace_file_saved'
   | 'workspace_execution_started'
   | 'workspace_execution_finished'
+  | 'terminal_command_recorded'
   | 'workspace_completion_checked'
   | 'workspace_verified'
   | 'workspace_reset'
@@ -46,6 +47,7 @@ export type WritingDraftPhase = 'indexing' | 'outlining' | 'drafting' | 'humaniz
 export type WritingDraftStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'interrupted'
 
 export type ArtifactKind = 'user_message' | 'sql' | 'explain' | 'benchmark' | 'result_set' | 'error' | 'external_text' | 'tutor_reply' | 'source_excerpt' | 'note_outline' | 'article_draft' | 'workspace_file' | 'workspace_command' | 'workspace_output' | 'workspace_error' | 'workspace_verification'
+  | 'terminal_command' | 'file_diff' | 'verifier_result'
 export type ArtifactSourceKind = 'user' | 'lab' | 'workspace' | 'tutor' | 'zhihu' | 'global_search' | 'system'
 export type VerificationStatus = 'verified_lab' | 'verified_workspace' | 'external_unverified' | 'model_generated' | 'source_verified' | 'not_applicable'
 export type WorkspaceCompletionStatus = 'pending' | 'not_matched' | 'verified' | 'superseded'

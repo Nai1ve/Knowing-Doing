@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import cors from '@fastify/cors'
 import multipart from '@fastify/multipart'
+import websocket from '@fastify/websocket'
 import type { LabConfig } from './config.js'
 import { errorResponse } from './errors.js'
 import { MySqlLabStore, type LabStore } from './mysql-store.js'
@@ -53,8 +54,20 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
   const store = dependencies.store ?? new MySqlLabStore(dependencies.config)
   const scheduler = new LabScheduler(store, dependencies.config)
   const app = Fastify({ logger: false })
+  void app.register(websocket, { options: { maxPayload: 16_384 } })
 
   app.addHook('onRequest', async (request, reply) => {
+    const config = dependencies.config
+    const terminalPath = /^\/api\/product\/workspaces\/[^/]+\/terminal$/.test(request.url.split('?')[0])
+    if (terminalPath) {
+      if (config.identityMode === 'shared_demo' || !config.signedDeviceSessionEnabled || !dependencies.identityService) {
+        return reply.code(401).send({ error: { code: 'session_required', message: '交互终端需要有效的设备会话', retryable: false } })
+      }
+      const origins = [config.publicOrigin, config.corsOrigin].map((value) => value.replace(/\/$/, ''))
+      if (!origins.includes(request.headers.origin ?? '')) {
+        return reply.code(403).send({ error: { code: 'origin_invalid', message: '终端请求来源不受信任', retryable: false } })
+      }
+    }
     if (dependencies.config.identityMode === 'shared_demo') {
       request.headers['x-authenticated-learner-id'] = dependencies.config.demoLearnerId
       return
@@ -132,7 +145,7 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
     if (writingService) registerWritingRoutes(app, writingService, practiceService)
   }
   if (planningService && dependencies.agentPlanningServiceFactory) registerPlanningRoutes(app, planningService, dependencies.agentPlanningServiceFactory())
-  if (caseWorkspaceService) registerCaseWorkspaceRoutes(app, caseWorkspaceService)
+  if (caseWorkspaceService) void app.register(async (scope) => registerCaseWorkspaceRoutes(scope, caseWorkspaceService))
   if (caseWorkspaceService && mysqlDynamicCaseService && dependencies.gymBuildServiceFactory) {
     const gymBuildService = dependencies.gymBuildServiceFactory(caseWorkspaceService, mysqlDynamicCaseService)
     registerGymBuildRoutes(app, gymBuildService)

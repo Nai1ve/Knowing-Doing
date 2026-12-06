@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import type { CaseSpec, WorkspaceFile, WorkspaceRun } from './product-types.js'
+import { WebSocket } from 'ws'
 
 export interface RunnerFileInput { path: string; content: string }
 
@@ -17,6 +18,7 @@ export interface WorkspaceRunnerClient {
   execute(runnerRunId: string, command: string, clientRequestId: string): Promise<RunnerExecutionResult>
   reset(runnerRunId: string, files: RunnerFileInput[]): Promise<void>
   end(runnerRunId: string): Promise<void>
+  openTerminal?(runnerRunId: string): WebSocket
 }
 
 export class WorkspaceRunnerError extends Error {
@@ -46,6 +48,11 @@ export class HttpWorkspaceRunnerClient implements WorkspaceRunnerClient {
   execute(runnerRunId: string, command: string, clientRequestId: string): Promise<RunnerExecutionResult> { return this.request(`/internal/v1/workspace-runs/${encodeURIComponent(runnerRunId)}/executions`, { method: 'POST', body: JSON.stringify({ command, clientRequestId }) }) }
   reset(runnerRunId: string, files: RunnerFileInput[]): Promise<void> { return this.request(`/internal/v1/workspace-runs/${encodeURIComponent(runnerRunId)}/reset`, { method: 'POST', body: JSON.stringify({ files }) }).then(() => undefined) }
   end(runnerRunId: string): Promise<void> { return this.request(`/internal/v1/workspace-runs/${encodeURIComponent(runnerRunId)}/end`, { method: 'POST' }).then(() => undefined) }
+  openTerminal(runnerRunId: string): WebSocket {
+    const url = new URL(`${this.baseUrl.replace(/\/$/, '')}/internal/v1/workspace-runs/${encodeURIComponent(runnerRunId)}/terminal`)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    return new WebSocket(url, { headers: { 'x-workspace-runner-token': this.token }, handshakeTimeout: this.timeoutMs, maxPayload: 128 * 1024 })
+  }
 }
 
 export class FakeWorkspaceRunnerClient implements WorkspaceRunnerClient {

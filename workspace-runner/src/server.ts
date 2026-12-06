@@ -2,6 +2,8 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { spawn } from 'node:child_process'
 import { URL } from 'node:url'
+import { WebSocket, WebSocketServer } from 'ws'
+import { attachTerminal } from './terminal.js'
 import { getTemplatePolicy, isValidTemplateCommand, isValidWorkspacePath, MAX_FILE_BYTES, MAX_TOTAL_FILE_BYTES } from './validation.js'
 
 const port = Number(process.env.WORKSPACE_RUNNER_PORT ?? 3101)
@@ -12,6 +14,7 @@ const maxEnvironmentImageBytes = Number(process.env.WORKSPACE_RUNNER_MAX_ENVIRON
 const images: Record<string, string> = {
   'python-pytest-v1': process.env.WORKSPACE_PYTHON_IMAGE ?? 'zhixing-python-pytest-v1:local',
   'go-test-v1': process.env.WORKSPACE_GO_IMAGE ?? 'zhixing-go-test-v1:local',
+  'linux-shell-v1': process.env.WORKSPACE_LINUX_IMAGE ?? 'zhixing-linux-shell-v1:local',
 }
 const maxOutputBytes = 1024 * 1024
 const leaseMs = 30 * 60_000
@@ -21,6 +24,8 @@ const workspaceSize = (templateKey: string) => templateKey === 'go-test-v1' ? '1
 
 type Run = { id: string; templateKey: string; containerId: string; files: Map<string, number>; fileBytes: Map<string, number>; commands: Set<string>; leaseExpiresAt: number; lastUsedAt: number; ended: boolean }
 const runs = new Map<string, Run>()
+const terminals = new Map<string, WebSocket>()
+const learnerUser = '10001:10001'
 
 type EnvironmentReference = {
   version: 1
@@ -147,13 +152,19 @@ async function createRun(input: Record<string, unknown>): Promise<{ runnerRunId:
   if (totalBytes > MAX_TOTAL_FILE_BYTES) throw new RunnerError('invalid_file', '工作区文件总大小过大', 422)
   const allowed = new Set(commands.map((item) => String(item).trim())); if (commands.some((item) => !isValidTemplateCommand(templateKey, String(item), allowed))) throw new RunnerError('unsupported_command', '命令不在模板 allowlist 内')
   const id = randomUUID()
-  const created = await docker(['run', '-d', '--rm', '--name', `zhixing-ws-${id}`, '--network', 'none', '--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--tmpfs', `/workspace:rw,exec,nosuid,nodev,size=${workspaceSize(templateKey)}`, '--tmpfs', `/tmp:rw,noexec,nosuid,size=${tmpfsSize(templateKey)}`, '--memory', '512m', '--cpus', '1', '--pids-limit', '128', '--workdir', '/workspace', image, 'tail', '-f', '/dev/null'])
+  const created = await docker(['run', '-d', '--rm', '--name', `zhixing-ws-${id}`, '--network', 'none', '--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', learnerUser, '--tmpfs', `/workspace:rw,exec,nosuid,nodev,mode=0700,uid=10001,gid=10001,size=${workspaceSize(templateKey)}`, '--tmpfs', `/tmp:rw,noexec,nosuid,mode=1777,size=${tmpfsSize(templateKey)}`, '--memory', '512m', '--cpus', '1', '--pids-limit', '128', '--workdir', '/workspace', image, 'tail', '-f', '/dev/null'])
   const containerId = created.stdout.trim(); const run: Run = { id, templateKey, containerId, files: new Map(), fileBytes: new Map(), commands: allowed, leaseExpiresAt: Date.now() + leaseMs, lastUsedAt: Date.now(), ended: false }; runs.set(id, run)
   try { await ensureTemplateDirectories(run); for (const item of files) { const file = item as Record<string, unknown>; await writeContainerFile(run, stringField(file, 'path'), file.content as string) } } catch (error) { await endRun(run).catch(() => undefined); throw error }
   return { runnerRunId: id, leaseExpiresAt: new Date(run.leaseExpiresAt).toISOString() }
 }
 
-async function endRun(run: Run): Promise<void> { if (run.ended) return; run.ended = true; runs.delete(run.id); await docker(['rm', '-f', run.containerId], { timeout: 10_000 }).catch(() => undefined) }
+async function endRun(run: Run, expired = false): Promise<void> {
+  if (run.ended) return
+  run.ended = true
+  runs.delete(run.id)
+  terminals.get(run.id)?.close(expired ? 4001 : 1000, expired ? 'workspace expired' : 'workspace ended')
+  await docker(['rm', '-f', run.containerId], { timeout: 10_000 }).catch(() => undefined)
+}
 
 async function route(request: IncomingMessage, reply: ServerResponse): Promise<void> {
   if (request.method === 'GET' && request.url === '/health') {
@@ -196,7 +207,26 @@ async function route(request: IncomingMessage, reply: ServerResponse): Promise<v
 }
 
 const server = createServer((request, reply) => { void route(request, reply) })
+const terminalServer = new WebSocketServer({ noServer: true, maxPayload: 16_384 })
+server.on('upgrade', (request, socket, head) => {
+  const match = /^\/internal\/v1\/workspace-runs\/([\w-]+)\/terminal$/.exec(request.url ?? '')
+  if (!match || request.headers['x-workspace-runner-token'] !== token) {
+    socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
+    return
+  }
+  const run = runs.get(match[1])
+  if (!run || run.ended || Date.now() >= run.leaseExpiresAt || Date.now() - run.lastUsedAt >= idleMs || terminals.has(run.id)) {
+    socket.end('HTTP/1.1 409 Conflict\r\nConnection: close\r\n\r\n')
+    return
+  }
+  terminalServer.handleUpgrade(request, socket, head, (connection) => {
+    terminals.set(run.id, connection)
+    connection.once('close', () => terminals.delete(run.id))
+    run.lastUsedAt = Date.now()
+    void attachTerminal(connection, run.containerId, () => { run.lastUsedAt = Date.now() })
+  })
+})
 server.listen(port, '0.0.0.0', () => console.log(`[workspace-runner] listening on ${port}`))
 const cleanup = async () => { await Promise.all([...runs.values()].map((run) => endRun(run))); server.close(); process.exit(0) }
 process.once('SIGTERM', () => { void cleanup() }); process.once('SIGINT', () => { void cleanup() })
-setInterval(() => { for (const run of runs.values()) if (Date.now() > run.leaseExpiresAt || Date.now() - run.lastUsedAt > idleMs) void endRun(run) }, 30_000).unref()
+setInterval(() => { for (const run of runs.values()) if (Date.now() > run.leaseExpiresAt || Date.now() - run.lastUsedAt > idleMs) void endRun(run, true) }, 30_000).unref()

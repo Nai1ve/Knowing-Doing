@@ -11,6 +11,7 @@ export interface RuntimeAdapter {
   execute(runId: string, command: string, clientRequestId: string): Promise<RunnerExecutionResult>
   reset(runId: string, files: RunnerFileInput[]): ReturnType<WorkspaceRunnerClient['reset']>
   end(runId: string): ReturnType<WorkspaceRunnerClient['end']>
+  openTerminal?(runId: string): ReturnType<NonNullable<WorkspaceRunnerClient['openTerminal']>>
 }
 
 /**
@@ -40,4 +41,8 @@ export class DockerWorkspaceRuntimeAdapter implements RuntimeAdapter {
   execute(runId: string, command: string, clientRequestId: string) { return this.runner.execute(runId, command, clientRequestId) }
   reset(runId: string, files: RunnerFileInput[]) { return this.runner.reset(runId, files) }
   end(runId: string) { return this.runner.end(runId) }
+  openTerminal(runId: string) {
+    if (!this.runner.openTerminal) throw new WorkspaceRunnerError('terminal_unavailable', '当前 Runner 未开启交互终端', false)
+    return this.runner.openTerminal(runId)
+  }
 }

@@ -18,6 +18,11 @@ export const TEMPLATE_POLICIES: Record<string, RunnerTemplatePolicy> = {
     commands: ['go test ./...'],
     defaultImageEnv: 'WORKSPACE_GO_IMAGE',
   },
+  'linux-shell-v1': {
+    extensions: ['.sh', '.log', '.txt', '.md', '.csv'],
+    commands: ['bash check.sh'],
+    defaultImageEnv: 'WORKSPACE_LINUX_IMAGE',
+  },
 }
 
 export function getTemplatePolicy(templateKey: string): RunnerTemplatePolicy | null {

@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
-import type { CaseWorkspaceService } from '../case-workspace-service.js'
+import type { CaseWorkspaceService, TerminalCommandEvidence } from '../case-workspace-service.js'
+import { WebSocket } from 'ws'
 import { LabError } from '../errors.js'
+import { TemplateBuildService } from '../env-builder/template-build-service.js'
+import { createFastifySseWriter } from '../llm/sse.js'
 import type { EnvironmentBuildOrchestrator } from '../gym-build-service.js'
 import type { MixedGymService } from '../mixed-gym-service.js'
 import {
@@ -33,6 +36,79 @@ export function registerMixedGymSessionRoutes(app: FastifyInstance, service: Mix
 }
 
 export function registerCaseWorkspaceRoutes(app: FastifyInstance, service: CaseWorkspaceService): void {
+  const templateBuilds = new TemplateBuildService(service)
+  app.post('/api/product/env-builds', async (request, reply) => {
+    reply.code(202).send(templateBuilds.create(learnerId(request), request.body))
+  })
+  app.get('/api/product/env-builds/:buildJobId/stream', async (request, reply) => {
+    const build = templateBuilds.get(learnerId(request), (request.params as { buildJobId: string }).buildJobId)
+    await templateBuilds.stream(build, createFastifySseWriter(reply))
+  })
+
+  app.get('/api/product/workspaces/:workspaceRunId/terminal', {
+    websocket: true,
+    preValidation: async (request) => { service.terminalWorkspace(learnerId(request), workspaceId(request)) },
+  }, (browser, request) => {
+    const learner = learnerId(request)
+    const workspace = workspaceId(request)
+    const send = (message: object) => {
+      if (browser.readyState === WebSocket.OPEN) browser.send(JSON.stringify(message))
+    }
+    let runner: WebSocket
+    try {
+      runner = service.openTerminal(learner, workspace)
+    } catch {
+      send({ type: 'status', status: 'closed', reason: '工作区终端暂不可用' })
+      browser.close()
+      return
+    }
+    const closeRunner = () => runner.close()
+    browser.on('close', closeRunner)
+    browser.on('error', closeRunner)
+    let connected = false
+    let initialResize: object | undefined
+    browser.on('message', (raw) => {
+      try {
+        const message = JSON.parse(raw.toString())
+        if (message.type === 'input' && typeof message.data === 'string' && connected) {
+          runner.send(JSON.stringify({ type: 'input', data: message.data }))
+        }
+        if (message.type === 'resize' && [message.cols, message.rows].every((size) => Number.isInteger(size) && size >= 1 && size <= 1000)) {
+          const resize = { type: 'resize', cols: message.cols, rows: message.rows }
+          if (connected) runner.send(JSON.stringify(resize))
+          else initialResize = resize
+        }
+        if (message.type === 'ping' && connected) runner.send('{"type":"ping"}')
+      } catch {
+        browser.close(1003, 'invalid terminal message')
+      }
+    })
+    runner.on('message', (raw) => {
+      try {
+        const message = JSON.parse(raw.toString())
+        if (message.type === 'status' && message.status === 'connected') {
+          connected = true
+          if (initialResize) runner.send(JSON.stringify(initialResize))
+          send(message)
+        }
+        if (message.type === 'output') send(message)
+        if (message.type === 'command') {
+          const { command, cwd, exitCode, stdoutTail, stderrTail, durationMs } = message as TerminalCommandEvidence
+          const artifactId = service.recordTerminalCommand(learner, workspace, { command, cwd, exitCode, stdoutTail, stderrTail, durationMs })
+          send({ type: 'command_recorded', artifactId, command, exitCode })
+        }
+      } catch (error) {
+        request.log.error(error, 'terminal evidence failed')
+        send({ type: 'status', status: 'closed', reason: '终端会话处理失败' })
+        browser.close(1011)
+      }
+    })
+    runner.on('error', () => undefined)
+    runner.on('close', (code) => {
+      send({ type: 'status', status: code === 4001 ? 'expired' : 'closed', reason: connected ? undefined : '工作区终端暂不可用' })
+      browser.close()
+    })
+  })
   app.post('/api/product/roadmap-nodes/:nodeId/case-requests', async (request, reply) => {
     const body = productBody(request); const params = request.params as { nodeId: string }
     reply.code(202).send(service.createCaseRequest(learnerId(request), { ...body, roadmapNodeId: params.nodeId }))
@@ -59,7 +135,8 @@ export function registerCaseWorkspaceRoutes(app: FastifyInstance, service: CaseW
   })
   app.patch('/api/product/workspace-runs/:workspaceRunId/files/:path', async (request, reply) => {
     const body = productBody(request); const params = request.params as { workspaceRunId: string; path: string }
-    reply.send(await service.saveFile(learnerId(request), params.workspaceRunId, params.path, stringField(body, 'content'), numberField(body, 'expectedRevision')))
+    if (typeof body.content !== 'string') throw new LabError('invalid_request', 'content 必须是字符串', 400)
+    reply.send(await service.saveFile(learnerId(request), params.workspaceRunId, params.path, body.content, numberField(body, 'expectedRevision')))
   })
   app.post('/api/product/workspace-runs/:workspaceRunId/executions', async (request, reply) => {
     const body = productBody(request); const result = await service.execute(learnerId(request), workspaceId(request), stringField(body, 'command'), stringField(body, 'clientRequestId'))

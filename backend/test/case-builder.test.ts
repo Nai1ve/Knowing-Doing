@@ -39,6 +39,17 @@ describe('ModelCaseBuilder', () => {
 })
 
 describe('FixtureCaseBuilder', () => {
+  it('builds the Linux Shell log statistics fixture', async () => {
+    const result = await new FixtureCaseBuilder().build({
+      request: { roadmapNodeId: 'shell-node', input: { kind: 'brief', brief: '练习日志统计' }, clientRequestId: 'shell-case' },
+      source: null,
+      context: { roadmapNode: { id: 'shell-node', title: 'Linux Shell', summary: '日志统计', completionStandard: '检查通过', capabilityKey: 'linux.shell' }, roadmapRationale: [], learnerProfile: { snapshotId: null, dimensions: [] } },
+    })
+    expect(result.environment.key).toBe('linux-shell-v1')
+    expect(result.verification.commands).toEqual(['bash check.sh'])
+    expect(result.starterFiles.map((file) => file.path)).toEqual(['events.log', 'report.sh', 'check.sh'])
+  })
+
   it('builds the admitted Go fixture with a platform-owned command', async () => {
     const result = await new FixtureCaseBuilder().build({
       request: { roadmapNodeId: 'go-node', input: { kind: 'brief', brief: '练习 Go 测试边界条件' }, clientRequestId: 'go-case' },

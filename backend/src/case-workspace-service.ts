@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { getWorkspaceCapability } from './capability-registry.js'
 import { getEnvironmentTemplate, resolveEnvironmentCommand } from './environment-registry.js'
 import { MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_TOTAL_BYTES, parseCaseRequest, parseCaseSpec } from './case-schemas.js'
-import { CaseBuilderError, type CaseBuilderAttemptEvent, type CaseBuilderAttemptPhase, type CaseBuilderContext, type CaseBuilderProvider } from './case-builder.js'
+import { CaseBuilderError, FixtureCaseBuilder, type CaseBuilderAttemptEvent, type CaseBuilderAttemptPhase, type CaseBuilderContext, type CaseBuilderProvider } from './case-builder.js'
 import { CasePreflightError, CasePreflightService } from './case-preflight-service.js'
 import { LabError } from './errors.js'
 import type { CaseRequest, CaseSourceProvenance, CaseSpec, EnvironmentTemplate, LearningCase, CaseGenerationJob, CasePreflightSummary, PracticeRun, ReferenceSolution, SourceItem, WorkspaceCompletion, WorkspaceExecution, WorkspaceFile, WorkspaceRun, WorkspaceTutorHistory } from './product-types.js'
@@ -15,6 +15,16 @@ import { getEnvironmentInterpreter } from './environment-interpreters.js'
 import { MAX_SOURCE_INJECT_CHARS, SourceSnapshotService } from './case-source-snapshot.js'
 import type { EnvironmentRuntimeReferenceProvider } from './environment-runtime-reference.js'
 import type { EnvironmentBuildManifest } from './environment-build.js'
+import { structuredPatch, formatPatch } from 'diff'
+
+export interface TerminalCommandEvidence {
+  command: string
+  cwd: string
+  exitCode: number
+  stdoutTail: string
+  stderrTail: string
+  durationMs: number
+}
 
 type Row = Record<string, unknown>
 type GymBuildLink = { gymBuildJobId: string; planId: string; planUnitId: string }
@@ -140,7 +150,7 @@ export class CaseWorkspaceService {
       return { workspace, practice, case: learningCase, environment: { key: environment.key, version: environment.version, runtimeKind: environment.runtimeKind, displayName: environment.displayName, services: environment.services, resourceProfile: environment.resourceProfile }, files, executions, completion: this.completionService?.completionForWorkspace(text(row, 'learner_id'), workspace.id) ?? null }
   }
 
-  createCaseRequest(learnerId: string, input: unknown, options: { gymBuildLink?: GymBuildLink } = {}): { case: LearningCase; job: CaseGenerationJob } {
+  createCaseRequest(learnerId: string, input: unknown, options: { gymBuildLink?: GymBuildLink; templateSelection?: boolean } = {}): { case: LearningCase; job: CaseGenerationJob } {
     this.repository.ensureLearner(learnerId)
     let request: CaseRequest
     try { request = parseCaseRequest(input) } catch (error) { throw new LabError('invalid_case_request', error instanceof Error ? error.message : '案例请求无效', 400) }
@@ -159,8 +169,9 @@ export class CaseWorkspaceService {
     const profile = this.db.prepare("SELECT id FROM learner_profile_snapshots WHERE learner_id = ? AND status = 'current' ORDER BY version DESC LIMIT 1").get(learnerId) as Row | undefined
     const profileDimensions = profile ? (this.db.prepare('SELECT dimension_key, level, confidence, summary FROM learner_profile_dimensions WHERE snapshot_id = ? ORDER BY dimension_key').all(text(profile, 'id')) as Row[]).map((item) => ({ key: text(item, 'dimension_key'), level: text(item, 'level'), confidence: number(item, 'confidence'), summary: text(item, 'summary').slice(0, 600) })) : []
     const contextSnapshot = { roadmapNode: { id: text(node, 'id'), title: text(node, 'title'), summary: text(node, 'summary'), completionStandard: text(node, 'completion_standard'), capabilityKey: capability.capabilityKey }, roadmapRationale: rationale, learnerProfile: { snapshotId: profile ? text(profile, 'id') : null, dimensions: profileDimensions } }
-    const frozenSnapshot = { ...inputSnapshot, context: contextSnapshot }
-    const fingerprint = checksum(stableJson({ roadmapNodeId: request.roadmapNodeId, input: inputSnapshot, capabilityKey: capability.capabilityKey, environmentKey: environment.key, environmentVersion: environment.version }))
+    const frozenSnapshot = { ...inputSnapshot, context: contextSnapshot, ...(options.templateSelection ? { templateSelection: true } : {}) }
+    const builder: CaseBuilderProvider = options.templateSelection ? new FixtureCaseBuilder() : this.builder
+    const fingerprint = checksum(stableJson({ roadmapNodeId: request.roadmapNodeId, input: inputSnapshot, capabilityKey: capability.capabilityKey, environmentKey: environment.key, environmentVersion: environment.version, ...(options.templateSelection ? { templateSelection: true } : {}) }))
     const now = new Date().toISOString()
     const persist = this.db.transaction(() => {
       const linkGymBuild = (caseId: string, jobId: string): void => {
@@ -181,7 +192,7 @@ export class CaseWorkspaceService {
       const existingCase = this.db.prepare('SELECT id FROM learning_cases WHERE learner_id = ? AND input_fingerprint = ?').get(learnerId, fingerprint) as Row | undefined
       const caseId = existingCase ? text(existingCase, 'id') : randomUUID()
       if (!existingCase) this.db.prepare(`INSERT INTO learning_cases(id, learner_id, roadmap_node_id, capability_key, template_key, environment_key, environment_version, runtime_kind, input_kind, input_snapshot_json, input_fingerprint, provider, version, status, case_spec_json, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'generating', '{}', ?, ?)`).run(caseId, learnerId, request.roadmapNodeId, capability.capabilityKey, capability.templateKey, environment.key, environment.version, environment.runtimeKind, request.input.kind, JSON.stringify(frozenSnapshot), fingerprint, this.builder.providerName, now, now)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'generating', '{}', ?, ?)`).run(caseId, learnerId, request.roadmapNodeId, capability.capabilityKey, capability.templateKey, environment.key, environment.version, environment.runtimeKind, request.input.kind, JSON.stringify(frozenSnapshot), fingerprint, builder.providerName, now, now)
       const existingCaseJob = this.db.prepare('SELECT id FROM case_generation_jobs WHERE learner_id = ? AND learning_case_id = ? AND input_fingerprint = ? ORDER BY created_at ASC LIMIT 1').get(learnerId, caseId, fingerprint) as Row | undefined
       if (existingCaseJob) {
         const result = { caseId, jobId: text(existingCaseJob, 'id'), created: false }
@@ -190,7 +201,7 @@ export class CaseWorkspaceService {
       }
       const jobId = randomUUID(); const jobStatus = request.input.kind === 'zhihu_article' ? 'preparing_source' : 'queued'
       this.db.prepare(`INSERT INTO case_generation_jobs(id, learner_id, learning_case_id, client_request_id, input_fingerprint, provider, status, attempt_count, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`).run(jobId, learnerId, caseId, request.clientRequestId, fingerprint, this.builder.providerName, jobStatus, now, now)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`).run(jobId, learnerId, caseId, request.clientRequestId, fingerprint, builder.providerName, jobStatus, now, now)
       const result = { caseId, jobId, created: true }
       linkGymBuild(result.caseId, result.jobId)
       return result
@@ -222,6 +233,46 @@ export class CaseWorkspaceService {
     if (persisted.created && request.input.kind === 'zhihu_article') void this.prepareArticleSource(learnerId, persisted.jobId, request.input.sourceItemId!).catch((error) => { console.error('[zhixing-case] source_prepare_unhandled', { jobId: persisted.jobId, error: error instanceof Error ? error.message : String(error) }) })
     if (persisted.created && request.input.kind === 'brief') void this.processCaseJob(persisted.jobId).catch((error) => { console.error('[zhixing-case] generation_unhandled', { jobId: persisted.jobId, error: error instanceof Error ? error.message : String(error) }) })
     return { case: savedCase, job }
+  }
+
+  createTemplatePracticeRequest(learnerId: string, selection: { capabilityKey: string; goal: string; nodeId?: string; buildId: string }) {
+    this.repository.ensureLearner(learnerId)
+    const capability = getWorkspaceCapability(selection.capabilityKey)
+    if (!capability) throw new LabError('workspace_capability_unavailable', '当前练习模板不可用', 409)
+    let nodeId = selection.nodeId
+    if (nodeId) {
+      const node = this.db.prepare(
+        "SELECT n.id, n.learning_mode, n.capability_key FROM roadmap_nodes n JOIN learning_roadmaps r ON r.id = n.roadmap_id WHERE n.id = ? AND r.learner_id = ?"
+      ).get(nodeId, learnerId) as Row | undefined
+      if (!node) throw new LabError('roadmap_node_not_found', '路线节点不存在', 404)
+      if (node.learning_mode !== 'workspace' || node.capability_key !== capability.capabilityKey) nodeId = undefined
+    }
+    if (!nodeId) {
+      const roadmapId = randomUUID()
+      nodeId = randomUUID()
+      const now = new Date().toISOString()
+      this.db.transaction(() => {
+        this.db.prepare("INSERT INTO learning_roadmaps(id, learner_id, template_key, goal, status, revision, input_snapshot_json, created_at, updated_at) VALUES (?, ?, 'template-practice', ?, 'draft', 1, '{}', ?, ?)").run(roadmapId, learnerId, selection.goal, now, now)
+        this.db.prepare("INSERT INTO roadmap_nodes(id, roadmap_id, node_key, node_type, title, summary, knowledge_card_json, completion_standard, estimated_minutes, priority, position, learning_mode, capability_key, created_at) VALUES (?, ?, 'practice', 'lab', ?, ?, '{}', '验证通过', 30, 1, 1, 'workspace', ?, ?)").run(nodeId, roadmapId, selection.goal.slice(0, 120), selection.goal, capability.capabilityKey, now)
+      })()
+    }
+    return this.createCaseRequest(learnerId, {
+      roadmapNodeId: nodeId,
+      input: { kind: 'brief', brief: capability.aliases[0] ?? capability.capabilityKey },
+      clientRequestId: selection.buildId,
+    }, { templateSelection: true })
+  }
+
+  templateLearningInput(learnerId: string, nodeId?: string, planUnitId?: string) {
+    if (planUnitId) {
+      const unit = this.db.prepare("SELECT u.title, u.objective, u.roadmap_node_id, n.experiment_intent_json FROM plan_units u JOIN learning_plans p ON p.id = u.plan_id LEFT JOIN roadmap_nodes n ON n.id = u.roadmap_node_id WHERE u.id = ? AND p.learner_id = ?").get(planUnitId, learnerId) as Row | undefined
+      if (!unit) throw new LabError('plan_unit_not_found', '学习单元不存在', 404)
+      return { goal: [unit.title, unit.objective].filter(Boolean).join('：'), nodeId: nullable(unit, 'roadmap_node_id') ?? undefined, intent: json<Record<string, unknown>>(unit.experiment_intent_json, {}) }
+    }
+    if (!nodeId) return null
+    const node = this.db.prepare("SELECT n.id, n.title, n.summary, n.experiment_intent_json FROM roadmap_nodes n JOIN learning_roadmaps r ON r.id = n.roadmap_id WHERE n.id = ? AND r.learner_id = ?").get(nodeId, learnerId) as Row | undefined
+    if (!node) throw new LabError('roadmap_node_not_found', '路线节点不存在', 404)
+    return { goal: [node.title, node.summary].filter(Boolean).join('：'), nodeId: text(node, 'id'), intent: json<Record<string, unknown>>(node.experiment_intent_json, {}) }
   }
 
   private async prepareArticleSource(learnerId: string, jobId: string, sourceItemId: string): Promise<void> {
@@ -267,7 +318,7 @@ export class CaseWorkspaceService {
     return { roadmapNodeId: item.roadmapNodeId, input: { kind: 'zhihu_article', sourceItemId: typeof snapshot.sourceItemId === 'string' ? snapshot.sourceItemId : '' }, desiredOutcome: typeof snapshot.desiredOutcome === 'string' ? snapshot.desiredOutcome : undefined, difficulty: snapshot.difficulty as CaseRequest['difficulty'], clientRequestId: item.inputFingerprint }
   }
 
-  private saveCaseAttempt(jobId: string, attemptNumber: number, phase: CaseBuilderAttemptPhase, status: 'running' | 'succeeded' | 'failed', contextFingerprint: string, event: Partial<CaseBuilderAttemptEvent> = {}): void {
+  private saveCaseAttempt(jobId: string, attemptNumber: number, phase: CaseBuilderAttemptPhase, status: 'running' | 'succeeded' | 'failed', contextFingerprint: string, event: Partial<CaseBuilderAttemptEvent> = {}, builder = this.builder): void {
     const now = new Date().toISOString(); const diagnostics = event.diagnostics ?? {}
     this.db.prepare(`INSERT INTO case_generation_attempts(id, case_generation_job_id, attempt_number, phase, provider, model_name, prompt_version, context_fingerprint, response_fingerprint, status, diagnostics_json, started_at, completed_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -278,7 +329,7 @@ export class CaseWorkspaceService {
         status = excluded.status,
         diagnostics_json = CASE WHEN excluded.diagnostics_json <> '{}' THEN excluded.diagnostics_json ELSE case_generation_attempts.diagnostics_json END,
         completed_at = excluded.completed_at`).run(
-      randomUUID(), jobId, attemptNumber, phase, this.builder.providerName, this.builder.modelName ?? null, event.promptVersion ?? null, contextFingerprint, event.responseFingerprint ?? null, status, JSON.stringify(diagnostics), now, status === 'running' ? null : now, now,
+      randomUUID(), jobId, attemptNumber, phase, builder.providerName, builder.modelName ?? null, event.promptVersion ?? null, contextFingerprint, event.responseFingerprint ?? null, status, JSON.stringify(diagnostics), now, status === 'running' ? null : now, now,
     )
   }
 
@@ -292,15 +343,16 @@ export class CaseWorkspaceService {
     const sourceSnapshotId = typeof snapshot.sourceSnapshotId === 'string' ? snapshot.sourceSnapshotId : typeof (snapshot.sourceSnapshot as Record<string, unknown> | null)?.snapshotId === 'string' ? String((snapshot.sourceSnapshot as Record<string, unknown>).snapshotId) : null
     const sourceSnapshot = sourceSnapshotId && this.sourceSnapshots ? this.sourceSnapshots.get(item.learnerId, sourceSnapshotId) : null
     const context = snapshot.context && typeof snapshot.context === 'object' ? snapshot.context as { roadmapNode?: CaseBuilderContext['roadmapNode']; roadmapRationale?: CaseBuilderContext['roadmapRationale']; learnerProfile?: CaseBuilderContext['learnerProfile'] } : undefined
+    const builder: CaseBuilderProvider = snapshot.templateSelection === true ? new FixtureCaseBuilder() : this.builder
     const contextFingerprint = checksum(stableJson(snapshot.context ?? {})); const attemptNumber = number(row, 'attempt_count')
-    if (!this.builder.staged) this.saveCaseAttempt(jobId, attemptNumber, 'generate', 'running', contextFingerprint)
+    if (!builder.staged) this.saveCaseAttempt(jobId, attemptNumber, 'generate', 'running', contextFingerprint, {}, builder)
     let referenceSolution: ReferenceSolution | null = null
     try {
       const buildCase = async (preflightDiagnostics?: Record<string, unknown>): Promise<CaseSpec> => {
         referenceSolution = null
         if (item.inputKind === 'zhihu_article' && !sourceSnapshot) throw new CasePreflightError('source_snapshot_missing', '案例缺少已冻结的来源正文')
-        const built = parseCaseSpec(await this.builder.build({ request: this.requestFromCase(item), source, sourceSnapshot, context: context?.roadmapNode ? { roadmapNode: context.roadmapNode, roadmapRationale: context.roadmapRationale ?? [], learnerProfile: context.learnerProfile ?? { snapshotId: null, dimensions: [] } } : undefined, preflightDiagnostics, onAttempt: (event) => this.saveCaseAttempt(jobId, attemptNumber, event.phase, event.status, event.contextFingerprint ?? contextFingerprint, event), onReferenceSolution: (solution) => { referenceSolution = solution } }))
-        if (!this.builder.staged) this.saveCaseAttempt(jobId, attemptNumber, 'generate', 'succeeded', contextFingerprint)
+        const built = parseCaseSpec(await builder.build({ request: this.requestFromCase(item), source, sourceSnapshot, context: context?.roadmapNode ? { roadmapNode: context.roadmapNode, roadmapRationale: context.roadmapRationale ?? [], learnerProfile: context.learnerProfile ?? { snapshotId: null, dimensions: [] } } : undefined, preflightDiagnostics, onAttempt: (event) => this.saveCaseAttempt(jobId, attemptNumber, event.phase, event.status, event.contextFingerprint ?? contextFingerprint, event, builder), onReferenceSolution: (solution) => { referenceSolution = solution } }))
+        if (!builder.staged) this.saveCaseAttempt(jobId, attemptNumber, 'generate', 'succeeded', contextFingerprint, {}, builder)
         return built
       }
       let spec = await buildCase()
@@ -326,7 +378,7 @@ export class CaseWorkspaceService {
       if (!committed) return
     } catch (error) {
       const code = error instanceof CaseBuilderError || error instanceof CasePreflightError ? error.code : error instanceof Error && error.message.startsWith('unsupported_command:') ? 'unsupported_command' : 'case_generation_failed'; const message = error instanceof Error ? error.message.slice(0, 500) : '案例生成失败'; const failedAt = new Date().toISOString()
-      if (!this.builder.staged) this.saveCaseAttempt(jobId, attemptNumber, 'generate', 'failed', contextFingerprint, { diagnostics: { code, message } })
+      if (!builder.staged) this.saveCaseAttempt(jobId, attemptNumber, 'generate', 'failed', contextFingerprint, { diagnostics: { code, message } }, builder)
       this.db.transaction(() => {
         const updatedJob = this.db.prepare("UPDATE case_generation_jobs SET status = 'failed', failure_code = ?, failure_message = ?, completed_at = ?, updated_at = ? WHERE id = ? AND status IN ('running', 'preflighting') AND worker_token = ? AND attempt_count = ?").run(code, message, failedAt, failedAt, jobId, token, attemptNumber)
         if (updatedJob.changes > 0) this.db.prepare("UPDATE learning_cases SET status = 'failed', preflight_status = CASE WHEN preflight_status = 'not_required' THEN preflight_status ELSE 'failed' END, failure_code = ?, failure_message = ?, updated_at = ? WHERE id = ? AND status = 'generating'").run(code, message, failedAt, item.id)
@@ -478,6 +530,33 @@ export class CaseWorkspaceService {
 
   getWorkspace(learnerId: string, workspaceId: string): WorkspaceSummary { return this.summaryFrom(this.workspaceRow(learnerId, workspaceId)) }
 
+  terminalWorkspace(learnerId: string, workspaceId: string) {
+    const workspace = workspaceRunFrom(this.workspaceRow(learnerId, workspaceId))
+    if (workspace.status !== 'active' || !workspace.runnerRunId) throw new LabError('workspace_not_active', '当前工作区不可打开终端', 409)
+    return workspace
+  }
+
+  openTerminal(learnerId: string, workspaceId: string) {
+    const workspace = this.terminalWorkspace(learnerId, workspaceId)
+    if (!this.runner.openTerminal) throw new LabError('terminal_unavailable', '工作区 Runner 未开启交互终端', 503)
+    return this.runner.openTerminal(workspace.runnerRunId!)
+  }
+
+  recordTerminalCommand(learnerId: string, workspaceId: string, evidence: TerminalCommandEvidence) {
+    const workspace = workspaceRunFrom(this.workspaceRow(learnerId, workspaceId))
+    return this.db.transaction(() => {
+      const artifact = this.repository.createArtifact({
+        learnerId, practiceRunId: workspace.practiceRunId, kind: 'terminal_command',
+        sourceKind: 'workspace', verificationStatus: 'not_applicable', content: evidence.command, metadata: { ...evidence },
+      })
+      this.repository.appendEvent({
+        learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'terminal_command_recorded',
+        stage: 'attempt', payload: { ...evidence, source: 'terminal' }, artifactRefs: [artifact.id], clientRequestId: `terminal:${artifact.id}`,
+      })
+      return artifact.id
+    })()
+  }
+
   getCompletion(learnerId: string, workspaceId: string): WorkspaceCompletion | null {
     this.workspaceRow(learnerId, workspaceId)
     return this.completionService?.completionForWorkspace(learnerId, workspaceId) ?? null
@@ -502,9 +581,10 @@ export class CaseWorkspaceService {
 
   async saveFile(learnerId: string, workspaceId: string, path: string, content: string, expectedRevision: number): Promise<WorkspaceSummary> {
     return this.withLock(this.workspaceLocks, workspaceId, async () => {
-      if (path.startsWith('/') || path.includes('..') || path.includes('\\') || !/\.(py|json|md|txt)$/.test(path)) throw new LabError('invalid_file_path', '文件路径不受支持', 400)
       if (Buffer.byteLength(content, 'utf8') > MAX_WORKSPACE_FILE_BYTES) throw new LabError('file_too_large', '文件不能超过 256KB', 422)
       const row = this.workspaceRow(learnerId, workspaceId); const workspace = workspaceRunFrom(row)
+      const template = getEnvironmentTemplate(workspace.templateKey)
+      if (path.startsWith('/') || path.includes('..') || path.includes('\\') || !template?.assetPolicy.allowedExtensions.some((extension) => path.endsWith(extension))) throw new LabError('invalid_file_path', '文件路径不受支持', 400)
       if (workspace.status !== 'active') throw new LabError('workspace_not_active', '当前工作区不可写入', 409)
       if (!workspace.runnerRunId) throw new LabError('runner_unavailable', '工作区 Runner 不可用', 503, true)
       const current = this.db.prepare('SELECT * FROM workspace_files WHERE workspace_run_id = ? AND path = ?').get(workspaceId, path) as Row | undefined
@@ -524,8 +604,23 @@ export class CaseWorkspaceService {
         this.db.prepare("UPDATE workspace_runs SET status = 'failed', ended_reason = 'needs_reconcile', ended_at = ?, updated_at = ? WHERE id = ? AND status = 'active'").run(now, now, workspaceId)
         throw new LabError('file_revision_conflict', '文件已被其他请求更新，请刷新后重试', 409)
       }
-      this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_file_saved', stage: 'attempt', payload: { path, revision: expectedRevision + 1 }, artifactRefs: [], clientRequestId: `file:${workspaceId}:${path}:${expectedRevision + 1}` })
-      this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'workspace_file', sourceKind: 'workspace', verificationStatus: 'not_applicable', content, metadata: { path, revision: expectedRevision + 1 } })
+      this.db.transaction(() => {
+        const file = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'workspace_file', sourceKind: 'workspace', verificationStatus: 'not_applicable', content, metadata: { path, revision: expectedRevision + 1 } })
+        const refs = [file.id]
+        const patch = structuredPatch(path, path, text(current, 'content'), content)
+        if (patch.hunks.length) {
+          const lines = patch.hunks.flatMap((hunk) => hunk.lines)
+          const unifiedDiff = formatPatch(patch)
+          const metadata = {
+            path, unifiedDiff, revision: expectedRevision + 1,
+            linesAdded: lines.filter((line) => line.startsWith('+')).length,
+            linesRemoved: lines.filter((line) => line.startsWith('-')).length,
+          }
+          const diff = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'file_diff', sourceKind: 'workspace', verificationStatus: 'not_applicable', content: unifiedDiff, metadata })
+          refs.push(diff.id)
+        }
+        this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_file_saved', stage: 'attempt', payload: { path, revision: expectedRevision + 1 }, artifactRefs: refs, clientRequestId: `file:${workspaceId}:${path}:${expectedRevision + 1}` })
+      })()
       return this.getWorkspace(learnerId, workspaceId)
     })
   }
@@ -560,7 +655,21 @@ export class CaseWorkspaceService {
         const execution = executionFrom(this.db.prepare('SELECT * FROM workspace_executions WHERE id = ?').get(executionId) as Row); const artifactKind = execution.status === 'succeeded' ? 'workspace_output' : 'workspace_error'
         const commandArtifact = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'workspace_command', sourceKind: 'workspace', verificationStatus: 'not_applicable', content: command, metadata: { executionId } })
         const outputArtifact = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: artifactKind, sourceKind: 'workspace', verificationStatus: 'not_applicable', content: `${execution.stdout}${execution.stderr ? `\n${execution.stderr}` : ''}`, metadata: { executionId, status: execution.status, exitCode: execution.exitCode, durationMs: execution.durationMs } })
-        this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_execution_finished', stage: 'verify', payload: { executionId, command, status: execution.status, exitCode: execution.exitCode }, artifactRefs: [commandArtifact.id, outputArtifact.id], clientRequestId: `execution-finished:${executionId}` })
+        const artifactRefs = [commandArtifact.id, outputArtifact.id]
+        if (item.spec.verification.commands.includes(command)) {
+          const output = `${execution.stdout}\n${execution.stderr}`.toLowerCase()
+          const checks = [
+            { id: 'exit_code', label: '验证命令成功退出', passed: execution.exitCode === 0, actual: execution.exitCode },
+            ...item.spec.verification.successSignals.map((signal, index) => {
+              const found = output.includes(signal.toLowerCase())
+              return { id: `signal-${index + 1}`, label: `验证信号 ${index + 1}`, passed: found, actual: found }
+            }),
+          ]
+          const passed = checks.every((check) => check.passed)
+          const verification = this.repository.createArtifact({ learnerId, practiceRunId: workspace.practiceRunId, kind: 'verifier_result', sourceKind: 'workspace', verificationStatus: 'not_applicable', content: passed ? '验证通过' : '验证未通过', metadata: { passed, checks, executionId } })
+          artifactRefs.push(verification.id)
+        }
+        this.repository.appendEvent({ learnerId, practiceRunId: workspace.practiceRunId, actor: 'workspace', type: 'workspace_execution_finished', stage: 'verify', payload: { executionId, command, status: execution.status, exitCode: execution.exitCode }, artifactRefs, clientRequestId: `execution-finished:${executionId}` })
         try { this.completionService?.evaluateExecution(learnerId, workspaceId, execution.id) } catch (error) { console.error('[zhixing-workspace] completion_evaluation_failed', { workspaceRunId: workspaceId, executionId: execution.id, error: error instanceof Error ? error.message : String(error) }) }
         return { execution, workspace: this.getWorkspace(learnerId, workspaceId) }
       } catch (error) {

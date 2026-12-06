@@ -55,6 +55,28 @@ export class FixtureCaseBuilder implements CaseBuilderProvider {
     const caseInputLabel = input.sourceSnapshot ? `参考材料“${input.source?.title ?? '已选知乎材料'}”的冻结正文已作为案例上下文读取。` : `本次输入：${context.slice(0, 1200)}`
     const isList = input.context?.roadmapNode.capabilityKey === 'python.collections.list' || /(python\s*list|python\s*列表|列表|切片|可变性)/i.test(context)
     const isGo = input.context?.roadmapNode.capabilityKey === 'go.testing'
+    if (input.context?.roadmapNode.capabilityKey === 'linux.shell') {
+      const spec = parseCaseSpec({
+        title: 'Linux Shell 日志统计练习',
+        scenario: '每日任务需要统计成功处理的记录。当前脚本把所有记录都计入成功数。请阅读日志、修改统计逻辑并验证结果。',
+        learningGoal: '掌握文件查看、grep 和 Bash 脚本的基本使用。',
+        difficulty: 'introductory',
+        environment: { key: 'linux-shell-v1', version: '1', templateKey: 'linux-shell-v1', services: [] },
+        starterFiles: [
+          { path: 'events.log', content: 'OK order-01\nSKIP order-02\nOK order-03\n' },
+          { path: 'report.sh', content: '#!/bin/bash\nwc -l < events.log\n' },
+          { path: 'check.sh', content: '#!/bin/bash\nset -eu\nactual=$(bash report.sh)\nif [ "$actual" != "2" ]; then\n  printf "expected 2, got %s\\n" "$actual"\n  exit 1\nfi\nprintf "report passed\\n"\n' },
+        ],
+        tasks: [
+          { key: 'observe', instruction: '查看 events.log，再运行检查脚本。', recommendedCommands: ['bash check.sh'], expectedObservation: '初始计数为 3，检查失败。' },
+          { key: 'fix', instruction: '仅统计 OK 记录，再运行检查。', recommendedCommands: ['bash check.sh'], expectedObservation: '成功记录数为 2。' },
+        ],
+        verification: { commands: ['bash check.sh'], successSignals: ['report passed'] },
+        tutorContext: { concepts: ['grep', '日志统计', '退出码'], likelyMisconceptions: ['把日志总行数当成成功次数'], evidenceToNotice: ['日志前缀', '检查脚本输出'] },
+      })
+      input.onReferenceSolution?.({ files: [{ path: 'report.sh', content: '#!/bin/bash\ngrep -c "^OK " events.log\n' }], verificationCommands: ['bash check.sh'] })
+      return spec
+    }
     if (isGo) {
       const spec = parseCaseSpec({
         title: 'Go 表格驱动测试中的边界条件修复',
@@ -73,7 +95,7 @@ export class FixtureCaseBuilder implements CaseBuilderProvider {
           { key: 'inspect', instruction: '阅读实现和表格驱动测试，说明边界输入为何暴露问题。', recommendedCommands: ['go test ./...'], expectedObservation: '实现直接返回原字符串，没有统一大小写或处理空值。' },
           { key: 'fix', instruction: '用最小修改规范化状态并重新验证。', recommendedCommands: ['go test ./...'], expectedObservation: '所有测试通过，空值返回 UNKNOWN。' },
         ],
-        verification: { commands: ['go test ./...'], successSignals: ['ok', 'PASS'] },
+        verification: { commands: ['go test ./...'], successSignals: ['ok'] },
         tutorContext: { concepts: ['Go table-driven tests', '字符串规范化', '边界条件'], likelyMisconceptions: ['只修复样例而不处理空值', '忽略测试表中输入与期望的关系'], evidenceToNotice: ['go test 输出', '测试表', '修改前后函数行为'] },
       })
       input.onReferenceSolution?.({ files: [{ path: 'orders.go', content: 'package orders\n\nimport "strings"\n\nfunc NormalizeStatus(status string) string {\n    normalized := strings.ToUpper(strings.TrimSpace(status))\n    if normalized == "" { return "UNKNOWN" }\n    return normalized\n}\n' }], verificationCommands: ['go test ./...'] })
