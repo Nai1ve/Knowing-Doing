@@ -53,7 +53,8 @@ export interface ZhihuShowcaseScenario {
   verifierTarget: string
   zhidaPrompt: string
   planningGoal: string
-  environmentKey: 'python-pytest-v1'
+  environmentKey: 'python-pytest-v1' | 'cpp17-gpp-v1' | 'c11-gcc-v1' | 'java17-javac-v1'
+  language?: 'python' | 'cpp' | 'c' | 'java'
   starterFilePath: string
   starterPreview: string
   skeletonCode: string

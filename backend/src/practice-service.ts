@@ -269,7 +269,10 @@ export class PracticeService {
     return { tutor: { ...payload, response: assistant.content, provider: 'model' }, sources: this.tutorSources(this.repository.listSources(invocation.sourceIds)) }
   }
 
-  private async runTutor(input: { runId: string; message: string; clientRequestId: string }, emit?: (event: TutorStreamEvent) => Promise<void> | void): Promise<TutorStreamResult> {
+  private async runTutor(
+    input: { runId: string; message: string; clientRequestId: string; liveFile?: { path: string; content: string } },
+    emit?: (event: TutorStreamEvent) => Promise<void> | void,
+  ): Promise<TutorStreamResult> {
     const run = this.run(input.runId)
     if (run.status === 'resolved') throw new LabError('practice_resolved', '该实践已经完成，不能继续创建 Tutor 对话', 409)
     const existing = this.repository.getTutorInvocationByRequest(input.runId, input.clientRequestId)
@@ -307,23 +310,47 @@ export class PracticeService {
       this.repository.updateTutorInvocation(invocation.id, { status: 'running', retrievalStatus: retrievalResult.status, sourceIds: sources.map((source) => source.id), failureCode: null, failureMessage: null, latencyMs: null })
       await emit?.({ type: 'sources', invocationId: invocation.id, status: retrievalResult.status, items: this.tutorSources(sources), errorCode: retrievalResult.errorCode })
       const contextSnapshot = this.repository.snapshot(input.runId)
-        const context = run.practiceKind === 'code_workspace'
-          ? buildWorkspaceTutorContext({
+      const artifactById = new Map(contextSnapshot.artifacts.map((a) => [a.id, a]))
+      const historyTurns: Array<{ role: 'user' | 'assistant'; content: string }> = []
+      for (const turn of this.repository.listTutorTurns(input.runId).slice(-10)) {
+        const u = turn.userArtifactId ? artifactById.get(turn.userArtifactId) : undefined
+        const a = turn.assistantArtifactId ? artifactById.get(turn.assistantArtifactId) : undefined
+        if (u?.content) historyTurns.push({ role: 'user', content: u.content })
+        if (a?.content) historyTurns.push({ role: 'assistant', content: a.content })
+      }
+      const context = run.practiceKind === 'code_workspace'
+        ? buildWorkspaceTutorContext({
           goal: this.goalForRun(run), run, learningCase: this.repository.getLearningCaseForLearner(run.learningCaseId ?? '', run.learnerId),
           workspaceStatus: this.repository.getWorkspaceRunForPractice(run.learnerId, run.id)?.status ?? 'unknown',
           events: contextSnapshot.events, artifacts: contextSnapshot.artifacts, pathNodes: contextSnapshot.pathNodes,
           stageMemories: contextSnapshot.stageMemories, sourceIds: sources.map((source) => source.id),
+          liveFile: input.liveFile,
+        })
+        : run.practiceKind === 'mysql_lab' && run.learningCaseId
+          ? buildMySqlTutorContext({
+            goal: this.goalForRun(run), run, learningCase: this.repository.getLearningCaseForLearner(run.learningCaseId, run.learnerId),
+            events: contextSnapshot.events, artifacts: contextSnapshot.artifacts, pathNodes: contextSnapshot.pathNodes,
+            stageMemories: contextSnapshot.stageMemories, sourceIds: sources.map((source) => source.id),
           })
-          : run.practiceKind === 'mysql_lab' && run.learningCaseId
-            ? buildMySqlTutorContext({
-              goal: this.goalForRun(run), run, learningCase: this.repository.getLearningCaseForLearner(run.learningCaseId, run.learnerId),
-              events: contextSnapshot.events, artifacts: contextSnapshot.artifacts, pathNodes: contextSnapshot.pathNodes,
-              stageMemories: contextSnapshot.stageMemories, sourceIds: sources.map((source) => source.id),
-            })
           : buildTutorContext({ goal: this.goalForRun(run), run, events: contextSnapshot.events, artifacts: contextSnapshot.artifacts, pathNodes: contextSnapshot.pathNodes, stageMemories: contextSnapshot.stageMemories, sourceIds: sources.map((source) => source.id) })
-      const generatedResponse = await this.tutor.generate(run, context, input.message, sources, async (delta) => { await emit?.({ type: 'answer_delta', invocationId: invocation.id, delta }) })
+      const generatedResponse = await this.tutor.generate(
+        run,
+        context,
+        input.message,
+        sources,
+        async (delta) => { await emit?.({ type: 'answer_delta', invocationId: invocation.id, delta }) },
+        historyTurns,
+      )
       const tutor = tutorResponseFromGenerated(run, context, generatedResponse, sources, retrievalResult.status)
-      const assistantArtifact = this.repository.createArtifact({ learnerId: run.learnerId, practiceRunId: input.runId, kind: 'tutor_reply', sourceKind: 'tutor', verificationStatus: 'model_generated', content: tutor.response, metadata: { intent: tutor.intent, sourceRefs: tutor.sourceRefs, invocationId: invocation.id } })
+      const assistantArtifact = this.repository.createArtifact({ learnerId: run.learnerId, practiceRunId: input.runId, kind: 'tutor_reply', sourceKind: 'tutor', verificationStatus: 'model_generated', content: tutor.response, metadata: { intent: tutor.intent, sourceRefs: tutor.sourceRefs, invocationId: invocation.id, solutionRevealed: Boolean(generatedResponse.solutionRevealed) } })
+      if (generatedResponse.solutionRevealed) {
+        this.repository.upsertStageMemory({
+          practiceRunId: input.runId,
+          stage: run.stage,
+          memory: { solutionRevealed: true, revealedAt: new Date().toISOString() },
+          sourceEventRefs: [],
+        })
+      }
       if (generatedResponse.judgmentShift) {
         this.repository.createArtifact({
           learnerId: run.learnerId,
@@ -369,7 +396,10 @@ export class PracticeService {
     }
   }
 
-  async streamTutor(input: { runId: string; message: string; clientRequestId: string }, emit: (event: TutorStreamEvent) => Promise<void> | void): Promise<TutorStreamResult> {
+  async streamTutor(
+    input: { runId: string; message: string; clientRequestId: string; liveFile?: { path: string; content: string } },
+    emit: (event: TutorStreamEvent) => Promise<void> | void,
+  ): Promise<TutorStreamResult> {
     return this.withRunLock(input.runId, () => this.runTutor(input, emit))
   }
 

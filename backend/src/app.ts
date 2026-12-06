@@ -166,6 +166,7 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
     app, dependencies.identityService, dependencies.config.publicOrigin, dependencies.zhihuGateway,
     dependencies.config.zhihuOauthEnabled, dependencies.config.zhihuLoginRequired, dependencies.config.zhihuSourceSyncEnabled,
     dependencies.config.zhihuSourceSyncEnabled || dependencies.config.practiceCardV2Enabled,
+    dependencies.config.publicWebBasePath,
   )
 
   return { app, scheduler }

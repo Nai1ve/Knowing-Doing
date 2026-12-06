@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   searchZhihuSources,
   streamLaunchZhihuDynamicSandbox,
@@ -26,16 +26,36 @@ const phase = ref<'before' | 'after'>('before')
 
 // Live Zhihu Search -> Dual-Track Sandbox state
 const searchQuery = ref('')
+const lastSearchedQuery = ref('')
 const searchingZhihu = ref(false)
 const searchError = ref<string | null>(null)
 const searchResults = ref<ZhihuSearchItem[]>([])
 const selectedUrls = ref<string[]>([])
+const selectedLanguage = ref<'auto' | 'python' | 'cpp' | 'c' | 'java'>('auto')
 const forceDynamic = ref(false)
 const requestedJobTrack = ref<'base' | 'software' | 'ai' | 'embedded' | undefined>(undefined)
 const requestedRuneId = ref<string | undefined>(undefined)
 const buildingDynamic = ref(false)
 const buildPhaseLabel = ref('')
 const buildProgress = ref(0)
+let searchSeq = 0
+
+const LANGUAGE_OPTIONS: Array<{ key: 'auto' | 'python' | 'cpp' | 'c' | 'java'; label: string }> = [
+  { key: 'auto', label: '自动识别' },
+  { key: 'python', label: 'Python 3.10' },
+  { key: 'cpp', label: 'C++17 (g++)' },
+  { key: 'java', label: 'Java 17' },
+  { key: 'c', label: 'C11 (gcc)' },
+]
+
+watch(searchQuery, (nextVal) => {
+  const trimmed = nextVal.trim()
+  if (trimmed !== lastSearchedQuery.value) {
+    searchResults.value = []
+    selectedUrls.value = []
+    searchError.value = null
+  }
+})
 
 const QUICK_TOPICS = [
   { label: 'ReAct Agent 规划死循环熔断', dynamic: true },
@@ -108,20 +128,30 @@ const currentPreviewTelemetry = computed<BentoTelemetryPayload>(() => {
 
 async function runZhihuSearch() {
   const q = searchQuery.value.trim()
-  if (!q || searchingZhihu.value) return
+  if (!q) return
+  const currentSeq = ++searchSeq
   searchingZhihu.value = true
   searchError.value = null
+  searchResults.value = []
+  selectedUrls.value = []
   try {
-    const res = await searchZhihuSources(q, 'zhihu', 4)
+    const res = await searchZhihuSources(q, 'zhihu', 5)
+    if (currentSeq !== searchSeq || searchQuery.value.trim() !== q) return
+    lastSearchedQuery.value = q
     searchResults.value = res.items ?? []
     selectedUrls.value = searchResults.value.slice(0, 2).map((item) => item.url)
     if (searchResults.value.length === 0) {
-      searchError.value = '未检索到直接匹配的知乎帖子，可直接点击「⚡ 一键生成实战沙箱」由 AI 动态铸造微沙箱。'
+      searchError.value = '未检索到直接匹配的知乎帖子，可直接点击「⚡ 生成实战沙箱」由 AI 动态铸造微沙箱。'
     }
   } catch (err) {
+    if (currentSeq !== searchSeq) return
+    searchResults.value = []
+    selectedUrls.value = []
     searchError.value = `知乎检索提示：${err instanceof Error ? err.message : '网络波动'}（可直接点击一键生成动态沙箱）`
   } finally {
-    searchingZhihu.value = false
+    if (currentSeq === searchSeq) {
+      searchingZhihu.value = false
+    }
   }
 }
 
@@ -149,21 +179,25 @@ async function launchFromZhihuSearch() {
   buildPhaseLabel.value = '正在连接知乎双轨沙箱铸造引擎...'
   buildProgress.value = 12
   try {
-    const chosenArticles = searchResults.value
-      .filter((item) => selectedUrls.value.includes(item.url))
-      .map((item) => ({
-        id: item.externalId,
-        title: item.title,
-        author: item.author,
-        url: item.url,
-        excerpt: item.excerpt,
-      }))
+    const chosenArticles =
+      lastSearchedQuery.value === q
+        ? searchResults.value
+            .filter((item) => selectedUrls.value.includes(item.url))
+            .map((item) => ({
+              id: item.externalId,
+              title: item.title,
+              author: item.author,
+              url: item.url,
+              excerpt: item.excerpt,
+            }))
+        : []
 
     const result = await streamLaunchZhihuDynamicSandbox(
       {
         query: q,
         articles: chosenArticles.length ? chosenArticles : undefined,
-        forceDynamic: forceDynamic.value,
+        forceDynamic: forceDynamic.value || selectedLanguage.value !== 'auto',
+        language: selectedLanguage.value,
         jobTrack: requestedJobTrack.value,
         runeId: requestedRuneId.value,
       },
@@ -264,8 +298,22 @@ defineExpose({ open, close })
     <!-- Live Zhihu Search -> Dual-Track Sandbox Generator -->
     <section class="zhihu-live-box">
       <div class="live-title-row">
-        <strong>🔍 从知乎实时搜任意工程问题 → 双轨进沙箱</strong>
-        <span class="live-hint">经典母题 &lt;0.2s 秒进 · 全新长尾题 DeepSeek 5~8s 动态生成并经宿主机 pytest 双阶段预检</span>
+        <strong>🔍 从知乎实时搜任意工程问题 → 多语言动态微沙箱</strong>
+        <span class="live-hint">支持 Python 3.10 / C++17 (g++) / Java 17 (javac) / C11 (gcc) 真实编译与双阶段宿主机预检</span>
+      </div>
+
+      <div class="lang-picker-row">
+        <span class="qt-label">目标语言：</span>
+        <button
+          v-for="lang in LANGUAGE_OPTIONS"
+          :key="lang.key"
+          type="button"
+          class="s3-preset-chip qt-chip"
+          :class="{ active: selectedLanguage === lang.key }"
+          @click="selectedLanguage = lang.key"
+        >
+          {{ lang.label }}
+        </button>
       </div>
 
       <div class="live-search-bar">
@@ -440,4 +488,5 @@ defineExpose({ open, close })
 .bp-target { font-size: 12px; color: var(--emerald-deep); }
 .phase-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .phase-tabs { display: flex; gap: 7px; }
+.lang-picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 </style>

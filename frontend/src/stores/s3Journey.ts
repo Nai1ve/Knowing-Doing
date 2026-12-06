@@ -7,14 +7,22 @@ import {
   SYNERGY_PARTNER_MAP,
   type S3JobKey,
 } from '@/data/s3SkillTreeConfig'
+import { getMyLearningHub, type S3LearningHubResponse } from '@/api/zhihuService'
 
 export { RUNE_TO_SCENARIO_ID, RUNE_XP_MAP, SCENARIO_TO_RUNE_ID, SYNERGY_PARTNER_MAP, type S3JobKey }
 export type S3HonestyStatus = 'unverified' | 'independent_verified' | 'guided_completed'
-export type S3LabStage = 'intro' | 'workbench'
+export type S3LabStage = 'intro' | 'warmup' | 'workbench'
 
 export interface S3AssertionItem {
   label: string
   pass: boolean
+}
+
+export interface S3ZhidaWarmupTurn {
+  question: string
+  answer: string
+  saved?: boolean
+  timestamp?: string
 }
 
 export interface S3ExecutionEvidence {
@@ -37,7 +45,7 @@ export interface S3ExecutionEvidence {
   zhihuSourceUrl: string
 }
 
-const STORAGE_KEY = 'zhixing.s3.journey.v2'
+const STORAGE_PREFIX = 'zhixing.s3.journey.v3.'
 
 interface PersistedS3State {
   activeScenarioId: string
@@ -54,12 +62,17 @@ interface PersistedS3State {
   mockLitRunes: string[]
   scenarioRuneOverrides: Record<string, string>
   reflections: Array<{ scenarioId: string; content: string; timestamp: string }>
+  zhidaWarmupTurns: S3ZhidaWarmupTurn[]
 }
 
-function loadPersisted(): Partial<PersistedS3State> {
+function storageKeyFor(learnerId: string): string {
+  return `${STORAGE_PREFIX}${learnerId || 'anonymous'}`
+}
+
+function loadPersisted(learnerId: string): Partial<PersistedS3State> {
   if (typeof window === 'undefined') return {}
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(storageKeyFor(learnerId))
     if (!raw) return {}
     return JSON.parse(raw) as Partial<PersistedS3State>
   } catch {
@@ -68,7 +81,10 @@ function loadPersisted(): Partial<PersistedS3State> {
 }
 
 export const useS3JourneyStore = defineStore('s3Journey', () => {
-  const initial = loadPersisted()
+  const currentLearnerId = ref<string>(
+    typeof window !== 'undefined' ? window.localStorage.getItem('zhixing.learner.id') || 'anonymous' : 'anonymous',
+  )
+  const initial = loadPersisted(currentLearnerId.value)
 
   const activeScenarioId = ref<string>(initial.activeScenarioId ?? 'scenario-a-singleflight')
   const labStage = ref<S3LabStage>(initial.labStage ?? 'intro')
@@ -90,6 +106,32 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   const reflections = ref<Array<{ scenarioId: string; content: string; timestamp: string }>>(
     Array.isArray(initial.reflections) ? initial.reflections : [],
   )
+  const zhidaWarmupTurns = ref<S3ZhidaWarmupTurn[]>(
+    Array.isArray(initial.zhidaWarmupTurns) ? initial.zhidaWarmupTurns : [],
+  )
+  const hubData = ref<S3LearningHubResponse | null>(null)
+  const hubLoading = ref(false)
+
+  function applyPersisted(data: Partial<PersistedS3State>) {
+    activeScenarioId.value = data.activeScenarioId ?? 'scenario-a-singleflight'
+    labStage.value = data.labStage ?? 'intro'
+    honestyStatus.value = data.honestyStatus ?? 'unverified'
+    usedReferenceSolution.value = data.usedReferenceSolution ?? false
+    runs.value = Array.isArray(data.runs) ? data.runs : []
+    lastPracticeRunId.value = data.lastPracticeRunId ?? null
+    lastWorkspaceRunId.value = data.lastWorkspaceRunId ?? null
+    activeJob.value = data.activeJob ?? 'software'
+    recommendedRuneId.value = data.recommendedRuneId ?? null
+    verifiedRunes.value = Array.isArray(data.verifiedRunes) ? data.verifiedRunes : []
+    guidedRunes.value = Array.isArray(data.guidedRunes) ? data.guidedRunes : []
+    mockLitRunes.value = Array.isArray(data.mockLitRunes) ? data.mockLitRunes : []
+    scenarioRuneOverrides.value =
+      data.scenarioRuneOverrides && typeof data.scenarioRuneOverrides === 'object'
+        ? data.scenarioRuneOverrides
+        : {}
+    reflections.value = Array.isArray(data.reflections) ? data.reflections : []
+    zhidaWarmupTurns.value = Array.isArray(data.zhidaWarmupTurns) ? data.zhidaWarmupTurns : []
+  }
 
   function persist() {
     if (typeof window === 'undefined') return
@@ -109,11 +151,51 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
         mockLitRunes: mockLitRunes.value,
         scenarioRuneOverrides: scenarioRuneOverrides.value,
         reflections: reflections.value.slice(-15),
+        zhidaWarmupTurns: zhidaWarmupTurns.value.slice(-12),
       }
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+      window.localStorage.setItem(storageKeyFor(currentLearnerId.value), JSON.stringify(snapshot))
     } catch {
       // ignore storage quota failures
     }
+  }
+
+  async function hydrateFromHub() {
+    hubLoading.value = true
+    try {
+      const data = await getMyLearningHub()
+      hubData.value = data
+      if (data.profile) {
+        const role = data.profile.targetRole
+        if (role === 'software' || role === 'ai' || role === 'embedded') {
+          activeJob.value = role
+        }
+        if (data.profile.recommendedRunes?.length && !recommendedRuneId.value) {
+          recommendedRuneId.value = data.profile.recommendedRunes[0] ?? null
+        }
+        persist()
+      }
+    } catch {
+      // non-fatal when offline or unauthenticated
+    } finally {
+      hubLoading.value = false
+    }
+  }
+
+  function switchLearner(nextLearnerId: string) {
+    if (!nextLearnerId) return
+    const changed = currentLearnerId.value !== nextLearnerId
+    currentLearnerId.value = nextLearnerId
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('zhixing.learner.id', nextLearnerId)
+      } catch {
+        // ignore
+      }
+    }
+    if (changed) {
+      applyPersisted(loadPersisted(nextLearnerId))
+    }
+    void hydrateFromHub()
   }
 
   const totalEarnedExp = computed(() => {
@@ -142,6 +224,31 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   function selectScenarioAndEnterWorkbench(scenarioId: string) {
     activeScenarioId.value = scenarioId
     labStage.value = 'workbench'
+    persist()
+  }
+
+  function addZhidaWarmupTurn(turn: S3ZhidaWarmupTurn) {
+    zhidaWarmupTurns.value = [
+      ...zhidaWarmupTurns.value,
+      {
+        ...turn,
+        timestamp: turn.timestamp ?? new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      },
+    ].slice(-12)
+    persist()
+  }
+
+  function markZhidaWarmupTurnSaved(index: number) {
+    const next = [...zhidaWarmupTurns.value]
+    if (next[index]) {
+      next[index] = { ...next[index], saved: true }
+      zhidaWarmupTurns.value = next
+      persist()
+    }
+  }
+
+  function clearZhidaWarmupTurns() {
+    zhidaWarmupTurns.value = []
     persist()
   }
 
@@ -253,10 +360,12 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     scenarioRuneOverrides.value = {}
     recommendedRuneId.value = null
     reflections.value = []
+    zhidaWarmupTurns.value = []
     persist()
   }
 
   return {
+    currentLearnerId,
     activeScenarioId,
     labStage,
     honestyStatus,
@@ -271,11 +380,19 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     mockLitRunes,
     scenarioRuneOverrides,
     reflections,
+    zhidaWarmupTurns,
+    hubData,
+    hubLoading,
     totalEarnedExp,
     honestyLabel,
+    switchLearner,
+    hydrateFromHub,
     setActiveScenario,
     setLabStage,
     selectScenarioAndEnterWorkbench,
+    addZhidaWarmupTurn,
+    markZhidaWarmupTurnSaved,
+    clearZhidaWarmupTurns,
     setActiveJob,
     setRecommendedRune,
     registerScenarioRune,

@@ -75,7 +75,15 @@ export function registerPracticeRoutes(
     service.assertOwnership(productRunId(request), learnerId(request))
     reply.send(await service.ask(productRunId(request), message, optionalString(body, 'clientRequestId') ?? undefined))
   })
-  const streamTutor = async (_request: FastifyRequest, reply: FastifyReply, runId: string, message: string, clientRequestId: string, retryInvocationId?: string) => {
+  const streamTutor = async (
+    _request: FastifyRequest,
+    reply: FastifyReply,
+    runId: string,
+    message: string,
+    clientRequestId: string,
+    retryInvocationId?: string,
+    liveFile?: { path: string; content: string },
+  ) => {
     reply.hijack()
     reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     const send = async (event: TutorStreamEvent) => {
@@ -84,7 +92,7 @@ export function registerPracticeRoutes(
     }
     try {
       if (retryInvocationId) await service.retryTutor(runId, retryInvocationId, send)
-      else await service.streamTutor({ runId, message, clientRequestId }, send)
+      else await service.streamTutor({ runId, message, clientRequestId, liveFile }, send)
     } catch (error) {
       if (!(error instanceof TutorProviderError) && !reply.raw.destroyed && !reply.raw.writableEnded) {
         const message = error instanceof Error ? error.message : 'Tutor 调用失败'
@@ -96,8 +104,12 @@ export function registerPracticeRoutes(
   }
   app.post('/api/product/practice-runs/:runId/messages/stream', async (request, reply) => {
     const body = productBody(request); const runId = productRunId(request); const message = stringField(body, 'message'); const requestId = optionalString(body, 'clientRequestId') ?? randomUUID()
+    const rawLive = body.liveFile && typeof body.liveFile === 'object' ? (body.liveFile as Record<string, unknown>) : null
+    const liveFile = rawLive && typeof rawLive.path === 'string' && typeof rawLive.content === 'string'
+      ? { path: rawLive.path.slice(0, 180), content: rawLive.content.slice(0, 48_000) }
+      : undefined
     service.assertOwnership(runId, learnerId(request))
-    await streamTutor(request, reply, runId, message, requestId)
+    await streamTutor(request, reply, runId, message, requestId, undefined, liveFile)
   })
   app.post('/api/product/practice-runs/:runId/tutor-invocations/:invocationId/retry', async (request, reply) => {
     const runId = productRunId(request); const invocationId = String((request.params as { invocationId: string }).invocationId)

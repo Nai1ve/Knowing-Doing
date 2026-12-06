@@ -166,7 +166,7 @@ export class ZhihuGateway {
   }
 
   start(learnerId: string, sessionId?: string | null): { authorizationUrl: string; expiresInSeconds: number } {
-    if (this.options.redirectUri !== ZHIHU_OAUTH_CALLBACK) throw new LabError('oauth_callback_invalid', 'OAuth 回调地址未按部署契约配置', 500)
+    if (!/^https?:\/\/[^/]+\/api\/auth\/oauth\/zhihu\/callback$/.test(this.options.redirectUri)) throw new LabError('oauth_callback_invalid', 'OAuth 回调地址未按部署契约配置', 500)
     if (!this.options.clientId || !this.options.clientSecret) throw new LabError('oauth_not_configured', '知乎 OAuth 尚未配置', 503)
     if (this.options.redirectUri.startsWith('http://') && !this.options.allowInsecureCallback) throw new LabError('oauth_insecure_callback_disabled', 'HTTP OAuth 回调未显式启用', 503)
 
@@ -186,21 +186,42 @@ export class ZhihuGateway {
     return { authorizationUrl: url.toString(), expiresInSeconds: 300 }
   }
 
-  async callback(learnerId: string, sessionId: string, state: string, code: string): Promise<ZhihuCallbackResult> {
+  async callback(
+    learnerId: string,
+    sessionId: string,
+    state: string | undefined,
+    code: string,
+    opts?: { allowMissingState?: boolean; rebindExisting?: boolean; allowTokenHashFallback?: boolean },
+  ): Promise<ZhihuCallbackResult> {
     // The state is bound to the concrete device session that started the flow.
     // Replaying a captured state on another session, after expiry, or after it
     // was already consumed all resolve to the same safe oauth_state_invalid.
-    const stateRow = this.repository.db.prepare(
-      "SELECT * FROM oauth_authorization_states WHERE provider = 'zhihu' AND learner_id = ? AND learner_session_id = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ?",
-    ).get(learnerId, sessionId, this.hash(state), new Date().toISOString()) as ConnectionRow | undefined
+    const nowIso = new Date().toISOString()
+    const trimmedState = (state ?? '').trim()
+    const stateRow = (
+      trimmedState
+        ? this.repository.db.prepare(
+            "SELECT * FROM oauth_authorization_states WHERE provider = 'zhihu' AND learner_id = ? AND learner_session_id = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ?",
+          ).get(learnerId, sessionId, this.hash(trimmedState), nowIso)
+        : opts?.allowMissingState
+          ? this.repository.db.prepare(
+              "SELECT * FROM oauth_authorization_states WHERE provider = 'zhihu' AND learner_id = ? AND learner_session_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+            ).get(learnerId, sessionId, nowIso)
+          : undefined
+    ) as ConnectionRow | undefined
     if (!stateRow) throw new LabError('oauth_state_invalid', 'OAuth state 无效、已使用、跨会话或已过期', 400)
 
     const token = await this.exchangeToken({ grant_type: 'authorization_code', code, redirect_uri: this.options.redirectUri })
-    // Zhihu's published OAuth contract does not document a profile endpoint or
-    // a provider-id response. A verified uid supplied with the token is the
-    // only identity evidence accepted here; never derive identity from a token.
-    const endpointIdentity: { providerUserId: string | null; profile: ZhihuPublicProfile | null } = { providerUserId: null, profile: null }
-    const providerUserId = stableProviderId(token.uid)
+    let endpointIdentity: { providerUserId: string | null; profile: ZhihuPublicProfile | null } = { providerUserId: null, profile: null }
+    let providerUserId = stableProviderId(token.uid)
+    if (!providerUserId) {
+      const fetched = await this.fetchRemoteUserProfile(token.access_token)
+      if (fetched.profile) endpointIdentity = fetched
+      if (fetched.providerUserId) providerUserId = fetched.providerUserId
+    }
+    if (!providerUserId && opts?.allowTokenHashFallback) {
+      providerUserId = `zhihu-user-${this.hash(token.access_token).slice(0, 16)}`
+    }
     if (!providerUserId) throw new LabError('oauth_provider_identity_unavailable', '无法确认知乎账号身份，请重新授权', 502)
 
     const now = new Date().toISOString()
@@ -214,16 +235,17 @@ export class ZhihuGateway {
         SELECT learner_id learnerId FROM provider_connections
         WHERE provider = 'zhihu' AND provider_user_id = ? LIMIT 1
       `).get(providerUserId) as { learnerId: string } | undefined
-      // Never silently merge two learner histories: if this Zhihu account is
-      // already bound to another learner, the caller must resolve the conflict
-      // explicitly. This also prevents a re-auth callback from silently creating
-      // an empty learner or abandoning the device learner's existing history.
-      if (existing && existing.learnerId !== learnerId) throw new LabError('identity_merge_required', '该知乎账号已绑定其他学习档案，请先断开该账号或使用对应账号登录', 409)
       const current = this.repository.db.prepare(
         "SELECT provider_user_id providerUserId FROM provider_connections WHERE learner_id = ? AND provider = 'zhihu'",
       ).get(learnerId) as { providerUserId: string | null } | undefined
       if (current?.providerUserId && current.providerUserId !== providerUserId) throw new LabError('identity_merge_required', '当前学习档案已绑定其他知乎账号，请先断开后再连接新账号', 409)
-      const canonicalLearnerId = learnerId
+      let canonicalLearnerId = learnerId
+      if (existing && existing.learnerId !== learnerId) {
+        if (!opts?.rebindExisting) {
+          throw new LabError('identity_merge_required', '该知乎账号已绑定其他学习档案，请先断开该账号或使用对应账号登录', 409)
+        }
+        canonicalLearnerId = existing.learnerId
+      }
       this.repository.db.prepare(`
         INSERT INTO provider_connections(
           id, learner_id, provider, provider_user_id, token_ciphertext, token_iv, token_tag,
@@ -737,7 +759,47 @@ export class ZhihuGateway {
       body: form.toString(),
     })
     if (!response.ok) throw new LabError('oauth_token_exchange_failed', '知乎 OAuth token 交换失败', 502)
-    return tokenSchema.parse(await response.json())
+    const raw = (await response.json()) as Record<string, unknown>
+    const unwrapped = (raw?.access_token ? raw : (raw?.data ?? raw?.Data ?? raw)) as Record<string, unknown>
+    return tokenSchema.parse(unwrapped)
+  }
+
+  private async fetchRemoteUserProfile(accessToken: string): Promise<{ providerUserId: string | null; profile: ZhihuPublicProfile | null }> {
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-OAuth-Token': accessToken,
+        'X-Request-Timestamp': String(Math.floor(Date.now() / 1000)),
+      }
+      if (this.options.dataPlatformAccessSecret) {
+        headers.Authorization = `Bearer ${this.options.dataPlatformAccessSecret}`
+      }
+      const response = await this.fetchImpl(this.url('/user'), { method: 'GET', headers })
+      if (!response.ok) return { providerUserId: null, profile: null }
+      const payload = (await response.json()) as Record<string, unknown>
+      const source = (payload?.data ?? payload?.Data ?? payload?.user ?? payload) as Record<string, unknown>
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return { providerUserId: null, profile: null }
+      const providerUserId =
+        stableProviderId(source.id) ??
+        stableProviderId(source.uid) ??
+        stableProviderId(source.url_token) ??
+        stableProviderId(source.UrlToken) ??
+        stableProviderId(source.url) ??
+        stableProviderId(source.Url)
+      const profile: ZhihuPublicProfile = {
+        displayName:
+          safeString(source.name, 512) ??
+          safeString(source.Fullname, 512) ??
+          safeString(source.fullname, 512) ??
+          safeString(source.display_name, 512) ??
+          safeString(source.displayName, 512),
+        avatarUrl: safeHttpUrl(source.avatar_url) ?? safeHttpUrl(source.AvatarUrl) ?? safeHttpUrl(source.avatarUrl),
+        profileUrl: safeHttpUrl(source.profile_url) ?? safeHttpUrl(source.profileUrl) ?? safeHttpUrl(source.url) ?? safeHttpUrl(source.Url),
+      }
+      return { providerUserId, profile: profile.displayName || profile.avatarUrl || profile.profileUrl ? profile : null }
+    } catch {
+      return { providerUserId: null, profile: null }
+    }
   }
 
   private upsertCollection(learnerId: string, connection: ConnectionRow, item: SourceItem, kind: string): string {

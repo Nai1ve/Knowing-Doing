@@ -48,6 +48,27 @@ const templates: EnvironmentTemplate[] = [
     commandPolicy: { allowedCommandKeys: ['shell_check'] },
     initializationContract: { supportsStarterFiles: true, supportsDatasetSeed: false, supportsSchemaSeed: false, supportsFaultSeed: false },
   },
+  {
+    key: 'cpp17-gpp-v1', version: '1', runtimeKind: 'docker_workspace', status: 'available', displayName: 'C++17 (g++) 工作区',
+    capabilityKeys: ['cpp.testing'], services: [{ key: 'g++', role: 'runtime', displayName: 'GCC C++17' }], resourceProfile: 'small',
+    assetPolicy: { allowedExtensions: ['.cpp', '.hpp', '.cc', '.h', '.sh', '.md', '.txt'], maxFiles: 10, maxTotalBytes: 2 * 1024 * 1024 },
+    commandPolicy: { allowedCommandKeys: ['verify_script'] },
+    initializationContract: { supportsStarterFiles: true, supportsDatasetSeed: false, supportsSchemaSeed: false, supportsFaultSeed: false },
+  },
+  {
+    key: 'c11-gcc-v1', version: '1', runtimeKind: 'docker_workspace', status: 'available', displayName: 'C11 (gcc) 工作区',
+    capabilityKeys: ['c.testing'], services: [{ key: 'gcc', role: 'runtime', displayName: 'GCC C11' }], resourceProfile: 'small',
+    assetPolicy: { allowedExtensions: ['.c', '.h', '.sh', '.md', '.txt'], maxFiles: 10, maxTotalBytes: 2 * 1024 * 1024 },
+    commandPolicy: { allowedCommandKeys: ['verify_script'] },
+    initializationContract: { supportsStarterFiles: true, supportsDatasetSeed: false, supportsSchemaSeed: false, supportsFaultSeed: false },
+  },
+  {
+    key: 'java17-javac-v1', version: '1', runtimeKind: 'docker_workspace', status: 'available', displayName: 'Java 17 (javac) 工作区',
+    capabilityKeys: ['java.testing'], services: [{ key: 'java', role: 'runtime', displayName: 'OpenJDK 17' }], resourceProfile: 'small',
+    assetPolicy: { allowedExtensions: ['.java', '.sh', '.md', '.txt'], maxFiles: 10, maxTotalBytes: 2 * 1024 * 1024 },
+    commandPolicy: { allowedCommandKeys: ['verify_script'] },
+    initializationContract: { supportsStarterFiles: true, supportsDatasetSeed: false, supportsSchemaSeed: false, supportsFaultSeed: false },
+  },
   ...plannedTemplate('java-maven-v1', 'Java Maven 工作区', 'java.testing', 'Java'),
   ...plannedTemplate('rust-cargo-v1', 'Rust Cargo 工作区', 'rust.testing', 'Rust'),
   ...plannedTemplate('cpp-cmake-v1', 'C++ CMake 工作区', 'cpp.testing', 'C++'),
@@ -95,6 +116,18 @@ const commandAliases: Record<string, Record<string, string>> = {
   'linux-shell-v1': {
     shell_check: 'bash check.sh',
     'bash check.sh': 'bash check.sh',
+  },
+  'cpp17-gpp-v1': {
+    verify_script: 'bash run_verify.sh',
+    'bash run_verify.sh': 'bash run_verify.sh',
+  },
+  'c11-gcc-v1': {
+    verify_script: 'bash run_verify.sh',
+    'bash run_verify.sh': 'bash run_verify.sh',
+  },
+  'java17-javac-v1': {
+    verify_script: 'bash run_verify.sh',
+    'bash run_verify.sh': 'bash run_verify.sh',
   },
 }
 

@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { basicSetup } from 'codemirror'
+import { Compartment, EditorState } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
+import { indentWithTab } from '@codemirror/commands'
+import { python } from '@codemirror/lang-python'
+import { cpp } from '@codemirror/lang-cpp'
+import { java } from '@codemirror/lang-java'
+import { sql } from '@codemirror/lang-sql'
+import { oneDark } from '@codemirror/theme-one-dark'
 
 const props = defineProps<{
   modelValue: string
@@ -10,211 +19,245 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'input'): void
+  (e: 'run-shortcut'): void
+  (e: 'save-shortcut'): void
 }>()
 
-const textareaRef = ref<HTMLTextAreaElement | null>(null)
-const preRef = ref<HTMLElement | null>(null)
-const gutterRef = ref<HTMLElement | null>(null)
+const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)
+const hostRef = ref<HTMLElement | null>(null)
+const fallbackRef = ref<HTMLTextAreaElement | null>(null)
+const isFullscreen = ref(false)
 
-const lineNumbersText = computed(() => {
-  const count = Math.max(14, props.modelValue.split('\n').length)
-  return Array.from({ length: count }, (_, i) => String(i + 1)).join('\n')
-})
+let view: EditorView | null = null
+let syncingFromProp = false
+const languageCompartment = new Compartment()
+const readOnlyCompartment = new Compartment()
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+function resolveLanguage(filename?: string) {
+  const lower = (filename || '').toLowerCase()
+  if (lower.endsWith('.cpp') || lower.endsWith('.cc') || lower.endsWith('.hpp') || lower.endsWith('.c') || lower.endsWith('.h')) {
+    return cpp()
+  }
+  if (lower.endsWith('.java')) return java()
+  if (lower.endsWith('.sql')) return sql()
+  return python()
 }
 
-const PY_KEYWORDS = new Set([
-  'async', 'await', 'def', 'class', 'return', 'if', 'elif', 'else', 'for', 'while',
-  'try', 'except', 'finally', 'with', 'as', 'import', 'from', 'in', 'is', 'not',
-  'and', 'or', 'pass', 'break', 'continue', 'raise', 'yield', 'lambda', 'True',
-  'False', 'None', 'self', 'SELECT', 'FROM', 'WHERE', 'INDEX', 'CREATE', 'UPDATE',
-  'INSERT', 'DELETE', 'ORDER', 'BY', 'GROUP', 'JOIN', 'ON', 'BEGIN', 'COMMIT',
-])
+function mountCodeMirror() {
+  if (isJsdom || !hostRef.value) return
 
-const highlightedHtml = computed(() => {
-  const src = props.modelValue
-  const tokenRegex =
-    /(#[^\n]*|--[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|@[A-Za-z_]\w*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b)/g
+  const customKeys = keymap.of([
+    indentWithTab,
+    {
+      key: 'Mod-Enter',
+      run: () => {
+        emit('run-shortcut')
+        return true
+      },
+    },
+    {
+      key: 'Mod-s',
+      run: () => {
+        emit('save-shortcut')
+        return true
+      },
+    },
+  ])
 
-  let result = ''
-  let lastIndex = 0
-  let match: RegExpExecArray | null
+  const updateListener = EditorView.updateListener.of((update) => {
+    if (!update.docChanged || syncingFromProp) return
+    const nextDoc = update.state.doc.toString()
+    emit('update:modelValue', nextDoc)
+    emit('input')
+  })
 
-  while ((match = tokenRegex.exec(src)) !== null) {
-    if (match.index > lastIndex) {
-      result += escapeHtml(src.slice(lastIndex, match.index))
-    }
-    const tok = match[0]
-    const escaped = escapeHtml(tok)
-    if (tok.startsWith('#') || tok.startsWith('--')) {
-      if (/TODO|FIXME/i.test(tok)) {
-        result += `<span class="hl-todo">${escaped}</span>`
-      } else {
-        result += `<span class="hl-comment">${escaped}</span>`
-      }
-    } else if (tok.startsWith('"') || tok.startsWith("'")) {
-      result += `<span class="hl-string">${escaped}</span>`
-    } else if (tok.startsWith('@')) {
-      result += `<span class="hl-deco">${escaped}</span>`
-    } else if (/^\d/.test(tok)) {
-      result += `<span class="hl-num">${escaped}</span>`
-    } else if (PY_KEYWORDS.has(tok)) {
-      result += `<span class="hl-kw">${escaped}</span>`
-    } else {
-      result += escaped
-    }
-    lastIndex = match.index + tok.length
-  }
+  const state = EditorState.create({
+    doc: props.modelValue,
+    extensions: [
+      basicSetup,
+      oneDark,
+      customKeys,
+      languageCompartment.of(resolveLanguage(props.filename)),
+      readOnlyCompartment.of(EditorState.readOnly.of(Boolean(props.readonly))),
+      EditorView.theme({
+        '&': {
+          height: '100%',
+          fontSize: '13px',
+          fontFamily: 'var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
+          backgroundColor: 'var(--ide-bg, #15192c)',
+        },
+        '.cm-scroller': {
+          overflow: 'auto',
+          lineHeight: '1.62',
+        },
+        '.cm-gutters': {
+          backgroundColor: 'rgba(0, 0, 0, 0.18)',
+          borderRight: '1px solid rgba(255, 255, 255, 0.08)',
+        },
+      }),
+      updateListener,
+    ],
+  })
 
-  if (lastIndex < src.length) {
-    result += escapeHtml(src.slice(lastIndex))
-  }
-  return `${result}\n`
-})
-
-function syncScroll() {
-  const ta = textareaRef.value
-  if (!ta) return
-  if (preRef.value) {
-    preRef.value.scrollTop = ta.scrollTop
-    preRef.value.scrollLeft = ta.scrollLeft
-  }
-  if (gutterRef.value) {
-    gutterRef.value.scrollTop = ta.scrollTop
-  }
+  view = new EditorView({
+    state,
+    parent: hostRef.value,
+  })
 }
 
-function onInput(event: Event) {
+watch(
+  () => props.modelValue,
+  (nextVal) => {
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (nextVal === current) return
+    syncingFromProp = true
+    view.dispatch({
+      changes: { from: 0, to: current.length, insert: nextVal },
+    })
+    syncingFromProp = false
+  },
+)
+
+watch(
+  () => props.filename,
+  (nextFile) => {
+    if (!view) return
+    view.dispatch({
+      effects: languageCompartment.reconfigure(resolveLanguage(nextFile)),
+    })
+  },
+)
+
+watch(
+  () => props.readonly,
+  (nextRo) => {
+    if (!view) return
+    view.dispatch({
+      effects: readOnlyCompartment.reconfigure(EditorState.readOnly.of(Boolean(nextRo))),
+    })
+  },
+)
+
+function onFallbackInput(event: Event) {
   const target = event.target as HTMLTextAreaElement
   emit('update:modelValue', target.value)
   emit('input')
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Tab' || props.readonly) return
-  event.preventDefault()
-  const el = textareaRef.value
-  if (!el) return
-  const start = el.selectionStart
-  const end = el.selectionEnd
-  const next = `${props.modelValue.slice(0, start)}    ${props.modelValue.slice(end)}`
-  emit('update:modelValue', next)
-  emit('input')
-  requestAnimationFrame(() => {
-    el.selectionStart = el.selectionEnd = start + 4
-  })
+function toggleFullscreen() {
+  isFullscreen.value = !isFullscreen.value
 }
 
 function focus() {
-  textareaRef.value?.focus()
+  if (view) view.focus()
+  else fallbackRef.value?.focus()
 }
+
+onMounted(() => {
+  mountCodeMirror()
+})
+
+onBeforeUnmount(() => {
+  view?.destroy()
+  view = null
+})
 
 defineExpose({ focus })
 </script>
 
 <template>
-  <div class="code-hl-shell">
-    <div ref="gutterRef" class="code-hl-gutter" aria-hidden="true">{{ lineNumbersText }}</div>
-    <div class="code-hl-stage">
-      <pre ref="preRef" class="code-hl-underlay" aria-hidden="true"><code v-html="highlightedHtml"></code></pre>
-      <textarea
-        ref="textareaRef"
-        class="code-hl-textarea"
-        :value="modelValue"
-        :readonly="readonly"
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-        :aria-label="filename ? `编辑 ${filename}` : '代码编辑器'"
-        @input="onInput"
-        @scroll="syncScroll"
-        @keydown="onKeydown"
-      ></textarea>
+  <div class="cm-editor-shell" :class="{ fullscreen: isFullscreen }">
+    <div class="cm-floating-bar">
+      <span class="cm-shortcut-hint">Ctrl/⌘+Enter 运行 · Ctrl/⌘+S 保存</span>
+      <button type="button" class="cm-fs-btn" @click="toggleFullscreen">
+        {{ isFullscreen ? '✕ 退出全屏' : '⛶ 全屏编辑' }}
+      </button>
     </div>
+
+    <textarea
+      v-if="isJsdom"
+      ref="fallbackRef"
+      class="cm-fallback-textarea"
+      :value="modelValue"
+      :readonly="readonly"
+      :aria-label="filename ? `编辑 ${filename}` : '代码编辑器'"
+      @input="onFallbackInput"
+    />
+    <div v-else ref="hostRef" class="cm-host" />
   </div>
 </template>
 
 <style scoped>
-.code-hl-shell {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  background: var(--ide-bg, #0f172a);
-  height: 360px;
+.cm-editor-shell {
   position: relative;
-}
-
-.code-hl-gutter {
-  padding: 14px 8px 14px 0;
-  text-align: right;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  line-height: 1.62;
-  color: #64748b;
-  background: rgba(255, 255, 255, 0.02);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  white-space: pre;
+  background: var(--ide-bg, #15192c);
+  height: 380px;
+  min-height: 280px;
+  resize: vertical;
   overflow: hidden;
-  user-select: none;
+  display: flex;
+  flex-direction: column;
 }
 
-.code-hl-stage {
-  position: relative;
-  overflow: hidden;
-  height: 100%;
-}
-
-.code-hl-underlay,
-.code-hl-textarea {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 14px 16px;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  line-height: 1.62;
-  tab-size: 4;
-  white-space: pre;
-  word-wrap: normal;
-  border: 0;
-  box-sizing: border-box;
-  overflow: auto;
-}
-
-.code-hl-underlay {
-  pointer-events: none;
-  color: #e2e8f0;
-  background: transparent;
-}
-
-.code-hl-textarea {
-  width: 100%;
-  height: 100%;
+.cm-editor-shell.fullscreen {
+  position: fixed;
+  inset: 16px;
+  z-index: 120;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid #3b4b75;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
   resize: none;
-  outline: none;
+}
+
+.cm-floating-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 12px;
+  background: rgba(0, 0, 0, 0.24);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  color: #94a3b8;
+  flex: none;
+}
+
+.cm-shortcut-hint {
+  font-family: var(--mono);
+}
+
+.cm-fs-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.cm-fs-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.cm-host {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cm-fallback-textarea {
+  flex: 1;
+  width: 100%;
   background: transparent;
-  color: transparent;
-  caret-color: #f8fafc;
-}
-
-.code-hl-textarea::selection {
-  background: rgba(99, 102, 241, 0.35);
-}
-
-:deep(.hl-kw) { color: #c084fc; font-weight: 600; }
-:deep(.hl-string) { color: #86efac; }
-:deep(.hl-num) { color: #fbbf24; }
-:deep(.hl-deco) { color: #38bdf8; }
-:deep(.hl-comment) { color: #64748b; font-style: italic; }
-:deep(.hl-todo) {
-  color: #fef08a;
-  background: rgba(234, 179, 8, 0.22);
-  border-radius: 4px;
-  padding: 0 3px;
-  font-weight: 700;
+  color: #e2e8f0;
+  border: 0;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  outline: none;
+  resize: none;
 }
 </style>

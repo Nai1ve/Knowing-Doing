@@ -6,6 +6,12 @@ export interface TutorGenerated {
   response: string
   sourceRefs: Array<{ sourceId: string; reason: string }>
   judgmentShift?: string
+  solutionRevealed?: boolean
+}
+
+export interface TutorChatTurn {
+  role: 'user' | 'assistant'
+  content: string
 }
 
 export class TutorProviderError extends Error {
@@ -79,30 +85,38 @@ function extractSourceRefs(value: string, sources: SourceItem[]): TutorGenerated
   const sourceMap = new Map(sources.map((source) => [source.id, source]))
   const refs: Array<{ sourceId: string; reason: string }> = []
   let judgmentShift: string | undefined
-  const withoutShift = value.replace(/\[\[shift:([^\]]+)\]\]/g, (_match, shiftText: string) => {
+  let solutionRevealed = false
+  const withoutRevealed = value.replace(/(?:\[\[|\{\{)\s*solution_revealed\s*:([^\]}]+)(?:\]\]|\}\})/gi, (_m, flag: string) => {
+    if (/true|1|yes/i.test(flag.trim())) solutionRevealed = true
+    return ''
+  })
+  const withoutShift = withoutRevealed.replace(/(?:\[\[|\{\{)\s*shift\s*:([^\]}]+)(?:\]\]|\}\})/gi, (_match, shiftText: string) => {
     const trimmed = shiftText.trim()
     if (trimmed) judgmentShift = trimmed.slice(0, 1200)
     return ''
   })
-  const response = preserveCodeWhitespace(withoutShift.replace(/\[\[source:([^\]]+)\]\]/g, (_match, sourceId: string) => {
-    const source = sourceMap.get(sourceId)
-    if (source) refs.push({ sourceId, reason: `用于补充“${source.title}”中的相关经验，仍需以 Lab 证据为准。` })
-    return ''
-  }), true)
+  const withoutSources = withoutShift
+    .replace(/(?:\[\[|\{\{)\s*source\s*:([^\]}]+)(?:\]\]|\}\})/gi, (_match, sourceId: string) => {
+      const source = sourceMap.get(sourceId.trim())
+      if (source) refs.push({ sourceId: source.id, reason: `用于补充“${source.title}”中的相关经验，仍需以 Lab 证据为准。` })
+      return ''
+    })
+    // Strip any dangling/unclosed {{Source... or [[source... tag at the end
+    .replace(/(?:\[\[|\{\{)\s*(?:source|shift|solution_revealed)\b[^\]}\n]*$/gi, '')
+  const response = preserveCodeWhitespace(withoutSources, true)
   return {
     response,
     sourceRefs: refs.filter((ref, index) => refs.findIndex((item) => item.sourceId === ref.sourceId) === index),
     ...(judgmentShift ? { judgmentShift } : {}),
+    ...(solutionRevealed ? { solutionRevealed: true } : {}),
   }
 }
 
 function streamVisible(value: string): string {
   return preserveCodeWhitespace(
     value
-      .replace(/\[\[source:[^\]]+\]\]/g, '')
-      .replace(/\[\[source:[^\]]*$/, '')
-      .replace(/\[\[shift:[^\]]+\]\]/g, '')
-      .replace(/\[\[shift:[^\]]*$/, ''),
+      .replace(/(?:\[\[|\{\{)\s*(?:source|shift|solution_revealed)\s*:[^\]}]+(?:\]\]|\}\})/gi, '')
+      .replace(/(?:\[\[|\{\{)\s*(?:s(?:o(?:u(?:r(?:c(?:e)?)?)?)?)?|sh(?:i(?:f(?:t)?)?)?|so(?:l(?:u(?:t(?:i(?:o(?:n(?:_(?:r(?:e(?:v(?:e(?:a(?:l(?:e(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)(?:\s*:[^\]}\n]*)?$/i, ''),
   )
 }
 
@@ -121,18 +135,59 @@ export class TutorEngine {
   get providerName(): string { return 'deepseek' }
   get configuredModelName(): string { return this.config.modelName }
 
-  async generate(run: PracticeRun, context: TutorContext, message: string, sources: SourceItem[], onDelta?: (delta: string) => void): Promise<TutorGenerated> {
+  async generate(
+    run: PracticeRun,
+    context: TutorContext,
+    message: string,
+    sources: SourceItem[],
+    onDelta?: (delta: string) => void,
+    history: TutorChatTurn[] = [],
+  ): Promise<TutorGenerated> {
     if (!this.config.modelBaseUrl || !this.config.modelApiKey) throw new TutorProviderError('model_not_configured', '模型服务尚未配置', false)
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), this.config.modelTimeoutMs)
     const startedAt = Date.now()
+    const priorAnswerRequests = history.filter(
+      (turn) => turn.role === 'user' && /答案|参考代码|直接给|不会写|帮我写|写不出|完整代码/i.test(turn.content),
+    ).length
+    const failedExecs = (context.workspace?.recentExecutions ?? []).filter((ex) => ex.status === 'failed').length
+    const wantsAnswerNow = /答案|参考代码|直接给|不会写|帮我写|写不出|完整代码/i.test(message)
+    const allowFullSolution = wantsAnswerNow && (priorAnswerRequests >= 1 || failedExecs >= 2 || /直接.*完整|直接.*答案|真的不会/i.test(message))
     try {
+      const workspaceSystemPrompt =
+        '你是知行 CodeLab 代码工作区 Tutor（资深工程教练）。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。\n' +
+        '【核心铁律】\n' +
+        '1. **严格对齐真实代码变量名**：必须先阅读 `context.workspace.currentFiles` 中 `role="editable_solution"` 的用户当前编辑文件，所有代码片段和提示必须 100% 使用其中的真实类名、方法名与属性名（例如 `self._loader`、`self._inflight`），绝对禁止把 `readonly_test` 测试文件里的测试桩函数名（如 `slow_db`）误当成用户代码的属性名！\n' +
+        '2. **禁止循环复读**：请仔细阅读历史对话 messages，绝对不要重复上一轮已经说过的套话或相同提示，必须基于用户最新进展向前推进！\n' +
+        '3. **4 阶渐进脚手架（不死板拒绝）**：\n' +
+        '   - L1（首次提问）：指出最新报错/断言失败的根因位置 + 给出 1 个关键思考点；\n' +
+        '   - L2（追问怎么改/不懂语法）：给出清晰 3 步修改清单 + 局部 3~6 行关键写法示例（使用真实变量名）；\n' +
+        '   - L3（说“不会写/卡住了”）：给出带 `# TODO` / `// TODO` 留空的半成品骨架（只留最核心 2~3 行）；\n' +
+        `   - L4（当前允许给出完整参考解法=${allowFullSolution ? 'true' : 'false'}）：当允许给出完整参考解法且用户再次明确索要完整代码/答案时，**不要再拒绝**！请大方给出完整可运行的参考代码 + 逐行原理解析，温和提示“建议理解后亲手跑通验证（将记为引导完成）”，并在全文最后另起一行输出 [[solution_revealed:true]]。\n` +
+        '4. **职责边界与引用格式**：不要替用户写文件，不要把测试通过直接宣布为能力掌握。仅在确实需要引用给定来源时使用严格双中括号 `[[source:来源id]]`，严禁使用 `{{Source:...}}` 或编造不存在的来源 ID；不需要引用时完全不要加任何 source 标记。如体现了学习者的认知转折，在文末另起一行附带 `[[shift:一句话概括]]`。'
+
+      const chatMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+        {
+          role: 'system',
+          content: context.workspace
+            ? workspaceSystemPrompt
+            : context.mysqlGym
+              ? '你是知行 MySQL Gym Tutor。只围绕冻结的路线卡片、当前案例任务、用户已经执行的 SQL/EXPLAIN 与可见验证目标回答。引导用户观察 type、key、rows、Extra 或当前卡片指定的证据，提出可检验的假设。不得泄露参考索引、参考修复 SQL、容器信息、内部凭据或直接给出答案；不要把一次执行宣布为能力掌握。用中文自然语言回答，不输出 JSON 或思维过程。需要引用来源时使用 [[source:来源id]]。'
+              : '你是知行 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。只根据实践上下文和给定来源回答：帮助用户观察、提出可验证假设、设计最小实验并解释证据。不要替用户宣布实验成功，不得伪造知乎来源。需要引用来源时，在对应句末使用 [[source:来源id]]；不需要引用时不要添加标记。',
+        },
+        ...history.slice(-10).map((turn) => ({ role: turn.role, content: turn.content.slice(0, 4000) })),
+        {
+          role: 'user',
+          content: JSON.stringify({
+            message,
+            context: { ...context, availableSourceIds: sources.map((source) => source.id), sources: sourcesForPrompt(sources) },
+          }),
+        },
+      ]
+
       const response = await fetch(modelUrl(this.config.modelBaseUrl), {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.config.modelApiKey}` },
-        body: JSON.stringify({ model: this.config.modelName, temperature: 0.2, stream: true, thinking: { type: 'disabled' }, messages: [
-          { role: 'system', content: context.workspace ? '你是知行代码工作区 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。请优先阅读 context.workspace.recentDiffs（学习者刚手写的代码改动）、recentExecutions（pytest 压测结果）和 recentTerminalCommands（终端诊断命令），精准指出用户改动中的有效进展或遗漏的边界条件，帮助用户提出可验证假设并设计最小修改。不要替用户写文件，不要直接贴出完整参考答案，不要把测试通过直接宣布为能力掌握，不得伪造知乎来源。需要引用来源时在句末使用 [[source:来源id]]；如果本轮对话体现了学习者从误区到正确机制的认知转折，请在全文最后另起一行附带 [[shift:一句话概括学习者的认知转折]]（前端会自动采集给复盘写作台）。' : context.mysqlGym ? '你是知行 MySQL Gym Tutor。只围绕冻结的路线卡片、当前案例任务、用户已经执行的 SQL/EXPLAIN 与可见验证目标回答。引导用户观察 type、key、rows、Extra 或当前卡片指定的证据，提出可检验的假设。不得泄露参考索引、参考修复 SQL、容器信息、内部凭据或直接给出答案；不要把一次执行宣布为能力掌握。用中文自然语言回答，不输出 JSON 或思维过程。需要引用来源时使用 [[source:来源id]]。' : '你是知行 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。只根据实践上下文和给定来源回答：帮助用户观察、提出可验证假设、设计最小实验并解释证据。不要替用户宣布实验成功，不得伪造知乎来源。需要引用来源时，在对应句末使用 [[source:来源id]]；不需要引用时不要添加标记。' },
-          { role: 'user', content: JSON.stringify({ message, context: { ...context, availableSourceIds: sources.map((source) => source.id), sources: sourcesForPrompt(sources) } }) },
-        ] }),
+        body: JSON.stringify({ model: this.config.modelName, temperature: 0.25, stream: true, thinking: { type: 'disabled' }, messages: chatMessages }),
       })
       if (!response.ok) throw new TutorProviderError(`model_http_${response.status}`, `模型服务返回 HTTP ${response.status}`, response.status >= 500 || response.status === 429, response.status)
       if (!response.body) throw new TutorProviderError('model_empty_stream', '模型没有返回可读取的流', true)

@@ -104,14 +104,16 @@ function clearTimers() {
   }
 }
 
+const IDLE_NUDGE_MS = 210_000 // 3.5 分钟无操作触发一次温和提醒，后续无操作不再重复触发
+
 function scheduleIdleStallCheck() {
   if (idleTimer) clearTimeout(idleTimer)
   if (nudgedIdle) return
   idleTimer = setTimeout(() => {
-    if (failedCount.value > 0 && !nudgedIdle) {
+    if (!nudgedIdle) {
       triggerStallNudge()
     }
-  }, 15000)
+  }, IDLE_NUDGE_MS)
 }
 
 function triggerStallNudge() {
@@ -132,7 +134,7 @@ function triggerStallNudge() {
 
 function onCodeEdited(code: string) {
   sensorMode.value = 'editing'
-  sensorText.value = '正在感知编辑器输入…'
+  sensorText.value = '本地轻量感知中（不消耗 AI Token）· 自动保存已就绪'
   if (editTimer) clearTimeout(editTimer)
   editTimer = setTimeout(() => {
     const hint = props.codeSenseHint
@@ -145,7 +147,7 @@ function onCodeEdited(code: string) {
       pushItem({
         kind: 'trace',
         tone: 'neutral',
-        text: `✏️ 感知编辑 · 检测到关键优化结构改动 (${props.filePath})`,
+        text: `✏️ 本地感知编辑 · 检测到关键优化结构改动 (${props.filePath})`,
       })
       if (missingBoundary || !missingPattern) {
         sensorMode.value = missingBoundary ? 'warn' : 'ok'
@@ -160,7 +162,7 @@ function onCodeEdited(code: string) {
             '方向对了！但还没看到 try / finally 清理 inflight 槽位。若首次回源抛错不清理，后续请求会拿到残留的失败 Task 导致雪崩。',
           chips: [
             { label: '👌 明白，我改完立刻运行验证', action: 'ack_focus' },
-            { label: '💡 查知乎直答核对原理', action: 'open_zhida' },
+            { label: '💡 切换知乎直答核对原理', action: 'open_zhida' },
           ],
         })
       } else {
@@ -169,10 +171,10 @@ function onCodeEdited(code: string) {
       }
     } else {
       sensorMode.value = 'editing'
-      sensorText.value = '实时感知编辑中 · 改完点击「运行实测验证」'
+      sensorText.value = '本地感知编辑中 · 改完点击「运行实测验证」'
     }
     scheduleIdleStallCheck()
-  }, 900)
+  }, 1200)
 }
 
 function notifyRunResult(res: { runNumber: number; passedAll: boolean; summaryText: string; usedReference: boolean }) {
@@ -257,22 +259,28 @@ async function askRealTutor(question: string) {
   scrollToBottom()
 
   try {
-    await streamProductTutor(props.practiceRunId, q, createClientId(), (event) => {
-      const target = items.value.find((m) => m.id === streamId)
-      if (!target) return
-      if (event.type === 'answer_delta') {
-        target.text += event.delta
-        scrollToBottom()
-      } else if (event.type === 'completed') {
-        if (!target.text && event.tutor?.response) target.text = event.tutor.response
-        if (event.tutor?.nextQuestion) {
-          target.chips = [{ label: '👌 明白，我去改代码再测一次', action: 'ack_focus' }]
+    await streamProductTutor(
+      props.practiceRunId,
+      q,
+      createClientId(),
+      (event) => {
+        const target = items.value.find((m) => m.id === streamId)
+        if (!target) return
+        if (event.type === 'answer_delta') {
+          target.text += event.delta
+          scrollToBottom()
+        } else if (event.type === 'completed') {
+          if (!target.text && event.tutor?.response) target.text = event.tutor.response
+          if (event.tutor?.nextQuestion) {
+            target.chips = [{ label: '👌 明白，我去改代码再测一次', action: 'ack_focus' }]
+          }
+          scrollToBottom()
+        } else if (event.type === 'failed') {
+          if (!target.text) target.text = `AI 导师暂时繁忙（${event.message}），建议先查看上方报错日志或切换到知乎直答查原理。`
         }
-        scrollToBottom()
-      } else if (event.type === 'failed') {
-        if (!target.text) target.text = `AI 导师暂时繁忙（${event.message}），建议先查看上方报错日志或打开知乎直答查原理。`
-      }
-    })
+      },
+      props.filePath ? { path: props.filePath, content: props.codeContent } : undefined,
+    )
     sensorMode.value = 'ok'
     sensorText.value = '实时感知中 · 已返回 AI 导师引导'
   } catch (err) {

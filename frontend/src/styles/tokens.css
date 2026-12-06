@@ -1,59 +1,59 @@
 :root {
   color-scheme: light;
 
-  /* S3 Indigo-Glass Palette */
-  --nav-bg-1: #121738;
-  --nav-bg-2: #1c2454;
+  /* Daylight White-Blue Palette (知行 CodeLab V3) */
+  --nav-bg-1: #ffffff;
+  --nav-bg-2: #f8fafd;
   --ide-bg: #15192c;
   --ide-bar: #1c2138;
   --ide-border: #2a3150;
   --ide-gutter: #667399;
 
-  --canvas: #eef1fb;
-  --card-bg: rgba(255, 255, 255, 0.92);
+  --canvas: #f5f7fa;
+  --card-bg: rgba(255, 255, 255, 0.96);
   --card-solid: #ffffff;
-  --card-tint: #f4f6ff;
-  --border-glass: rgba(255, 255, 255, 0.95);
-  --border-soft: #e2e6f5;
-  --border-strong: #cdd4ec;
+  --card-tint: #f2f5fa;
+  --border-glass: #e3e8f0;
+  --border-soft: #e2e8f2;
+  --border-strong: #c8d4e6;
 
-  --ink: #161b33;
-  --ink-soft: #3a4263;
-  --muted: #6e7799;
-  --indigo: #4b5dff;
-  --indigo-deep: #3948db;
-  --indigo-soft: #ecefff;
-  --violet: #7b61ff;
+  --ink: #162033;
+  --ink-soft: #3a4a63;
+  --muted: #607089;
+  --indigo: #0060e5;
+  --indigo-deep: #004ec0;
+  --indigo-soft: #ebf3ff;
+  --violet: #5850ec;
   --emerald: #10b981;
   --emerald-deep: #059669;
   --emerald-soft: #e9fbf3;
   --amber: #f59e0b;
-  --amber-soft: #fff6e6;
+  --amber-soft: #fff7e6;
   --coral: #ef4444;
   --coral-soft: #fef0f0;
   --zhihu: #0066ff;
-  --zhihu-soft: #e9f2ff;
+  --zhihu-soft: #eaf2ff;
 
-  --shadow-card: 0 12px 34px rgba(42, 54, 128, 0.07), 0 2px 6px rgba(42, 54, 128, 0.03);
-  --shadow-btn: 0 6px 18px rgba(75, 93, 255, 0.34);
-  --shadow-modal: 0 24px 64px rgba(18, 23, 56, 0.28);
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --shadow-btn: 0 4px 14px rgba(0, 96, 229, 0.25);
+  --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.22);
 
-  /* Legacy aliases harmonized to S3 indigo-glass surfaces */
-  --chrome: #121738;
-  --chrome-soft: #1c2454;
-  --chrome-line: #2a3150;
-  --paper: #f7f9ff;
-  --paper-deep: #eef1fb;
-  --paper-muted: #f4f6ff;
-  --line: #d7ddf2;
-  --line-soft: #e6eaf8;
-  --blue: #4b5dff;
-  --blue-deep: #3948db;
-  --blue-soft: #ecefff;
-  --lavender: #f2f1fb;
-  --lavender-line: #9da6e8;
+  /* Legacy aliases harmonized */
+  --chrome: #0f172a;
+  --chrome-soft: #1e293b;
+  --chrome-line: #334155;
+  --paper: #ffffff;
+  --paper-deep: #f5f7fa;
+  --paper-muted: #f2f5fa;
+  --line: #d5dfec;
+  --line-soft: #e6ecf5;
+  --blue: #0060e5;
+  --blue-deep: #004ec0;
+  --blue-soft: #ebf3ff;
+  --lavender: #f1f4fb;
+  --lavender-line: #93b4f5;
   --orange: #f59e0b;
-  --orange-soft: #fff6e6;
+  --orange-soft: #fff7e6;
   --green: #059669;
   --green-soft: #e9fbf3;
   --red: #ef4444;
@@ -63,5 +63,62 @@
   --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
   --serif: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --shadow-window: 0 18px 45px rgba(24, 30, 64, 0.16);
+  --shadow-window: 0 16px 40px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --nav-bg-1: #0f1526;
+  --nav-bg-2: #151d36;
+  --ide-bg: #0d111e;
+  --ide-bar: #141a2e;
+  --ide-border: #263150;
+  --ide-gutter: #64748b;
+
+  --canvas: #0b101e;
+  --card-bg: rgba(18, 25, 43, 0.94);
+  --card-solid: #12192b;
+  --card-tint: #19223a;
+  --border-glass: #25314d;
+  --border-soft: #25314d;
+  --border-strong: #36476d;
+
+  --ink: #eef2ff;
+  --ink-soft: #cbd5e1;
+  --muted: #94a3b8;
+  --indigo: #4f8dff;
+  --indigo-deep: #74a6ff;
+  --indigo-soft: rgba(79, 141, 255, 0.16);
+  --violet: #8b7cff;
+  --emerald: #10b981;
+  --emerald-deep: #34d399;
+  --emerald-soft: rgba(16, 185, 129, 0.16);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.16);
+  --coral: #f87171;
+  --coral-soft: rgba(239, 68, 68, 0.16);
+  --zhihu: #4f9cff;
+  --zhihu-soft: rgba(0, 102, 255, 0.18);
+
+  --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.38);
+  --shadow-btn: 0 6px 18px rgba(79, 141, 255, 0.34);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
+
+  --paper: #12192b;
+  --paper-deep: #0b101e;
+  --paper-muted: #19223a;
+  --line: #2a3758;
+  --line-soft: #1f2a44;
+  --blue: #4f8dff;
+  --blue-deep: #74a6ff;
+  --blue-soft: rgba(79, 141, 255, 0.16);
+  --lavender: #1c2440;
+  --lavender-line: #495d94;
+  --orange-soft: rgba(245, 158, 11, 0.16);
+  --green: #34d399;
+  --green-soft: rgba(16, 185, 129, 0.16);
+  --red: #f87171;
+  --red-soft: rgba(239, 68, 68, 0.16);
+  --white: #12192b;
 }

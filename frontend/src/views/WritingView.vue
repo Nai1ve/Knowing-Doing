@@ -6,6 +6,7 @@ import {
   rewriteS3WritingContent,
   streamS3WritingReview,
   type S3JourneyArtifactResponse,
+  type S3WritingArticleStyle,
   type S3WritingRewriteMode,
 } from '@/api/zhihuService'
 import { useS3JourneyStore } from '@/stores/s3Journey'
@@ -34,7 +35,14 @@ const highlightedEvidenceId = ref<string | null>(null)
 const copyFeedback = ref<string | null>(null)
 const journeyData = ref<S3JourneyArtifactResponse | null>(null)
 const selectedEvidenceIds = ref<string[]>([])
+const articleStyle = ref<S3WritingArticleStyle>('incident_postmortem')
 let streamController: AbortController | null = null
+
+const ARTICLE_STYLES: Array<{ key: S3WritingArticleStyle; label: string; hint: string }> = [
+  { key: 'incident_postmortem', label: '🔥 线上故障复盘体', hint: '事故现场→压测数据→根因→代码Diff' },
+  { key: 'principle_deepdive', label: '🔬 源码硬核深潜体', hint: '底层机制→边界陷阱→工业级权衡' },
+  { key: 'interview_counter', label: '🎯 面试反杀破局体', hint: '跳出背八股→用实测数据反杀面试官' },
+]
 
 const activeRunId = computed(
   () => (typeof route.query.runId === 'string' ? route.query.runId : null) ?? s3.lastPracticeRunId,
@@ -65,10 +73,20 @@ const allReflections = computed(() => {
 const terminalCommands = computed(() => journeyData.value?.terminalCommands ?? [])
 const judgmentShifts = computed(() => journeyData.value?.judgmentShifts ?? [])
 const knowledgeCards = computed(() => journeyData.value?.knowledgeCards ?? [])
+const zhidaNotes = computed(() => {
+  const fromBackend = journeyData.value?.zhidaNotes ?? []
+  if (fromBackend.length) return fromBackend
+  return s3.zhidaWarmupTurns.map((t, i) => ({
+    id: `local-zhida-${i}`,
+    question: t.question,
+    answer: t.answer,
+    createdAt: t.timestamp ?? '',
+  }))
+})
 
 interface EvidenceChecklistItem {
   id: string
-  group: 'diff' | 'terminal' | 'shift' | 'reflection' | 'book'
+  group: 'diff' | 'terminal' | 'shift' | 'reflection' | 'zhida' | 'book'
   badge: string
   label: string
   detail: string
@@ -115,6 +133,16 @@ const checklistItems = computed<EvidenceChecklistItem[]>(() => {
       label: r.content.slice(0, 48),
       detail: r.content,
       targetId: 'ev-card-reflection',
+    })
+  }
+  for (const zn of zhidaNotes.value) {
+    items.push({
+      id: zn.id,
+      group: 'zhida',
+      badge: '直答笔记',
+      label: zn.question.slice(0, 42),
+      detail: zn.answer.slice(0, 110),
+      targetId: 'ev-card-zhida',
     })
   }
   for (const c of knowledgeCards.value) {
@@ -265,6 +293,7 @@ async function generateReviewArticle() {
         zhihuSourceUrl: latestRun?.zhihuSourceUrl ?? '',
         honestyStatus: s3.honestyStatus,
         runsSummary,
+        articleStyle: articleStyle.value,
         selectedEvidenceIds: selectedEvidenceIds.value,
       },
       (ev) => {
@@ -404,6 +433,26 @@ function downloadMarkdownFile() {
   URL.revokeObjectURL(url)
 }
 
+function splitBodySegments(text: string): Array<{ kind: 'text' | 'code'; lang?: string; content: string }> {
+  const segments: Array<{ kind: 'text' | 'code'; lang?: string; content: string }> = []
+  const re = /```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g
+  let last = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) {
+      const prose = text.slice(last, m.index).trim()
+      if (prose) segments.push({ kind: 'text', content: prose })
+    }
+    segments.push({ kind: 'code', lang: m[1] || 'code', content: m[2].replace(/\n$/, '') })
+    last = m.index + m[0].length
+  }
+  if (last < text.length) {
+    const rest = text.slice(last).trim()
+    if (rest) segments.push({ kind: 'text', content: rest })
+  }
+  return segments.length ? segments : [{ kind: 'text', content: text }]
+}
+
 function renderTokens(text: string): Array<{ type: 'text' | 'cite'; value: string; target?: string }> {
   const parts: Array<{ type: 'text' | 'cite'; value: string; target?: string }> = []
   const regex = /(\[\d+\]|\[diff\]|\[感悟\]|\[zhihu\])/g
@@ -463,6 +512,21 @@ onBeforeUnmount(() => streamController?.abort())
           ⬇ 导出 .md
         </button>
       </div>
+    </div>
+
+    <div class="style-picker-bar">
+      <span class="style-picker-label">知乎专栏文风：</span>
+      <button
+        v-for="st in ARTICLE_STYLES"
+        :key="st.key"
+        type="button"
+        class="s3-preset-chip"
+        :class="{ active: articleStyle === st.key }"
+        :title="st.hint"
+        @click="articleStyle = st.key"
+      >
+        {{ st.label }}
+      </button>
     </div>
 
     <div class="tool-broadcast">{{ broadcastText }}</div>
@@ -538,19 +602,24 @@ onBeforeUnmount(() => streamController?.abort())
                 </button>
               </div>
             </div>
-            <p class="doc-body">
-              <template v-for="(tok, idx) in renderTokens(blk.body)" :key="idx">
-                <button
-                  v-if="tok.type === 'cite'"
-                  type="button"
-                  class="cite-btn"
-                  @click="tok.target && focusEvidence(tok.target)"
-                >
-                  {{ tok.value }}
-                </button>
-                <span v-else>{{ tok.value }}</span>
+            <div class="doc-body">
+              <template v-for="(seg, sIdx) in splitBodySegments(blk.body)" :key="sIdx">
+                <pre v-if="seg.kind === 'code'" class="doc-code-block"><code>{{ seg.content }}</code></pre>
+                <p v-else class="doc-prose">
+                  <template v-for="(tok, idx) in renderTokens(seg.content)" :key="idx">
+                    <button
+                      v-if="tok.type === 'cite'"
+                      type="button"
+                      class="cite-btn"
+                      @click="tok.target && focusEvidence(tok.target)"
+                    >
+                      {{ tok.value }}
+                    </button>
+                    <span v-else>{{ tok.value }}</span>
+                  </template>
+                </p>
               </template>
-            </p>
+            </div>
             <div v-if="blk.showRewrite" class="rewrite-preview">
               <div class="rewrite-mode-tag">{{ blk.rewriteModeLabel }} 候选改写</div>
               <div class="rewrite-text">{{ blk.rewriting ? 'DeepSeek 正在按所选模式精修这段表达…' : blk.rewritten }}</div>
@@ -613,6 +682,14 @@ onBeforeUnmount(() => streamController?.abort())
         <div v-if="allReflections.length" id="ev-card-reflection" class="evidence-card reflection-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-reflection' }">
           <strong>[用户破局感悟与反馈]</strong>
           <p v-for="refItem in allReflections" :key="refItem.id" class="ref-line">“{{ refItem.content }}”</p>
+        </div>
+
+        <div v-if="zhidaNotes.length" id="ev-card-zhida" class="evidence-card zhida-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-zhida' }">
+          <strong>[知乎直答预热与追问笔记]</strong>
+          <div v-for="zn in zhidaNotes" :key="zn.id" class="book-line">
+            <div><strong>Q：{{ zn.question }}</strong></div>
+            <p>{{ zn.answer.slice(0, 120) }}{{ zn.answer.length > 120 ? '…' : '' }}</p>
+          </div>
         </div>
 
         <div v-if="knowledgeCards.length" id="ev-card-books" class="evidence-card book-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-books' }">
@@ -772,4 +849,9 @@ onBeforeUnmount(() => streamController?.abort())
 .ev-meta { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); }
 .ev-link { display: block; margin-top: 4px; color: var(--zhihu); text-decoration: none; font-weight: 600; }
 .ev-link:hover { text-decoration: underline; }
+.style-picker-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.style-picker-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.doc-prose { margin: 0 0 10px; white-space: pre-wrap; line-height: 1.72; }
+.doc-code-block { margin: 10px 0; padding: 12px 14px; background: var(--ide-bg, #15192c); color: #e2e8f0; border-radius: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.55; overflow-x: auto; }
+.zhida-ev { border-left: 3px solid var(--zhihu); background: var(--zhihu-soft); }
 </style>

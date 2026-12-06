@@ -7,5 +7,6 @@ dist-zhixing/
 .env.*
 !.env.example
 /book/
+/.codex/
 .pytest_cache/
 __pycache__/

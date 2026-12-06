@@ -41,6 +41,7 @@ export interface WorkspaceTutorContext {
     currentTask: { key: string; instruction: string; recommendedCommands: string[]; expectedObservation: string } | null
     recentExecutions: Array<{ command: string; status: string; exitCode: number | null; stdout: string; stderr: string; durationMs: number | null }>
     recentFiles: Array<{ path: string; revision: number; content: string }>
+    currentFiles?: Array<{ path: string; role: 'editable_solution' | 'readonly_test' | 'docs'; content: string }>
     recentDiffs?: Array<{ path: string; diff: string; linesAdded: number; linesRemoved: number }>
     recentTerminalCommands?: Array<{ command: string; exitCode: number; outputTail: string }>
   }
@@ -123,6 +124,7 @@ export function buildWorkspaceTutorContext(input: {
   pathNodes: PathNode[]
   stageMemories: StageMemory[]
   sourceIds?: string[]
+  liveFile?: { path: string; content: string }
 }): WorkspaceTutorContext {
   const base = buildTutorContext(input)
   const { recentFiles, executionArtifacts } = workspaceArtifacts(input.artifacts)
@@ -157,6 +159,25 @@ export function buildWorkspaceTutorContext(input: {
       outputTail: (typeof artifact.metadata.stdoutTail === 'string' ? artifact.metadata.stdoutTail : artifact.content).slice(0, 8000),
     }))
   const spec = input.learningCase.spec
+  const fileSnapshotMap = new Map<string, string>()
+  for (const starter of spec?.starterFiles ?? []) {
+    fileSnapshotMap.set(starter.path, starter.content)
+  }
+  for (const saved of recentFiles) {
+    fileSnapshotMap.set(saved.path, saved.content)
+  }
+  if (input.liveFile?.path && typeof input.liveFile.content === 'string') {
+    fileSnapshotMap.set(input.liveFile.path, input.liveFile.content)
+  }
+  const currentFiles = [...fileSnapshotMap.entries()].map(([filePath, content]) => ({
+    path: filePath,
+    role: (filePath.startsWith('tests/') || filePath === 'run_verify.sh'
+      ? 'readonly_test'
+      : filePath.endsWith('.md')
+        ? 'docs'
+        : 'editable_solution') as 'editable_solution' | 'readonly_test' | 'docs',
+    content: content.slice(0, 48_000),
+  }))
   const executedCommands = new Set(recentExecutions.map((execution) => execution.command))
   const currentTask = spec?.tasks.find((task) => !task.recommendedCommands.some((command) => executedCommands.has(command))) ?? spec?.tasks.at(-1) ?? null
   const node = contextRoadmapNode(input.learningCase)
@@ -170,6 +191,7 @@ export function buildWorkspaceTutorContext(input: {
       currentTask: currentTask ? { key: currentTask.key, instruction: currentTask.instruction, recommendedCommands: currentTask.recommendedCommands, expectedObservation: currentTask.expectedObservation } : null,
       recentExecutions,
       recentFiles,
+      currentFiles,
       recentDiffs,
       recentTerminalCommands,
     },

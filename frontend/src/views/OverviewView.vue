@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   getZhihuShowcase,
   launchZhihuShowcaseCase,
   saveS3Reflection,
+  saveS3ZhidaNote,
+  streamZhidaAnswer,
   type DynamicSandboxLaunchResult,
+  type S3HubWorkspaceItem,
   type ZhihuShowcaseScenario,
 } from '@/api/zhihuService'
 import {
@@ -171,6 +174,55 @@ const latestTerminalLog = ref('')
 const latestPassedAll = ref(false)
 const savingReflection = ref(false)
 const reflectionSaved = ref(false)
+const autoSaveState = ref<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
+const autoSaveTime = ref('')
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+const rightDockTab = ref<'tutor' | 'zhida'>('tutor')
+const zhidaInput = ref('')
+const zhidaStreaming = ref(false)
+const zhidaStreamingQuestion = ref('')
+const zhidaStreamingText = ref('')
+const zhidaError = ref('')
+let zhidaAbort: AbortController | null = null
+
+const langBadge = computed(() => {
+  const path = selectedFilePath.value.toLowerCase()
+  if (path.endsWith('.cpp') || path.endsWith('.cc') || path.endsWith('.hpp')) return 'C++17'
+  if (path.endsWith('.c') || path.endsWith('.h')) return 'C11'
+  if (path.endsWith('.java')) return 'JAVA 17'
+  if (path.endsWith('.sql')) return 'SQL'
+  if (path.endsWith('.sh')) return 'SH'
+  return 'PY 3.10'
+})
+
+const distilledErrorLines = computed<string[]>(() => {
+  if (latestPassedAll.value || !latestTerminalLog.value) return []
+  const rawLines = latestTerminalLog.value.split(/\r?\n/)
+  const focused: string[] = []
+  for (const raw of rawLines) {
+    const line = raw.trimEnd()
+    if (!line.trim()) continue
+    if (/^\/usr\/lib\/python|site-packages\/|_pytest\/|pluggy\//i.test(line)) continue
+    if (/^(=+|-+)\s*(test session|short test summary|FAILURES)/i.test(line)) continue
+    if (/^(platform |rootdir:|collected |cachedir:|plugins:)/i.test(line)) continue
+    if (
+      /^(E\s+|FAILED\s+|AssertionError|Traceback|File "|.+:\d+:\d*:\s*(?:fatal\s+)?error:|error:|Exception in thread|assert\s+)/i.test(
+        line.trim(),
+      )
+    ) {
+      focused.push(line)
+    }
+  }
+  if (focused.length > 0) return focused.slice(0, 12)
+  return rawLines.filter((l) => l.trim() && !/^(\$ |platform |rootdir:|collected )/.test(l.trim())).slice(-8)
+})
+
+const zhidaQuickQuestions = computed(() => [
+  '为什么线上容易在这里踩坑？本质原理是什么？',
+  '在真实工程代码里，最容易漏掉的边界条件或异常处理是什么？',
+  '面试官围绕这道题最喜欢追问哪 2 个进阶问题？',
+])
 
 const zhidaModalRef = ref<InstanceType<typeof ZhidaModal> | null>(null)
 const envModalRef = ref<InstanceType<typeof EnvScenarioModal> | null>(null)
@@ -220,10 +272,107 @@ async function provisionWorkspaceForActiveScenario() {
       selectedFilePath.value = starter.path
       editorContent.value = starter.content
     }
-    statusText.value = `真实沙箱已就绪 (${ws.workspace.templateKey}) · 点击右侧「运行实测验证」执行 pytest -q`
+    statusText.value = `真实沙箱已就绪 (${ws.workspace.templateKey}) · 点击右侧「运行实测验证」执行 ${ws.case.spec?.verification.commands[0] || 'pytest -q'}`
+    void flushPendingZhidaNotes()
   } catch (err) {
     errorBanner.value = `工作区拉起提示：${err instanceof Error ? err.message : '后端沙箱暂不可用'}（请确认 3001 端口服务已启动）`
     statusText.value = '工作区待连接'
+  } finally {
+    launching.value = false
+  }
+}
+
+async function flushPendingZhidaNotes() {
+  const practiceId = workspace.value?.practice.id ?? s3.lastPracticeRunId
+  if (!practiceId) return
+  for (let i = 0; i < s3.zhidaWarmupTurns.length; i += 1) {
+    const turn = s3.zhidaWarmupTurns[i]
+    if (!turn || turn.saved || !turn.answer.trim()) continue
+    try {
+      await saveS3ZhidaNote(practiceId, turn.question, turn.answer)
+      s3.markZhidaWarmupTurnSaved(i)
+    } catch {
+      // keep local copy cleanly
+    }
+  }
+}
+
+async function askZhidaInline(customQuestion?: string) {
+  const q = (customQuestion ?? zhidaInput.value).trim()
+  if (!q || zhidaStreaming.value) return
+  if (!customQuestion) zhidaInput.value = ''
+  zhidaError.value = ''
+  zhidaStreaming.value = true
+  zhidaStreamingQuestion.value = q
+  zhidaStreamingText.value = ''
+  if (zhidaAbort) zhidaAbort.abort()
+  zhidaAbort = new AbortController()
+  try {
+    const full = await streamZhidaAnswer(
+      q,
+      scenarioContextForZhida.value,
+      (delta) => {
+        zhidaStreamingText.value += delta
+      },
+      zhidaAbort.signal,
+    )
+    const answerText = (full || zhidaStreamingText.value).trim()
+    if (answerText) {
+      const idx = s3.zhidaWarmupTurns.length
+      s3.addZhidaWarmupTurn({ question: q, answer: answerText, saved: false })
+      const practiceId = workspace.value?.practice.id ?? s3.lastPracticeRunId
+      if (practiceId) {
+        try {
+          await saveS3ZhidaNote(practiceId, q, answerText)
+          s3.markZhidaWarmupTurnSaved(idx)
+        } catch {
+          // will retry once practiceId is ready
+        }
+      }
+    }
+  } catch (err) {
+    if ((err as Error)?.name !== 'AbortError') {
+      zhidaError.value = err instanceof Error ? err.message : '知乎直答暂时繁忙，可稍后重试或直接进入代码台'
+    }
+  } finally {
+    zhidaStreaming.value = false
+    zhidaStreamingQuestion.value = ''
+    zhidaStreamingText.value = ''
+  }
+}
+
+async function enterWarmupAndPrelaunch() {
+  s3.setLabStage('warmup')
+  latestTelemetry.value = null
+  latestAssertions.value = []
+  latestTerminalLog.value = ''
+  latestPassedAll.value = false
+  if (!workspace.value && !launching.value) {
+    void provisionWorkspaceForActiveScenario()
+  }
+  if (s3.zhidaWarmupTurns.length === 0 && !zhidaStreaming.value) {
+    void askZhidaInline(activeScenario.value.zhidaPrompt)
+  }
+}
+
+async function resumeHubWorkspace(item: S3HubWorkspaceItem) {
+  launching.value = true
+  errorBanner.value = null
+  s3.setLabStage('workbench')
+  try {
+    const ws = await getWorkspaceRun(item.workspaceRunId)
+    workspace.value = ws
+    customWorkspaceTitle.value = item.title
+    const starter =
+      ws.files.find((f) => !f.path.startsWith('tests/') && !f.path.endsWith('run_verify.sh')) ??
+      ws.files[0]
+    if (starter) {
+      selectedFilePath.value = starter.path
+      editorContent.value = starter.content
+    }
+    statusText.value = `已恢复未完成实验 · ${item.title}`
+  } catch (err) {
+    errorBanner.value = err instanceof Error ? err.message : '恢复上次工作区失败'
   } finally {
     launching.value = false
   }
@@ -235,7 +384,16 @@ async function enterWorkbench() {
   latestAssertions.value = []
   latestTerminalLog.value = ''
   latestPassedAll.value = false
-  await provisionWorkspaceForActiveScenario()
+  if (!workspace.value && !launching.value) {
+    await provisionWorkspaceForActiveScenario()
+  }
+}
+
+function openZhidaDock() {
+  rightDockTab.value = 'zhida'
+  if (s3.zhidaWarmupTurns.length === 0 && !zhidaStreaming.value) {
+    void askZhidaInline(activeScenario.value.zhidaPrompt)
+  }
 }
 
 function backToIntro() {
@@ -302,7 +460,48 @@ function selectWorkspaceFile(path: string) {
 
 function handleEditorInput() {
   tutorRef.value?.onCodeEdited(editorContent.value)
+  scheduleAutoSave()
 }
+
+function scheduleAutoSave() {
+  if (!workspace.value || launching.value || running.value) return
+  autoSaveState.value = 'pending'
+  if (autoSaveTimer) clearTimeout(autoSaveTimer)
+  autoSaveTimer = setTimeout(() => {
+    void flushAutoSave()
+  }, 2500)
+}
+
+async function flushAutoSave() {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
+  }
+  if (!workspace.value || launching.value || running.value) return
+  const file = workspace.value.files.find((f) => f.path === selectedFilePath.value)
+  if (!file || editorContent.value === file.content) {
+    if (autoSaveState.value === 'pending') autoSaveState.value = 'saved'
+    return
+  }
+  autoSaveState.value = 'saving'
+  try {
+    workspace.value = await saveWorkspaceFile(
+      workspace.value.workspace.id,
+      file.path,
+      editorContent.value,
+      file.revision,
+    )
+    autoSaveState.value = 'saved'
+    autoSaveTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  } catch {
+    autoSaveState.value = 'error'
+  }
+}
+
+onBeforeUnmount(() => {
+  if (autoSaveTimer) clearTimeout(autoSaveTimer)
+  if (zhidaAbort) zhidaAbort.abort()
+})
 
 async function handleCopyCode() {
   try {
@@ -659,6 +858,7 @@ watch(
 
 onMounted(async () => {
   await loadShowcase()
+  void s3.hydrateFromHub()
   if (s3.labStage === 'workbench') {
     await provisionWorkspaceForActiveScenario()
   }
@@ -670,14 +870,103 @@ onMounted(async () => {
   <div class="s3-main-wrap">
     <!-- BEAT 1: SPOTLIGHT INTRO STAGE -->
     <div v-if="s3.labStage === 'intro'" class="stage-intro">
-      <div class="intro-hero-head">
-        <div class="intro-eyebrow">🏆 第一幕 · 从知乎真实线上事故凝练出的 2 分钟实战挑战</div>
-        <h1>先看 {{ visibleArticles.length }} 篇知乎高赞血泪帖，我们为你提炼出一道真题</h1>
-        <p>
-          八股的本质不是死记硬背，而是前人在线上踩坑后总结的工程优化。进入现场后，原帖会自动收拢到左侧，让你专注手写代码与真实沙箱压测验证。
-        </p>
+      <!-- Returning User Personal Hub (only shown when user has unfinished workspaces or saved plan) -->
+      <section v-if="s3.hubData?.isReturningUser" class="returning-hub-card">
+        <div class="returning-hub-head">
+          <div>
+            <span class="returning-badge">欢迎回来 · 你的个人学习档案</span>
+            <h3>继续未完成的实战沙箱，或查看你的职业觉醒计划</h3>
+          </div>
+          <div class="returning-hub-actions">
+            <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="router.push({ name: 'roadmap' })">
+              ⚔️ 查看技能树计划
+            </button>
+            <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="router.push({ name: 'start' })">
+              🧭 更新简历与测评
+            </button>
+          </div>
+        </div>
+        <div v-if="s3.hubData.unfinishedWorkspaces.length" class="hub-ws-grid">
+          <div v-for="ws in s3.hubData.unfinishedWorkspaces.slice(0, 3)" :key="ws.workspaceRunId" class="hub-ws-item">
+            <div class="hub-ws-meta">
+              <span class="hub-ws-lang">{{ ws.language.toUpperCase() }}</span>
+              <span class="hub-ws-status">{{ ws.status === 'verified' ? '已通关' : '待完成（已自动保存）' }}</span>
+            </div>
+            <div class="hub-ws-title">{{ ws.title }}</div>
+            <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="resumeHubWorkspace(ws)">
+              ▶ 继续此实验 →
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dark Double-Column Challenge Hero -->
+      <section class="challenge-hero">
+        <div class="challenge-hero-main">
+          <div class="hero-badges">
+            <span class="hero-domain-pill">{{ activeScenario.domain }}</span>
+            <span class="hero-xp-pill">通关奖励 +150 EXP · 点亮技能树</span>
+          </div>
+          <h1 class="hero-title">{{ activeScenario.labTitle }}</h1>
+          <p class="hero-desc">{{ activeScenario.baguEssence }}</p>
+          <div class="hero-actions">
+            <button type="button" class="s3-btn s3-btn-primary s3-btn-pill enter-btn" @click="enterWarmupAndPrelaunch">
+              🚀 接受挑战 · 先用直答吃透原理 →
+            </button>
+            <button type="button" class="hero-ghost-btn" @click="enterWorkbench">
+              ⚡ 跳过预热，直接写代码
+            </button>
+            <button type="button" class="hero-ghost-btn" @click="envModalRef?.open()">
+              🔍 搜知乎问题 / 换案例 ({{ scenarios.length }})
+            </button>
+          </div>
+        </div>
+
+        <dl class="challenge-targets">
+          <div class="target-row">
+            <dt>核心验收红线</dt>
+            <dd>{{ activeScenario.verifierTarget }}</dd>
+          </div>
+          <div class="target-row">
+            <dt>手写目标文件</dt>
+            <dd><code>{{ activeScenario.starterFilePath }}</code></dd>
+          </div>
+          <div class="target-row">
+            <dt>实测验证方式</dt>
+            <dd>真实沙箱压测（支持 Python / C++17 / C11 / Java 17）</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- 3-Step Learning Flow Bar -->
+      <div class="learning-steps" aria-label="三步实战闭环">
+        <div class="lstep">
+          <span class="lstep-num">01</span>
+          <div>
+            <strong>知乎直答吃透原理</strong>
+            <span>接受挑战后先用知乎直答拆解本质，支持自由追问并沉淀为写作证据</span>
+          </div>
+        </div>
+        <div class="lstep">
+          <span class="lstep-num">02</span>
+          <div>
+            <strong>真实沙箱改码实测</strong>
+            <span>CodeMirror IDE 自动保存，先跑压测复现故障，再手写修复达标通关</span>
+          </div>
+        </div>
+        <div class="lstep">
+          <span class="lstep-num">03</span>
+          <div>
+            <strong>沉淀高赞技术专栏</strong>
+            <span>自动汇集代码 Diff、直答笔记与压测数据，一键生成知乎复盘长文</span>
+          </div>
+        </div>
       </div>
 
+      <!-- Curated Zhihu Source Articles -->
+      <div class="intro-sources-header">
+        <span class="synthesis-pill">📚 来自 {{ visibleArticles.length }} 篇知乎高赞一线事故实录 · 凝练为本道真题</span>
+      </div>
       <div class="intro-sources-grid">
         <article v-for="(art, idx) in visibleArticles" :key="art.externalId || idx" class="intro-zhihu-card">
           <div class="intro-zhihu-meta">
@@ -690,66 +979,84 @@ onMounted(async () => {
           <p>{{ art.excerpt }}</p>
         </article>
       </div>
+    </div>
 
-      <div class="synthesis-bridge">
-        <span class="synthesis-pill">✦ 知乎直答 × 知行 AI · 跨帖凝练共性故障与挑战目标</span>
-        <span class="synthesis-arrow" aria-hidden="true">↓</span>
-      </div>
-
-      <div class="challenge-spotlight">
-        <div>
-          <div class="spotlight-badges">
-            <span class="s3-preset-chip active">{{ activeScenario.domain }}</span>
-            <span class="xp-reward">通关奖励 +150 EXP（点亮职业技能树节点）</span>
+    <!-- BEAT 1.5: INLINE ZHIHU ZHIDA PRINCIPLE WARMUP -->
+    <div v-else-if="s3.labStage === 'warmup'" class="warmup-stage">
+      <div class="s3-glass-card warmup-card">
+        <div class="warmup-head">
+          <div>
+            <span class="s3-preset-chip active">Step 1 / 3 · 💡 知乎直答原理预热</span>
+            <h2>{{ activeScenario.labTitle }}</h2>
+            <p class="warmup-sub">
+              先花 30 秒看清底层原理与线上踩坑点，你可以继续自由追问。所有问答将自动记录，作为后续技术专栏写作的一手素材。
+            </p>
           </div>
-          <h2 class="spotlight-title">{{ activeScenario.labTitle }}</h2>
-          <p class="spotlight-desc">{{ activeScenario.baguEssence }}</p>
-
-          <div class="challenge-bullets">
-            <div class="cb-item">
-              <strong>1. 复现故障</strong>
-              直接运行真实沙箱 <code>pytest -q</code>，观察线上故障如何瞬间触发
-            </div>
-            <div class="cb-item">
-              <strong>2. 手写修复</strong>
-              在 <code>{{ activeScenario.starterFilePath }}</code> 中亲手实现工程优化与边界清理
-            </div>
-            <div class="cb-item">
-              <strong>3. 硬指标通关</strong>
-              {{ activeScenario.verifierTarget }}
-            </div>
-          </div>
-
-          <div class="spotlight-actions">
-            <button type="button" class="s3-btn s3-btn-primary s3-btn-pill enter-btn" @click="enterWorkbench">
-              ⚡ 接受挑战 · 进入代码现场 →
-            </button>
-            <button type="button" class="s3-btn s3-btn-zhihu s3-btn-pill" @click="zhidaModalRef?.open()">
-              💡 先用知乎直答查原理
-            </button>
-            <button type="button" class="s3-btn s3-btn-pill" @click="envModalRef?.open()">
-              🔍 搜知乎问题生成沙箱 / 换案例 ({{ scenarios.length }})
+          <div class="warmup-head-actions">
+            <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="backToIntro">↩ 返回简介</button>
+            <button type="button" class="s3-btn s3-btn-primary s3-btn-pill" @click="enterWorkbench">
+              ▶ 原理已清晰，进入代码工作台 →
             </button>
           </div>
         </div>
 
-        <div class="iso-visual" aria-hidden="true">
-          <svg width="240" height="170" viewBox="0 0 310 196" fill="none">
-            <defs>
-              <linearGradient id="isoTopVue" x1="85" y1="14" x2="225" y2="112" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ffffff" />
-                <stop offset="100%" stop-color="#a5b4ff" />
-              </linearGradient>
-            </defs>
-            <ellipse cx="155" cy="148" rx="112" ry="30" fill="#6374ff" fill-opacity="0.22" />
-            <polygon points="155,76 224,110 155,144 86,110" fill="#cdd6ff" stroke="#fff" stroke-width="1.2" />
-            <polygon points="86,110 155,144 155,156 86,122" fill="#5b6df2" fill-opacity="0.55" />
-            <polygon points="224,110 155,144 155,156 224,122" fill="#3a48c4" fill-opacity="0.6" />
-            <polygon points="155,24 222,58 155,92 88,58" fill="url(#isoTopVue)" stroke="#fff" stroke-width="1.5" />
-            <polygon points="88,58 155,92 155,102 88,68" fill="#7c8dff" fill-opacity="0.58" />
-            <polygon points="222,58 155,92 155,102 222,68" fill="#4f60ea" fill-opacity="0.68" />
-            <text x="155" y="65" text-anchor="middle" fill="#3746d9" font-family="ui-monospace, monospace" font-weight="800" font-size="24">&lt;/&gt;</text>
-          </svg>
+        <div class="warmup-turns">
+          <div v-for="(turn, idx) in s3.zhidaWarmupTurns" :key="idx" class="warmup-turn">
+            <div class="warmup-q">
+              <span class="warmup-q-tag">Q{{ idx + 1 }}</span>
+              <span>{{ turn.question }}</span>
+              <span v-if="turn.saved" class="warmup-saved-pill">✓ 已记为写作证据</span>
+            </div>
+            <div class="warmup-a">{{ turn.answer }}</div>
+          </div>
+
+          <div v-if="zhidaStreaming" class="warmup-turn streaming">
+            <div class="warmup-q">
+              <span class="warmup-q-tag">直答</span>
+              <span>{{ zhidaStreamingQuestion }}</span>
+            </div>
+            <div class="warmup-a">{{ zhidaStreamingText || '知乎直答正在结合知乎高赞实录推演原理…' }}</div>
+          </div>
+
+          <div v-if="zhidaError" class="error-banner">{{ zhidaError }}</div>
+        </div>
+
+        <div class="warmup-chips">
+          <button
+            v-for="q in zhidaQuickQuestions"
+            :key="q"
+            type="button"
+            class="s3-preset-chip"
+            :disabled="zhidaStreaming"
+            @click="askZhidaInline(q)"
+          >
+            + {{ q }}
+          </button>
+        </div>
+
+        <form class="warmup-form" @submit.prevent="askZhidaInline()">
+          <input
+            v-model="zhidaInput"
+            type="text"
+            class="warmup-input"
+            placeholder="针对这道题的原理或线上边界继续追问知乎直答（回车发送）…"
+            :disabled="zhidaStreaming"
+          />
+          <button type="submit" class="s3-btn s3-btn-zhihu" :disabled="zhidaStreaming || !zhidaInput.trim()">
+            {{ zhidaStreaming ? '回答中…' : '追问直答' }}
+          </button>
+        </form>
+
+        <div class="warmup-footer">
+          <span class="warmup-status">
+            {{ launching ? '⏳ 后台正在预热沙箱工作区…' : '✓ 真实代码沙箱已在后台就绪，可随时开写' }}
+          </span>
+          <div class="warmup-footer-btns">
+            <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="enterWorkbench">跳过预热</button>
+            <button type="button" class="s3-btn s3-btn-primary s3-btn-pill" @click="enterWorkbench">
+              ▶ 进入代码工作台开始实测 →
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -797,8 +1104,8 @@ onMounted(async () => {
             <p>验收目标：<strong>{{ workspace?.case.spec?.learningGoal || activeScenario.verifierTarget }}</strong></p>
           </div>
           <div class="strip-actions">
-            <button type="button" class="s3-btn s3-btn-zhihu s3-btn-sm s3-btn-pill" @click="zhidaModalRef?.open()">
-              💡 问知乎直答（查原理）
+            <button type="button" class="s3-btn s3-btn-zhihu s3-btn-sm s3-btn-pill" @click="openZhidaDock">
+              💡 切换知乎直答
             </button>
             <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="envModalRef?.open()">
               ✨ 切换知乎故障场景
@@ -831,14 +1138,17 @@ onMounted(async () => {
           <div class="ide-frame">
             <div class="ide-topbar">
               <span class="ide-file-tab">
-                <span class="lang-badge">PY</span>
+                <span class="lang-badge">{{ langBadge }}</span>
                 <span>{{ selectedFilePath }}</span>
               </span>
               <div class="ide-tools">
+                <span v-if="autoSaveState === 'saving'" class="autosave-pill saving">保存中…</span>
+                <span v-else-if="autoSaveState === 'saved'" class="autosave-pill saved">✓ 已自动保存 {{ autoSaveTime }}</span>
+                <span v-else-if="autoSaveState === 'pending'" class="autosave-pill pending">● 待自动保存</span>
                 <button type="button" class="ide-tool-btn" :disabled="running || launching" @click="handleResetStarter">
-                  重置初始基线
+                  重置基线
                 </button>
-                <button type="button" class="ide-tool-btn" @click="handleCopyCode">复制代码</button>
+                <button type="button" class="ide-tool-btn" @click="handleCopyCode">复制</button>
               </div>
             </div>
             <CodeHighlightEditor
@@ -847,6 +1157,8 @@ onMounted(async () => {
               :readonly="launching"
               :filename="selectedFilePath"
               @input="handleEditorInput"
+              @run-shortcut="runVerification"
+              @save-shortcut="flushAutoSave"
             />
           </div>
 
@@ -874,13 +1186,22 @@ onMounted(async () => {
         <!-- BEAT 3: ON-DEMAND RESULTS (Hidden until first run!) -->
         <section v-if="latestTelemetry" class="s3-glass-card results-reveal">
           <div class="card-head">
-            <h3 class="card-head-title"><span class="icon-badge">📊</span>实测结果 · 实时沙箱遥测</h3>
+            <h3 class="card-head-title"><span class="icon-badge">📊</span>实测结果 · 精炼诊断与沙箱遥测</h3>
             <span
               class="s3-preset-chip"
               :class="latestTelemetry.badgeTone === 'good' ? 'badge-good' : 'badge-bad'"
             >
               {{ latestTelemetry.badge }}
             </span>
+          </div>
+
+          <!-- Distilled Core Error Diagnostics Card (strips pytest/stdlib noise!) -->
+          <div v-if="!latestPassedAll && distilledErrorLines.length" class="diag-card">
+            <div class="diag-card-head">
+              <strong>🚨 核心失败定位（已自动过滤框架噪声栈）</strong>
+              <span class="diag-hint">可直接在右侧向实验助教追问该报错</span>
+            </div>
+            <pre class="diag-pre">{{ distilledErrorLines.join('\n') }}</pre>
           </div>
 
           <BentoTelemetryPanel
@@ -899,23 +1220,96 @@ onMounted(async () => {
         </section>
       </div>
 
-      <!-- Right Dedicated Dock: Live Action-Sensing Tutor Agent -->
-      <LiveSensingTutor
-        ref="tutorRef"
-        :scenario-id="activeScenario.scenarioId"
-        :file-path="selectedFilePath"
-        :practice-run-id="workspace?.practice.id ?? null"
-        :code-content="editorContent"
-        :skeleton-code="activeSkeletonCode"
-        :reference-code="activeReferenceCode"
-        :code-sense-hint="activeScenario.codeSenseHint"
-        @run-now="runVerification"
-        @open-zhida="zhidaModalRef?.open()"
-        @apply-code="handleTutorApplyCode"
-        @focus-editor="focusEditor"
-        @go-writing="router.push({ name: 'writing' })"
-        @go-roadmap="router.push({ name: 'roadmap' })"
-      />
+      <!-- Right Dedicated Dual-Tab Dock: Live Tutor | Persistent Zhihu Zhida -->
+      <aside class="right-dock-wrap">
+        <div class="dock-tab-bar" role="tablist" aria-label="右侧智能助手切换">
+          <button
+            type="button"
+            role="tab"
+            class="dock-tab-btn"
+            :class="{ active: rightDockTab === 'tutor' }"
+            :aria-selected="rightDockTab === 'tutor'"
+            @click="rightDockTab = 'tutor'"
+          >
+            🤖 实验助教
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="dock-tab-btn"
+            :class="{ active: rightDockTab === 'zhida' }"
+            :aria-selected="rightDockTab === 'zhida'"
+            @click="openZhidaDock"
+          >
+            💡 知乎直答
+            <span v-if="s3.zhidaWarmupTurns.length" class="dock-tab-count">{{ s3.zhidaWarmupTurns.length }}</span>
+          </button>
+        </div>
+
+        <div v-show="rightDockTab === 'tutor'">
+          <LiveSensingTutor
+            ref="tutorRef"
+            :scenario-id="activeScenario.scenarioId"
+            :file-path="selectedFilePath"
+            :practice-run-id="workspace?.practice.id ?? null"
+            :code-content="editorContent"
+            :skeleton-code="activeSkeletonCode"
+            :reference-code="activeReferenceCode"
+            :code-sense-hint="activeScenario.codeSenseHint"
+            @run-now="runVerification"
+            @open-zhida="openZhidaDock"
+            @apply-code="handleTutorApplyCode"
+            @focus-editor="focusEditor"
+            @go-writing="router.push({ name: 'writing' })"
+            @go-roadmap="router.push({ name: 'roadmap' })"
+          />
+        </div>
+
+        <div v-show="rightDockTab === 'zhida'" class="s3-glass-card zhida-dock-panel">
+          <div class="zhida-dock-head">
+            <strong>💡 知乎直答 · 原理随身查</strong>
+            <span class="zhida-dock-sub">问答自动记入写作素材</span>
+          </div>
+          <div class="zhida-dock-turns">
+            <div v-if="!s3.zhidaWarmupTurns.length && !zhidaStreaming" class="zhida-dock-empty">
+              点击下方快捷问题或输入你的疑问，实时调用知乎直答。
+            </div>
+            <div v-for="(turn, idx) in s3.zhidaWarmupTurns" :key="idx" class="zhida-dock-turn">
+              <div class="zhida-dock-q">Q：{{ turn.question }}</div>
+              <div class="zhida-dock-a">{{ turn.answer }}</div>
+            </div>
+            <div v-if="zhidaStreaming" class="zhida-dock-turn streaming">
+              <div class="zhida-dock-q">Q：{{ zhidaStreamingQuestion }}</div>
+              <div class="zhida-dock-a">{{ zhidaStreamingText || '知乎直答正在思考…' }}</div>
+            </div>
+            <div v-if="zhidaError" class="error-banner">{{ zhidaError }}</div>
+          </div>
+          <div class="zhida-dock-chips">
+            <button
+              v-for="q in zhidaQuickQuestions.slice(0, 2)"
+              :key="q"
+              type="button"
+              class="s3-preset-chip"
+              :disabled="zhidaStreaming"
+              @click="askZhidaInline(q)"
+            >
+              {{ q }}
+            </button>
+          </div>
+          <form class="zhida-dock-form" @submit.prevent="askZhidaInline()">
+            <input
+              v-model="zhidaInput"
+              type="text"
+              class="warmup-input"
+              placeholder="继续向知乎直答追问原理…"
+              :disabled="zhidaStreaming"
+            />
+            <button type="submit" class="s3-btn s3-btn-zhihu s3-btn-sm" :disabled="zhidaStreaming || !zhidaInput.trim()">
+              发送
+            </button>
+          </form>
+        </div>
+      </aside>
     </div>
 
     <ZhidaModal
@@ -1533,4 +1927,356 @@ onMounted(async () => {
   color: var(--coral);
   border-color: #fecaca;
 }
+
+/* Returning User Hub */
+.returning-hub-card {
+  background: var(--card-solid);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--indigo);
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-card);
+}
+.returning-hub-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.returning-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--indigo);
+  background: var(--indigo-soft);
+  padding: 2px 9px;
+  border-radius: 999px;
+  margin-bottom: 4px;
+}
+.returning-hub-head h3 { margin: 0; font-size: 15px; color: var(--ink); }
+.returning-hub-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.hub-ws-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.hub-ws-item {
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hub-ws-meta { display: flex; justify-content: space-between; font-size: 11px; }
+.hub-ws-lang {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--indigo);
+  background: var(--indigo-soft);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.hub-ws-status { color: var(--muted); }
+.hub-ws-title { font-weight: 700; font-size: 13px; color: var(--ink); line-height: 1.4; }
+
+/* Dark Double-Column Challenge Hero */
+.challenge-hero {
+  background: linear-gradient(135deg, #0f1b33 0%, #16284d 60%, #19366a 100%);
+  color: #f8fafc;
+  border-radius: 20px;
+  padding: 26px 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+  gap: 24px;
+  align-items: center;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
+  margin-bottom: 18px;
+}
+@media (max-width: 900px) {
+  .challenge-hero { grid-template-columns: 1fr; }
+}
+.hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.hero-domain-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+.hero-xp-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+.hero-title { margin: 0 0 10px; font-size: clamp(21px, 2.4vw, 28px); font-weight: 800; line-height: 1.28; color: #fff; }
+.hero-desc { margin: 0 0 18px; font-size: 13.8px; color: #cbd5e1; line-height: 1.65; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.hero-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.hero-ghost-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+
+.challenge-targets {
+  margin: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.target-row dt { font-size: 11px; color: #93c5fd; font-weight: 700; margin-bottom: 3px; }
+.target-row dd { margin: 0; font-size: 12.8px; color: #f1f5f9; line-height: 1.45; }
+.target-row code {
+  font-family: var(--mono);
+  background: rgba(15, 23, 42, 0.55);
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: #93c5fd;
+}
+
+/* 3-Step Learning Flow Bar */
+.learning-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+@media (max-width: 860px) {
+  .learning-steps { grid-template-columns: 1fr; }
+}
+.lstep {
+  background: var(--card-solid);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 13px 15px;
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  box-shadow: var(--shadow-card);
+}
+.lstep-num {
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--indigo);
+  background: var(--indigo-soft);
+  padding: 4px 8px;
+  border-radius: 8px;
+  flex: none;
+}
+.lstep strong { display: block; font-size: 13.5px; color: var(--ink); margin-bottom: 2px; }
+.lstep span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.intro-sources-header { margin-bottom: 12px; }
+
+/* Beat 1.5 Inline Warmup Stage */
+.warmup-stage { max-width: 960px; margin: 8px auto 0; animation: fadeSlideUp 0.25s ease; }
+.warmup-card { display: flex; flex-direction: column; gap: 16px; }
+.warmup-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: 14px;
+}
+.warmup-head h2 { margin: 8px 0 4px; font-size: 20px; color: var(--ink); }
+.warmup-sub { margin: 0; font-size: 13px; color: var(--muted); max-width: 580px; }
+.warmup-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.warmup-turns { display: flex; flex-direction: column; gap: 12px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.warmup-turn {
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.warmup-q {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.warmup-q-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--zhihu-soft);
+  color: var(--zhihu);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.warmup-saved-pill {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--emerald-deep);
+  background: var(--emerald-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.warmup-a { font-size: 13.2px; color: var(--ink-soft); line-height: 1.72; white-space: pre-wrap; }
+.warmup-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.warmup-form { display: flex; gap: 8px; }
+.warmup-input {
+  flex: 1;
+  border: 1px solid var(--border-strong);
+  background: var(--card-solid);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.warmup-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--border-soft);
+  padding-top: 12px;
+}
+.warmup-status { font-size: 12px; color: var(--emerald-deep); font-weight: 600; }
+.warmup-footer-btns { display: flex; gap: 8px; }
+
+/* Auto-Save Pill */
+.autosave-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--mono);
+}
+.autosave-pill.saved { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+.autosave-pill.saving { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+.autosave-pill.pending { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+
+/* Distilled Error Diagnostics Card */
+.diag-card {
+  background: var(--coral-soft);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.diag-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--coral);
+}
+.diag-hint { font-size: 11px; color: var(--muted); }
+.diag-pre {
+  margin: 0;
+  background: #161b2e;
+  color: #fecaca;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Right Dual-Tab Dock */
+.right-dock-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dock-tab-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--card-solid);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 5px;
+  box-shadow: var(--shadow-card);
+}
+.dock-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.dock-tab-btn.active {
+  background: var(--indigo);
+  color: #fff;
+}
+.dock-tab-count {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.zhida-dock-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 540px;
+}
+.zhida-dock-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: 8px;
+}
+.zhida-dock-sub { font-size: 11px; color: var(--emerald-deep); }
+.zhida-dock-turns {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+.zhida-dock-empty { font-size: 12.5px; color: var(--muted); padding: 14px 4px; }
+.zhida-dock-turn {
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.zhida-dock-q { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
+.zhida-dock-a { font-size: 12.3px; color: var(--ink-soft); line-height: 1.62; white-space: pre-wrap; }
+.zhida-dock-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.zhida-dock-form { display: flex; gap: 6px; }
 </style>

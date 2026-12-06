@@ -6,7 +6,7 @@ import { createFastifySseWriter } from '../llm/sse.js'
 import { KnowledgeCardRepository } from '../planning/knowledge-card-repository.js'
 import type { ProductRepository } from '../product-repository.js'
 import { ZhihuOpenApiClient, ZhihuOpenApiError } from '../zhihu-openapi.js'
-import { ZhihuDynamicSandboxService, type DynamicSandboxArticleInput } from '../zhihu-dynamic-sandbox.js'
+import { ZhihuDynamicSandboxService, type DynamicSandboxArticleInput, type SandboxLanguage } from '../zhihu-dynamic-sandbox.js'
 import {
   buildZhihuShowcaseCase,
   getZhihuShowcaseScenario,
@@ -26,6 +26,52 @@ function stripReasoningTags(raw: string): string {
     .replace(/<think(?:ing)?>[\s\S]*?<\/(?:think|thinking)>/gi, '')
     .replace(/<\|(?:thinking|reasoning)[\s\S]*?<\|end(?:thinking|reasoning)\|>/gi, '')
     .trim()
+}
+
+function rerankZhihuItems<T extends { title: string; excerpt: string; url: string }>(query: string, items: T[]): T[] {
+  const qLower = query.toLowerCase().trim()
+  const asciiTokens = [...new Set((qLower.match(/[a-z0-9+#]{2,}/g) ?? []).filter((t) => !['the', 'and', 'for', 'with'].includes(t)))]
+  const cjkRaw = qLower.replace(/[a-z0-9+#\s.,，。？！?!:：/\\-]+/g, '')
+  const cjkTokens = new Set<string>()
+  for (let i = 0; i + 2 <= cjkRaw.length; i++) {
+    const bg = cjkRaw.slice(i, i + 2)
+    if (!['原理', '什么', '怎么', '如何', '介绍', '一下', '问题'].includes(bg)) cjkTokens.add(bg)
+  }
+  const wantsPrinciple = /原理|源码|底层|机制|实现|核心|架构|面试/i.test(query)
+  const wantsRelease = /新版本|新特性|发布|升级/i.test(query)
+
+  const seen = new Set<string>()
+  const deduped = items.filter((item) => {
+    const key = item.url || item.title
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+
+  return deduped
+    .map((item, idx) => {
+      const title = item.title.toLowerCase()
+      const excerpt = (item.excerpt ?? '').toLowerCase()
+      let score = Math.max(0, 3 - idx * 0.25)
+      if (qLower.length >= 2 && title.includes(qLower)) score += 10
+      for (const tok of asciiTokens) {
+        if (title.includes(tok)) score += 5
+        else if (excerpt.includes(tok)) score += 2
+      }
+      for (const tok of cjkTokens) {
+        if (title.includes(tok)) score += 4
+        else if (excerpt.includes(tok)) score += 1.5
+      }
+      if (wantsPrinciple && /原理|源码|底层|剖析|机制|实现|详解/.test(item.title + ' ' + item.excerpt.slice(0, 200))) {
+        score += 3
+      }
+      if (!wantsRelease && /新特性|新版本|正式发布|版本更新|发布亮点/.test(item.title)) {
+        score -= 6
+      }
+      return { item, score }
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.item)
 }
 
 export function registerZhihuProductRoutes(
@@ -61,7 +107,23 @@ export function registerZhihuProductRoutes(
     const count = Number.isFinite(rawCount) ? Math.min(10, Math.max(1, Math.trunc(rawCount))) : 5
 
     try {
-      const items = mode === 'global' ? await zhihu.globalSearch(q, count) : await zhihu.search(q, count)
+      const fetchCount = Math.max(count, 10)
+      let items = mode === 'global' ? await zhihu.globalSearch(q, fetchCount) : await zhihu.search(q, fetchCount)
+      if (mode === 'zhihu') {
+        const reranked = rerankZhihuItems(q, items)
+        if (reranked.length < count) {
+          try {
+            const extra = await zhihu.globalSearch(q, 6)
+            items = rerankZhihuItems(q, [...reranked, ...extra]).slice(0, count)
+          } catch {
+            items = reranked.slice(0, count)
+          }
+        } else {
+          items = reranked.slice(0, count)
+        }
+      } else {
+        items = rerankZhihuItems(q, items).slice(0, count)
+      }
       const persisted = mode === 'zhihu' && repository ? items.map((item) => repository.saveSource(item)) : items
       reply.send({ query: q, mode, count: persisted.length, items: persisted })
     } catch (error) {
@@ -282,12 +344,14 @@ export function registerZhihuProductRoutes(
           ? (rawJobTrack as 'base' | 'software' | 'ai' | 'embedded')
           : undefined
       const runeId = typeof body.runeId === 'string' && body.runeId.trim() ? body.runeId.trim() : undefined
+      const rawLang = typeof body.language === 'string' ? body.language.trim().toLowerCase() : 'auto'
+      const language = (['auto', 'python', 'cpp', 'c', 'java'].includes(rawLang) ? rawLang : 'auto') as 'auto' | SandboxLanguage
       const rawArticles = Array.isArray(body.articles) ? (body.articles as DynamicSandboxArticleInput[]) : []
       const writer = createFastifySseWriter(reply)
       try {
         const result = await dynamicSandbox.launch(
           id,
-          { query, articles: rawArticles, forceDynamic, jobTrack, runeId },
+          { query, articles: rawArticles, forceDynamic, jobTrack, runeId, language },
           (phase) => writer.phase({ phase: phase.phase, label: phase.label, progress: phase.progress }),
         )
         writer.completed({
@@ -355,9 +419,17 @@ export function registerZhihuProductRoutes(
           createdAt: item.createdAt,
         }))
       const reflections = artifacts
-        .filter((item) => item.kind === 'external_text' && item.sourceKind === 'user')
+        .filter((item) => item.kind === 'external_text' && item.sourceKind === 'user' && item.metadata.stage !== 'zhida_warmup')
         .map((item) => ({
           id: item.id,
+          content: item.content,
+          createdAt: item.createdAt,
+        }))
+      const zhidaNotes = artifacts
+        .filter((item) => item.kind === 'external_text' && item.metadata.stage === 'zhida_warmup')
+        .map((item) => ({
+          id: item.id,
+          query: typeof item.metadata.query === 'string' ? item.metadata.query : '知乎直答原理查证',
           content: item.content,
           createdAt: item.createdAt,
         }))
@@ -388,10 +460,173 @@ export function registerZhihuProductRoutes(
         terminalCommands: terminalCommands.slice(-30),
         verifications: verifications.slice(-25),
         reflections: reflections.slice(-25),
+        zhidaNotes: zhidaNotes.slice(-15),
         judgmentShifts: judgmentShifts.slice(-20),
         knowledgeCards,
         tutorTurnsCount,
       })
+    })
+
+    app.get('/api/product/me/hub', async (request, reply) => {
+      const id = learnerId(request)
+      repository.ensureLearner(id)
+      const profileRow = repository.db
+        .prepare('SELECT active_job, recommended_rune_id, mastered_runes_json, plan_summary_json, resume_summary_json, updated_at FROM learner_s3_profiles WHERE learner_id = ?')
+        .get(id) as {
+          active_job: string
+          recommended_rune_id: string | null
+          mastered_runes_json: string
+          plan_summary_json: string
+          resume_summary_json: string
+          updated_at: string
+        } | undefined
+
+      const parseJson = <T>(raw: string | null | undefined, fallback: T): T => {
+        if (!raw) return fallback
+        try { return JSON.parse(raw) as T } catch { return fallback }
+      }
+
+      const workspaceRows = repository.db
+        .prepare(`
+          SELECT
+            wr.id AS workspaceRunId,
+            wr.practice_run_id AS practiceRunId,
+            wr.learning_case_id AS caseId,
+            wr.template_key AS templateKey,
+            wr.status AS workspaceStatus,
+            wr.updated_at AS updatedAt,
+            lc.input_snapshot_json AS inputSnapshotJson,
+            lc.case_spec_json AS caseSpecJson,
+            (SELECT wc.status FROM workspace_completions wc WHERE wc.workspace_run_id = wr.id ORDER BY wc.updated_at DESC LIMIT 1) AS completionStatus
+          FROM workspace_runs wr
+          JOIN learning_cases lc ON lc.id = wr.learning_case_id
+          WHERE wr.learner_id = ?
+          ORDER BY wr.updated_at DESC
+          LIMIT 20
+        `)
+        .all(id) as Array<Record<string, unknown>>
+
+      const unfinishedWorkspaces: Array<{
+        workspaceRunId: string
+        practiceRunId: string
+        caseId: string
+        scenarioId: string
+        title: string
+        templateKey: string
+        starterFilePath: string
+        updatedAt: string
+      }> = []
+      const completedWorkspaces: Array<{
+        scenarioId: string
+        title: string
+        honestyStatus: string
+        verifiedAt: string
+      }> = []
+
+      const seenUnfinished = new Set<string>()
+      const seenCompleted = new Set<string>()
+      for (const row of workspaceRows) {
+        const snap = parseJson<{ scenarioId?: string; brief?: string }>(String(row.inputSnapshotJson ?? '{}'), {})
+        const spec = parseJson<{ title?: string; starterFiles?: Array<{ path: string }> }>(String(row.caseSpecJson ?? '{}'), {})
+        const scenarioId = snap.scenarioId || String(row.caseId)
+        const title = spec.title || snap.brief || '工程实战挑战'
+        const starterFilePath = spec.starterFiles?.find((f) => f.path.startsWith('src/'))?.path || spec.starterFiles?.[0]?.path || 'src/solution.py'
+        const isVerified = row.completionStatus === 'verified'
+        if (isVerified) {
+          if (!seenCompleted.has(scenarioId)) {
+            seenCompleted.add(scenarioId)
+            completedWorkspaces.push({
+              scenarioId,
+              title,
+              honestyStatus: 'independent_verified',
+              verifiedAt: String(row.updatedAt),
+            })
+          }
+        } else if (row.workspaceStatus === 'active' && !seenUnfinished.has(scenarioId) && unfinishedWorkspaces.length < 5) {
+          seenUnfinished.add(scenarioId)
+          unfinishedWorkspaces.push({
+            workspaceRunId: String(row.workspaceRunId),
+            practiceRunId: String(row.practiceRunId),
+            caseId: String(row.caseId),
+            scenarioId,
+            title,
+            templateKey: String(row.templateKey),
+            starterFilePath,
+            updatedAt: String(row.updatedAt),
+          })
+        }
+      }
+
+      const masteredRunes = parseJson<string[]>(profileRow?.mastered_runes_json, [])
+      const planSummary = parseJson<Record<string, unknown>>(profileRow?.plan_summary_json, {})
+      const resumeSummary = parseJson<Record<string, unknown>>(profileRow?.resume_summary_json, {})
+      const isReturningUser =
+        unfinishedWorkspaces.length > 0 ||
+        completedWorkspaces.length > 0 ||
+        masteredRunes.length > 0 ||
+        Object.keys(planSummary).length > 0
+
+      reply.send({
+        learnerId: id,
+        isReturningUser,
+        profile: {
+          activeJob: profileRow?.active_job ?? 'software',
+          recommendedRuneId: profileRow?.recommended_rune_id ?? null,
+          masteredRunes,
+          planSummary,
+          resumeSummary,
+          updatedAt: profileRow?.updated_at ?? null,
+        },
+        unfinishedWorkspaces,
+        completedWorkspaces,
+      })
+    })
+
+    app.put('/api/product/me/hub/profile', async (request, reply) => {
+      const id = learnerId(request)
+      repository.ensureLearner(id)
+      const body = productBody(request)
+      const activeJob = typeof body.activeJob === 'string' && ['software', 'ai', 'embedded'].includes(body.activeJob) ? body.activeJob : 'software'
+      const recommendedRuneId = typeof body.recommendedRuneId === 'string' ? body.recommendedRuneId.slice(0, 40) : null
+      const masteredRunes = Array.isArray(body.masteredRunes) ? body.masteredRunes.filter((v): v is string => typeof v === 'string').slice(0, 40) : []
+      const planSummary = body.planSummary && typeof body.planSummary === 'object' ? body.planSummary : {}
+      const resumeSummary = body.resumeSummary && typeof body.resumeSummary === 'object' ? body.resumeSummary : {}
+      const now = new Date().toISOString()
+
+      repository.db
+        .prepare(`
+          INSERT INTO learner_s3_profiles(learner_id, active_job, recommended_rune_id, mastered_runes_json, plan_summary_json, resume_summary_json, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(learner_id) DO UPDATE SET
+            active_job=excluded.active_job,
+            recommended_rune_id=excluded.recommended_rune_id,
+            mastered_runes_json=excluded.mastered_runes_json,
+            plan_summary_json=excluded.plan_summary_json,
+            resume_summary_json=excluded.resume_summary_json,
+            updated_at=excluded.updated_at
+        `)
+        .run(id, activeJob, recommendedRuneId, JSON.stringify(masteredRunes), JSON.stringify(planSummary), JSON.stringify(resumeSummary), now)
+
+      reply.send({ ok: true, updatedAt: now })
+    })
+
+    app.post('/api/product/practice-runs/:runId/s3-zhida-note', async (request, reply) => {
+      const { runId } = request.params as { runId: string }
+      const id = learnerId(request)
+      assertPracticeOwner(runId, id)
+      const body = productBody(request)
+      const query = optionalString(body, 'query') ?? '知乎直答原理预热'
+      const content = stringField(body, 'content').slice(0, 8000)
+      const artifact = repository.createArtifact({
+        learnerId: id,
+        practiceRunId: runId,
+        kind: 'external_text',
+        sourceKind: 'zhihu',
+        verificationStatus: 'not_applicable',
+        content,
+        metadata: { stage: 'zhida_warmup', query },
+      })
+      reply.code(201).send({ id: artifact.id, query, content: artifact.content, createdAt: artifact.createdAt })
     })
 
     app.post('/api/product/practice-runs/:runId/s3-reflection', async (request, reply) => {
@@ -427,6 +662,10 @@ export function registerZhihuProductRoutes(
       const zhihuSourceUrl = optionalString(body, 'zhihuSourceUrl') ?? ''
       const honestyStatus = optionalString(body, 'honestyStatus') ?? 'independent_verified'
       const runsSummary = optionalString(body, 'runsSummary') ?? ''
+      const rawStyle = optionalString(body, 'articleStyle') ?? 'incident_postmortem'
+      const articleStyle = ['incident_postmortem', 'principle_deepdive', 'interview_counter'].includes(rawStyle)
+        ? rawStyle
+        : 'incident_postmortem'
       const selectedIds = Array.isArray(body.selectedEvidenceIds)
         ? new Set(body.selectedEvidenceIds.filter((v): v is string => typeof v === 'string'))
         : null
@@ -437,9 +676,12 @@ export function registerZhihuProductRoutes(
 
       const filteredDiffs = filterSelected(artifacts.filter((item) => item.kind === 'file_diff'))
       const latestDiff = filteredDiffs.at(-1)
-      const reflections = filterSelected(artifacts.filter((item) => item.kind === 'external_text' && item.sourceKind === 'user')).map(
-        (item) => item.content,
-      )
+      const reflections = filterSelected(
+        artifacts.filter((item) => item.kind === 'external_text' && item.sourceKind === 'user' && item.metadata.stage !== 'zhida_warmup'),
+      ).map((item) => item.content)
+      const zhidaNotes = filterSelected(
+        artifacts.filter((item) => item.kind === 'external_text' && item.metadata.stage === 'zhida_warmup'),
+      ).map((item) => ({ query: String(item.metadata.query ?? ''), content: item.content.slice(0, 2000) }))
       const judgmentShifts = filterSelected(artifacts.filter((item) => item.kind === 'judgment_shift')).map((item) => item.content)
       const terminalCommands = filterSelected(artifacts.filter((item) => item.kind === 'terminal_command'))
         .slice(-15)
@@ -507,22 +749,30 @@ export function registerZhihuProductRoutes(
                 {
                   role: 'system',
                   content:
-                    '你是知行平台的技术复盘写作助手。请以第一人称工程师口吻，基于用户本次真实的沙箱运行数据、真实代码 Diff、用户自己的破局感悟与知乎原帖，写一篇可直接发在知乎的高质量实测复盘（约 550~850 字）。\n' +
+                    '你是知乎万赞一线工程师专栏主笔。请以真实第一人称口吻，基于本次真实沙箱压测数据、真实代码 Diff、战前知乎直答查证笔记、用户破局感悟与权威书籍知识卡，写一篇硬核、有阅读张力的知乎技术复盘（850~1300 字）。\n' +
+                    (articleStyle === 'principle_deepdive'
+                      ? '【指定文体：底层源码深潜体】重点结合知乎直答原理笔记与权威书籍机制，从底层数据结构/并发调度/内存模型讲透“为什么常规写法会失效，以及工程方案的 Trade-off”。\n'
+                      : articleStyle === 'interview_counter'
+                        ? '【指定文体：面试官追问反杀体】以高频大厂面试追问切入，先点出“背诵标准八股为什么在线上会翻车”，再用真实压测指标与核心代码 Diff 给出降维打击级作答。\n'
+                        : '【指定文体：线上事故破局体】以真实故障现场与刺眼压测数字开场制造悬念，还原最小复现证据、核心几行 Diff 破局过程与可复用的工程避坑 Checklist。\n') +
                     '严格要求：\n' +
-                    '1. 必须恰好输出 3 个二级标题（`## 1. ...`、`## 2. ...`、`## 3. ...`），结构紧凑、说人话、杜绝空话套话；\n' +
-                    '2. 绝对禁止编造未发生的数字或指标；\n' +
-                    '3. 在引用运行数据时加上 `[1]`，引用代码改动时加上 `[diff]`，引用用户感悟时加上 `[感悟]`，引用知乎原帖原理时加上 `[zhihu]`。',
+                    '1. 输出 3~4 个有冲击力的二级标题（`## ...`），严禁“综上所述/值得注意的是/总而言之/赋能”等 AI 套话；\n' +
+                    '2. 必须嵌入 1 段精简的 Markdown 代码块（```...```）展示最关键的修复前后差异或核心代码逻辑（必须源自 realCodeDiff，绝不编造）；\n' +
+                    '3. 绝对禁止编造未发生的数字或指标；\n' +
+                    '4. 在引用运行数据时加 `[1]`，引用代码改动时加 `[diff]`，引用用户感悟时加 `[感悟]`，引用知乎原帖或直答结论时加 `[zhihu]`。',
                 },
                 {
                   role: 'user',
                   content: JSON.stringify({
                     scenarioTitle,
+                    articleStyle,
                     honestyStatus,
                     runsSummary,
                     zhihuSource: { title: zhihuSourceTitle, url: zhihuSourceUrl },
                     realCodeDiff: latestDiff ? latestDiff.content.slice(0, 24_000) : null,
                     allCodeDiffs: filteredDiffs.slice(-10).map((d) => ({ path: d.metadata.path, diff: d.content.slice(0, 24_000) })),
                     terminalCommands,
+                    zhidaWarmupNotes: zhidaNotes.slice(-8),
                     judgmentShifts: judgmentShifts.slice(-15),
                     learnerReflections: reflections.slice(-15),
                     authoritativeKnowledgeCards: matchedBooks,

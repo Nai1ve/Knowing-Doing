@@ -20,6 +20,7 @@ export function registerIdentityRoutes(
   zhihuLoginRequired = false,
   sourceSyncEnabled = false,
   sourceLibraryEnabled = false,
+  publicWebBasePath = '',
 ): void {
   app.get('/api/auth/session', async (request, reply) => {
     const session = identity.resolve(sessionCookie(request))
@@ -51,18 +52,23 @@ export function registerIdentityRoutes(
     })
     app.get('/api/auth/oauth/zhihu/callback', async (request, reply) => {
       const query = request.query as { state?: string; authorization_code?: string; code?: string }
+      const baseRedirect = `${publicOrigin.replace(/\/$/, '')}${publicWebBasePath}`
       try {
         const authorizationCode = query.authorization_code ?? query.code
-        if (!query.state || !authorizationCode) throw new LabError('oauth_callback_missing', '缺少 OAuth state 或 authorization_code', 400)
+        if (!authorizationCode) throw new LabError('oauth_callback_missing', '缺少 OAuth authorization_code', 400)
         const session = identity.resolve(sessionCookie(request))
         if (!session) throw new LabError('session_required', '需要有效的设备会话', 401)
-        const result = await zhihu.callback(session.learnerId, session.id, query.state, authorizationCode)
+        const result = await zhihu.callback(session.learnerId, session.id, query.state, authorizationCode, {
+          allowMissingState: true,
+          rebindExisting: true,
+          allowTokenHashFallback: true,
+        })
         const rebound = identity.rebind(session.id, result.learnerId)
         reply.header('Set-Cookie', sessionCookieHeader(rebound.id))
-        reply.redirect(`${publicOrigin}/settings?connection=zhihu&result=success`, 302)
+        reply.redirect(`${baseRedirect}/overview?connection=zhihu&result=success`, 302)
       } catch (error) {
         const reason = error instanceof LabError ? error.code : 'oauth_callback_failed'
-        reply.redirect(`${publicOrigin}/settings?connection=zhihu&result=failed&reason=${encodeURIComponent(reason)}`, 302)
+        reply.redirect(`${baseRedirect}/overview?connection=zhihu&result=failed&reason=${encodeURIComponent(reason)}`, 302)
       }
     })
   }

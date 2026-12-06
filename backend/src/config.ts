@@ -91,6 +91,7 @@ export interface LabConfig {
   mixedGymEnabled: boolean
   legacyCaseFlowEnabled: boolean
   publicOrigin: string
+  publicWebBasePath: string
   zhihuOauthBaseUrl: string
 }
 
@@ -113,10 +114,12 @@ export function loadConfig(): LabConfig {
   const signedDeviceSessionEnabled = process.env.SIGNED_DEVICE_SESSION_ENABLED === 'true'
   const zhihuOauthEnabled = process.env.ZHIHU_OAUTH_ENABLED === 'true'
   const zhihuLoginRequired = process.env.ZHIHU_LOGIN_REQUIRED === 'true'
-  const publicOrigin = process.env.PUBLIC_ORIGIN ?? 'http://119.45.243.102'
-  const zhihuOauthRedirectUri = process.env.ZHIHU_OAUTH_REDIRECT_URI ?? 'http://119.45.243.102/api/auth/oauth/zhihu/callback'
-  const expectedOauthOrigin = 'http://119.45.243.102'
+  const publicOrigin = (process.env.PUBLIC_ORIGIN ?? 'http://119.45.243.102').replace(/\/$/, '')
+  const rawWebBasePath = (process.env.PUBLIC_WEB_BASE_PATH ?? '').trim()
+  const publicWebBasePath = rawWebBasePath && rawWebBasePath !== '/' ? `/${rawWebBasePath.replace(/^\/+|\/+$/g, '')}` : ''
+  const expectedOauthOrigin = publicOrigin
   const expectedOauthCallback = `${expectedOauthOrigin}/api/auth/oauth/zhihu/callback`
+  const zhihuOauthRedirectUri = process.env.ZHIHU_OAUTH_REDIRECT_URI ?? expectedOauthCallback
   if (zhihuOauthEnabled && !signedDeviceSessionEnabled) throw new Error('SIGNED_DEVICE_SESSION_ENABLED=true is required when ZHIHU_OAUTH_ENABLED=true')
   if (zhihuLoginRequired && !signedDeviceSessionEnabled) throw new Error('SIGNED_DEVICE_SESSION_ENABLED=true is required when ZHIHU_LOGIN_REQUIRED=true')
   if (zhihuLoginRequired && !zhihuOauthEnabled) throw new Error('ZHIHU_OAUTH_ENABLED=true is required when ZHIHU_LOGIN_REQUIRED=true')
@@ -227,6 +230,7 @@ export function loadConfig(): LabConfig {
     mixedGymEnabled: process.env.MIXED_GYM_ENABLED === 'true',
     legacyCaseFlowEnabled: process.env.LEGACY_CASE_FLOW_ENABLED !== 'false',
     publicOrigin,
+    publicWebBasePath,
     zhihuOauthBaseUrl: process.env.ZHIHU_OAUTH_BASE_URL ?? 'https://openapi.zhihu.com',
   }
 }

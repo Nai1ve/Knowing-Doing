@@ -1315,4 +1315,53 @@ onBeforeUnmount(() => {
   0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.48), 0 0 18px rgba(245, 158, 11, 0.65); }
   50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25), 0 0 28px rgba(245, 158, 11, 0.92); }
 }
+
+/* Daylight theme refinement (preserves cosmic altar in dark mode) */
+:global(:root:not([data-theme="dark"])) .dnf-altar-hud {
+  background: linear-gradient(135deg, #101d38 0%, #162b54 60%, #1d3c74 100%);
+  border-color: rgba(0, 96, 229, 0.28);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+:global(:root:not([data-theme="dark"])) .dnf-canvas-wrap {
+  background:
+    linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    #f8fafd;
+  background-size: 26px 26px, 26px 26px, auto;
+  border-color: #dce4f0;
+  color: #162033;
+  box-shadow: var(--shadow-card);
+}
+:global(:root:not([data-theme="dark"])) .canvas-title { color: #162033; }
+:global(:root:not([data-theme="dark"])) .canvas-hint { color: #607089; }
+:global(:root:not([data-theme="dark"])) .canvas-legend { color: #3a4a63; }
+:global(:root:not([data-theme="dark"])) .dnf-col-base {
+  background: rgba(0, 96, 229, 0.04);
+  border-color: rgba(0, 96, 229, 0.25);
+}
+:global(:root:not([data-theme="dark"])) .dnf-col-title {
+  color: #004ec0;
+  background: #ebf3ff;
+  border-color: #bdd7ff;
+}
+:global(:root:not([data-theme="dark"])) .dnf-col-title.gold {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+:global(:root:not([data-theme="dark"])) .rune-node { color: #162033; }
+:global(:root:not([data-theme="dark"])) .rune-slot {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+:global(:root:not([data-theme="dark"])) .rune-node.tier-boss .rune-slot {
+  background: linear-gradient(145deg, #f5f3ff 0%, #ede9fe 100%);
+  border-color: #8b5cf6;
+}
+:global(:root:not([data-theme="dark"])) .pano-item {
+  background: #ffffff;
+  border-color: #dce4f0;
+  color: #162033;
+}
 </style>

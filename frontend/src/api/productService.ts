@@ -68,8 +68,18 @@ async function streamTutorRequest(path: string, body: Record<string, unknown>, o
   if (buffer.trim()) { if (buffer.startsWith('data:')) data += buffer.slice(5).trim(); dispatch() }
 }
 
-export function streamProductTutor(runId: string, message: string, clientRequestId: string, onEvent: (event: ProductTutorStreamEvent) => void): Promise<void> {
-  return streamTutorRequest(`/product/practice-runs/${runId}/messages/stream`, { message, clientRequestId }, onEvent)
+export function streamProductTutor(
+  runId: string,
+  message: string,
+  clientRequestId: string,
+  onEvent: (event: ProductTutorStreamEvent) => void,
+  liveFile?: { path: string; content: string },
+): Promise<void> {
+  return streamTutorRequest(
+    `/product/practice-runs/${runId}/messages/stream`,
+    { message, clientRequestId, ...(liveFile ? { liveFile } : {}) },
+    onEvent,
+  )
 }
 export function retryProductTutor(runId: string, invocationId: string, onEvent: (event: ProductTutorStreamEvent) => void): Promise<void> {
   return streamTutorRequest(`/product/practice-runs/${runId}/tutor-invocations/${invocationId}/retry`, {}, onEvent)

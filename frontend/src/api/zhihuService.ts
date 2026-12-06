@@ -98,6 +98,7 @@ export interface ZhihuShowcaseScenario {
   zhidaPrompt: string
   planningGoal: string
   environmentKey: string
+  language?: 'python' | 'cpp' | 'c' | 'java'
   starterFilePath: string
   starterPreview: string
   skeletonCode?: string
@@ -219,9 +220,65 @@ export interface S3JourneyArtifactResponse {
   terminalCommands?: Array<{ id: string; command: string; exitCode: number; outputTail: string; createdAt: string }>
   verifications: Array<{ id: string; passed: boolean; content: string; createdAt: string }>
   reflections: Array<{ id: string; content: string; createdAt: string }>
+  zhidaNotes?: Array<{ id: string; question: string; answer: string; createdAt: string }>
   judgmentShifts?: Array<{ id: string; content: string; createdAt: string }>
   knowledgeCards?: Array<{ id: string; bookTitle: string; chapterPath: string; title: string; summary: string }>
   tutorTurnsCount: number
+}
+
+export interface S3HubWorkspaceItem {
+  workspaceRunId: string
+  practiceRunId: string
+  caseId: string
+  title: string
+  status: string
+  language: string
+  updatedAt: string
+  files: Record<string, string>
+}
+
+export interface S3LearnerHubProfile {
+  targetRole: string | null
+  resumeText: string | null
+  resumeSummary: Record<string, unknown> | null
+  assessmentResult: Record<string, unknown> | null
+  recommendedRunes: string[]
+  updatedAt: string | null
+}
+
+export interface S3LearningHubResponse {
+  learnerId: string
+  isReturningUser: boolean
+  unfinishedWorkspaces: S3HubWorkspaceItem[]
+  profile: S3LearnerHubProfile | null
+}
+
+export function getMyLearningHub(): Promise<S3LearningHubResponse> {
+  return request<S3LearningHubResponse>('/product/me/hub')
+}
+
+export function saveMyHubProfile(payload: {
+  targetRole?: string | null
+  resumeText?: string | null
+  resumeSummary?: Record<string, unknown> | null
+  assessmentResult?: Record<string, unknown> | null
+  recommendedRunes?: string[]
+}): Promise<{ ok: boolean; profile: S3LearnerHubProfile }> {
+  return request('/product/me/hub/profile', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function saveS3ZhidaNote(
+  runId: string,
+  question: string,
+  answer: string,
+): Promise<{ id: string; question: string; answer: string; createdAt: string }> {
+  return request(`/product/practice-runs/${encodeURIComponent(runId)}/s3-zhida-note`, {
+    method: 'POST',
+    body: JSON.stringify({ question, answer }),
+  })
 }
 
 export function getS3PracticeJourney(runId: string, scenarioTitle?: string): Promise<S3JourneyArtifactResponse> {
@@ -268,6 +325,7 @@ export async function streamLaunchZhihuDynamicSandbox(
     query: string
     articles?: Array<{ id?: string; title: string; author?: string | null; url: string; excerpt: string; voteUpCount?: number }>
     forceDynamic?: boolean
+    language?: 'auto' | 'python' | 'cpp' | 'c' | 'java'
     jobTrack?: 'base' | 'software' | 'ai' | 'embedded'
     runeId?: string
   },
@@ -332,6 +390,8 @@ export async function streamLaunchZhihuDynamicSandbox(
   return completedResult
 }
 
+export type S3WritingArticleStyle = 'incident_postmortem' | 'principle_deepdive' | 'interview_counter'
+
 export async function streamS3WritingReview(
   runId: string,
   payload: {
@@ -340,6 +400,7 @@ export async function streamS3WritingReview(
     zhihuSourceUrl: string
     honestyStatus: string
     runsSummary: string
+    articleStyle?: S3WritingArticleStyle
     selectedEvidenceIds?: string[]
   },
   onEvent: (event: { event: string; payload: Record<string, unknown> }) => void,

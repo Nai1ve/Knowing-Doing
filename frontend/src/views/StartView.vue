@@ -2,7 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { uploadPlanningResume } from '@/api/planningService'
-import { RUNE_NAME_MAP } from '@/data/s3SkillTreeConfig'
+import { saveMyHubProfile } from '@/api/zhihuService'
+import { RUNE_NAME_MAP, RUNE_TO_SCENARIO_ID } from '@/data/s3SkillTreeConfig'
 import { usePlanningAgentStore } from '@/stores/planningAgent'
 import { useS3JourneyStore, type S3JobKey } from '@/stores/s3Journey'
 
@@ -89,6 +90,29 @@ const launchingAgent = ref(false)
 const resumeFileInputRef = ref<HTMLInputElement | null>(null)
 const pendingResumeFile = ref<File | null>(null)
 const resumeImportHint = ref<string | null>(null)
+const recommendedRunes = ref<string[]>([])
+const profileSavedNotice = ref('')
+
+const structuredResumeProfile = computed(() => {
+  const raw = resumeKeywords.value.trim()
+  const stackRegex = /(Python|Java|Go|Golang|C\+\+|C11|Rust|Redis|MySQL|Kafka|Docker|Kubernetes|Linux|PyTorch|RAG|Agent|LLM|Spring|STM32|FreeRTOS|RTOS|eBPF|CUDA|SQL)/gi
+  const matched = Array.from(new Set((raw.match(stackRegex) ?? []).map((s) => s.trim()))).slice(0, 8)
+  const defaultGaps: Record<S3JobKey, string[]> = {
+    software: ['高并发缓存击穿边界与异常清理', 'InnoDB 死锁与最左前缀覆盖索引', '分布式限流与消费组 Rebalance'],
+    ai: ['Structured Output 契约自愈', 'ReAct 规划循环熔断与防注入', 'Hybrid RAG RRF 融合与 Eval 评测'],
+    embedded: ['SPSC 无锁 RingBuffer 零拷贝', 'RTOS 优先级继承防反转', 'ISR 顶底半部硬实时延迟治理'],
+  }
+  const defaultPriorities: Record<S3JobKey, string[]> = {
+    software: ['SW1', 'SW2', 'SW5'],
+    ai: ['AI3', 'AI4', 'AI5'],
+    embedded: ['EM3', 'EM4', 'EM5'],
+  }
+  return {
+    skills: matched.length ? matched : ['等待导入简历或填入技术关键词'],
+    gaps: defaultGaps[targetJob.value],
+    priorityRunes: recommendedRunes.value.length ? recommendedRunes.value : defaultPriorities[targetJob.value],
+  }
+})
 
 const visibleQuestions = computed(() => {
   const baseCount = quizMode.value === 6 ? 2 : 4
@@ -196,22 +220,62 @@ async function handleQuickResumeImport(event: Event) {
   }
 }
 
-function submitQuiz() {
+async function submitQuiz() {
   s3.setActiveJob(targetJob.value)
   let correct = 0
-  let firstWrongRune: string | null = null
+  const wrongRunes: string[] = []
   visibleQuestions.value.forEach((item, idx) => {
     if (answers.value[idx] === item.ans) {
       correct += 1
-    } else if (!firstWrongRune) {
-      firstWrongRune = item.runeId
+    } else if (!wrongRunes.includes(item.runeId)) {
+      wrongRunes.push(item.runeId)
     }
   })
   diagnosisScore.value = Math.round((correct / visibleQuestions.value.length) * 100)
-  const recommended = firstWrongRune ?? DEFAULT_JOB_RUNE[targetJob.value]
+  const fallbackList =
+    targetJob.value === 'ai'
+      ? ['AI3', 'AI4', 'AI5']
+      : targetJob.value === 'embedded'
+        ? ['EM3', 'EM4', 'EM5']
+        : ['SW1', 'SW2', 'SW5']
+  const prioritized = Array.from(new Set([...wrongRunes, ...fallbackList])).slice(0, 3)
+  recommendedRunes.value = prioritized
+  const recommended = prioritized[0] ?? DEFAULT_JOB_RUNE[targetJob.value]
   s3.setRecommendedRune(recommended)
   diagnosed.value = true
-  streamLog.value = `[Planning Agent] 测评得分 ${correct}/${visibleQuestions.value.length} (${diagnosisScore.value}%)\n[Job Target] 已锁定转职流派：${JOB_LABELS[targetJob.value].title}\n[Recommended Rune] 推荐优先觉醒符文：${RUNE_NAME_MAP[recommended] ?? recommended}\n[Skill Tree] 5 颗计算机通识基石已自动共享，技能树已为推荐符文亮起金色引导环！`
+  streamLog.value = `[Planning Agent] 测评得分 ${correct}/${visibleQuestions.value.length} (${diagnosisScore.value}%)\n[Job Target] 已锁定转职流派：${JOB_LABELS[targetJob.value].title}\n[Recommended Runes] 推荐优先攻克：${prioritized.map((r) => RUNE_NAME_MAP[r] ?? r).join(' → ')}\n[Skill Tree] 5 颗计算机通识基石已自动共享，个人觉醒计划已同步保存到云端档案！`
+  try {
+    await saveMyHubProfile({
+      targetRole: targetJob.value,
+      resumeText: resumeKeywords.value.trim() || null,
+      resumeSummary: {
+        skills: structuredResumeProfile.value.skills,
+        gaps: structuredResumeProfile.value.gaps,
+      },
+      assessmentResult: {
+        score: diagnosisScore.value,
+        correct,
+        total: visibleQuestions.value.length,
+        quizMode: quizMode.value,
+      },
+      recommendedRunes: prioritized,
+    })
+    profileSavedNotice.value = '✓ 个人学习计划已保存至账号档案'
+    void s3.hydrateFromHub()
+  } catch {
+    profileSavedNotice.value = '已保存在本地技能树进度'
+  }
+}
+
+function launchRecommendedRune(runeId: string) {
+  const scenarioId = RUNE_TO_SCENARIO_ID[runeId]
+  s3.setRecommendedRune(runeId)
+  if (scenarioId) {
+    s3.selectScenarioAndEnterWorkbench(scenarioId)
+    void router.push({ name: 'overview' })
+  } else {
+    void router.push({ name: 'roadmap' })
+  }
 }
 
 async function launchDeepPlanningAgent() {
@@ -239,6 +303,12 @@ async function launchDeepPlanningAgent() {
 
 onMounted(() => {
   void planning.loadState(true)
+  void s3.hydrateFromHub().then(() => {
+    const prof = s3.hubData?.profile
+    if (!prof) return
+    if (prof.resumeText && !resumeKeywords.value) resumeKeywords.value = prof.resumeText
+    if (prof.recommendedRunes?.length) recommendedRunes.value = prof.recommendedRunes
+  })
 })
 </script>
 
@@ -314,6 +384,36 @@ onMounted(() => {
           </div>
         </div>
 
+        <!-- Structured 3-Column Resume Profile Card -->
+        <div class="resume-profile-grid">
+          <div class="rp-col">
+            <div class="rp-label">已识别工程技术栈</div>
+            <div class="rp-tags">
+              <span v-for="sk in structuredResumeProfile.skills" :key="sk" class="rp-tag">{{ sk }}</span>
+            </div>
+          </div>
+          <div class="rp-col">
+            <div class="rp-label">重点排查短板方向</div>
+            <ul class="rp-list">
+              <li v-for="gap in structuredResumeProfile.gaps" :key="gap">{{ gap }}</li>
+            </ul>
+          </div>
+          <div class="rp-col">
+            <div class="rp-label">推荐优先点亮符文</div>
+            <div class="rp-tags">
+              <button
+                v-for="rid in structuredResumeProfile.priorityRunes"
+                :key="rid"
+                type="button"
+                class="rp-rune-btn"
+                @click="launchRecommendedRune(rid)"
+              >
+                ⚡ {{ RUNE_NAME_MAP[rid] ?? rid }}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="quiz-list">
           <div v-for="(item, idx) in visibleQuestions" :key="idx" class="quiz-item">
             <div class="quiz-q">{{ idx + 1 }}. {{ item.q }}</div>
@@ -359,6 +459,7 @@ onMounted(() => {
             <div>
               <strong>🎯 测评推荐优先攻克符文：{{ RUNE_NAME_MAP[s3.recommendedRuneId] ?? s3.recommendedRuneId }}</strong>
               <p>前往技能树后该节点将自动点亮金色脉冲引导环，并支持一键进入对应实战沙箱。</p>
+              <p v-if="profileSavedNotice" class="saved-profile-note">{{ profileSavedNotice }}</p>
             </div>
           </div>
 
@@ -603,4 +704,41 @@ onMounted(() => {
   color: var(--emerald-deep);
   font-weight: 600;
 }
+.resume-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
+}
+@media (max-width: 780px) {
+  .resume-profile-grid { grid-template-columns: 1fr; }
+}
+.rp-col { display: flex; flex-direction: column; gap: 6px; }
+.rp-label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.rp-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.rp-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--card-solid);
+  border: 1px solid var(--border-soft);
+  color: var(--ink-soft);
+}
+.rp-list { margin: 0; padding-left: 16px; font-size: 11.5px; color: var(--ink-soft); line-height: 1.5; }
+.rp-rune-btn {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--indigo-soft);
+  border: 1px solid rgba(0, 96, 229, 0.3);
+  color: var(--indigo);
+}
+.rp-rune-btn:hover { background: var(--indigo); color: #fff; }
+.saved-profile-note { color: var(--emerald-deep) !important; font-weight: 700; }
 </style>
