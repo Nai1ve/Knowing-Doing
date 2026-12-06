@@ -427,12 +427,17 @@ export function registerZhihuProductRoutes(
         }))
       const zhidaNotes = artifacts
         .filter((item) => item.kind === 'external_text' && item.metadata.stage === 'zhida_warmup')
-        .map((item) => ({
-          id: item.id,
-          query: typeof item.metadata.query === 'string' ? item.metadata.query : '知乎直答原理查证',
-          content: item.content,
-          createdAt: item.createdAt,
-        }))
+        .map((item) => {
+          const q = typeof item.metadata.query === 'string' ? item.metadata.query : '知乎直答原理查证'
+          return {
+            id: item.id,
+            question: q,
+            answer: item.content,
+            query: q,
+            content: item.content,
+            createdAt: item.createdAt,
+          }
+        })
       const judgmentShifts = artifacts
         .filter((item) => item.kind === 'judgment_shift')
         .map((item) => ({
@@ -497,7 +502,7 @@ export function registerZhihuProductRoutes(
             wr.updated_at AS updatedAt,
             lc.input_snapshot_json AS inputSnapshotJson,
             lc.case_spec_json AS caseSpecJson,
-            (SELECT wc.status FROM workspace_completions wc WHERE wc.workspace_run_id = wr.id ORDER BY wc.updated_at DESC LIMIT 1) AS completionStatus
+            (SELECT wc.status FROM workspace_completion_evaluations wc WHERE wc.workspace_run_id = wr.id ORDER BY wc.updated_at DESC LIMIT 1) AS completionStatus
           FROM workspace_runs wr
           JOIN learning_cases lc ON lc.id = wr.learning_case_id
           WHERE wr.learner_id = ?
@@ -512,6 +517,8 @@ export function registerZhihuProductRoutes(
         caseId: string
         scenarioId: string
         title: string
+        status: string
+        language: string
         templateKey: string
         starterFilePath: string
         updatedAt: string
@@ -544,13 +551,17 @@ export function registerZhihuProductRoutes(
           }
         } else if (row.workspaceStatus === 'active' && !seenUnfinished.has(scenarioId) && unfinishedWorkspaces.length < 5) {
           seenUnfinished.add(scenarioId)
+          const tpl = String(row.templateKey)
+          const language = tpl.startsWith('cpp') ? 'cpp' : tpl.startsWith('c11') ? 'c' : tpl.startsWith('java') ? 'java' : 'python'
           unfinishedWorkspaces.push({
             workspaceRunId: String(row.workspaceRunId),
             practiceRunId: String(row.practiceRunId),
             caseId: String(row.caseId),
             scenarioId,
             title,
-            templateKey: String(row.templateKey),
+            status: String(row.workspaceStatus),
+            language,
+            templateKey: tpl,
             starterFilePath,
             updatedAt: String(row.updatedAt),
           })
@@ -560,6 +571,11 @@ export function registerZhihuProductRoutes(
       const masteredRunes = parseJson<string[]>(profileRow?.mastered_runes_json, [])
       const planSummary = parseJson<Record<string, unknown>>(profileRow?.plan_summary_json, {})
       const resumeSummary = parseJson<Record<string, unknown>>(profileRow?.resume_summary_json, {})
+      const recommendedRunes = Array.isArray(planSummary.recommendedRunes)
+        ? (planSummary.recommendedRunes as string[])
+        : profileRow?.recommended_rune_id
+          ? [String(profileRow.recommended_rune_id)]
+          : []
       const isReturningUser =
         unfinishedWorkspaces.length > 0 ||
         completedWorkspaces.length > 0 ||
@@ -571,10 +587,14 @@ export function registerZhihuProductRoutes(
         isReturningUser,
         profile: {
           activeJob: profileRow?.active_job ?? 'software',
+          targetRole: profileRow?.active_job ?? 'software',
           recommendedRuneId: profileRow?.recommended_rune_id ?? null,
+          recommendedRunes,
           masteredRunes,
           planSummary,
+          resumeText: typeof resumeSummary.resumeText === 'string' ? resumeSummary.resumeText : null,
           resumeSummary,
+          assessmentResult: (planSummary.assessmentResult as Record<string, unknown> | undefined) ?? null,
           updatedAt: profileRow?.updated_at ?? null,
         },
         unfinishedWorkspaces,
@@ -586,28 +606,49 @@ export function registerZhihuProductRoutes(
       const id = learnerId(request)
       repository.ensureLearner(id)
       const body = productBody(request)
-      const activeJob = typeof body.activeJob === 'string' && ['software', 'ai', 'embedded'].includes(body.activeJob) ? body.activeJob : 'software'
-      const recommendedRuneId = typeof body.recommendedRuneId === 'string' ? body.recommendedRuneId.slice(0, 40) : null
-      const masteredRunes = Array.isArray(body.masteredRunes) ? body.masteredRunes.filter((v): v is string => typeof v === 'string').slice(0, 40) : []
-      const planSummary = body.planSummary && typeof body.planSummary === 'object' ? body.planSummary : {}
-      const resumeSummary = body.resumeSummary && typeof body.resumeSummary === 'object' ? body.resumeSummary : {}
+      const rawJob = typeof body.activeJob === 'string' ? body.activeJob : typeof body.targetRole === 'string' ? body.targetRole : 'software'
+      const activeJob = ['software', 'ai', 'embedded'].includes(rawJob) ? rawJob : 'software'
+      const recommendedRunes = Array.isArray(body.recommendedRunes) ? body.recommendedRunes.filter((x): x is string => typeof x === 'string').slice(0, 6) : []
+      const recommendedRuneId = typeof body.recommendedRuneId === 'string'
+        ? body.recommendedRuneId.slice(0, 40)
+        : (recommendedRunes[0]?.slice(0, 40) ?? null)
+      const mergedPlanSummary = {
+        ...(body.planSummary && typeof body.planSummary === 'object' ? (body.planSummary as Record<string, unknown>) : {}),
+        ...(recommendedRunes.length ? { recommendedRunes } : {}),
+        ...(body.assessmentResult && typeof body.assessmentResult === 'object' ? { assessmentResult: body.assessmentResult } : {}),
+      }
+      const mergedResumeSummary = {
+        ...(body.resumeSummary && typeof body.resumeSummary === 'object' ? (body.resumeSummary as Record<string, unknown>) : {}),
+        ...(typeof body.resumeText === 'string' ? { resumeText: body.resumeText.slice(0, 4000) } : {}),
+      }
+      const masteredRunes = Array.isArray(body.masteredRunes) ? body.masteredRunes.slice(0, 60) : []
       const now = new Date().toISOString()
-
       repository.db
         .prepare(`
           INSERT INTO learner_s3_profiles(learner_id, active_job, recommended_rune_id, mastered_runes_json, plan_summary_json, resume_summary_json, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(learner_id) DO UPDATE SET
-            active_job=excluded.active_job,
-            recommended_rune_id=excluded.recommended_rune_id,
-            mastered_runes_json=excluded.mastered_runes_json,
-            plan_summary_json=excluded.plan_summary_json,
-            resume_summary_json=excluded.resume_summary_json,
-            updated_at=excluded.updated_at
+            active_job = excluded.active_job,
+            recommended_rune_id = excluded.recommended_rune_id,
+            mastered_runes_json = excluded.mastered_runes_json,
+            plan_summary_json = excluded.plan_summary_json,
+            resume_summary_json = excluded.resume_summary_json,
+            updated_at = excluded.updated_at
         `)
-        .run(id, activeJob, recommendedRuneId, JSON.stringify(masteredRunes), JSON.stringify(planSummary), JSON.stringify(resumeSummary), now)
-
-      reply.send({ ok: true, updatedAt: now })
+        .run(id, activeJob, recommendedRuneId, JSON.stringify(masteredRunes), JSON.stringify(mergedPlanSummary), JSON.stringify(mergedResumeSummary), now)
+      reply.send({
+        ok: true,
+        profile: {
+          activeJob,
+          targetRole: activeJob,
+          recommendedRuneId,
+          recommendedRunes,
+          resumeText: typeof mergedResumeSummary.resumeText === 'string' ? mergedResumeSummary.resumeText : null,
+          resumeSummary: mergedResumeSummary,
+          assessmentResult: (mergedPlanSummary.assessmentResult as Record<string, unknown> | undefined) ?? null,
+          updatedAt: now,
+        },
+      })
     })
 
     app.post('/api/product/practice-runs/:runId/s3-zhida-note', async (request, reply) => {
@@ -615,18 +656,25 @@ export function registerZhihuProductRoutes(
       const id = learnerId(request)
       assertPracticeOwner(runId, id)
       const body = productBody(request)
-      const query = optionalString(body, 'query') ?? '知乎直答原理预热'
-      const content = stringField(body, 'content').slice(0, 8000)
+      const question = optionalString(body, 'question') ?? optionalString(body, 'query') ?? '知乎直答原理预热'
+      const answer = (optionalString(body, 'answer') ?? stringField(body, 'content')).slice(0, 8000)
       const artifact = repository.createArtifact({
         learnerId: id,
         practiceRunId: runId,
         kind: 'external_text',
         sourceKind: 'zhihu',
         verificationStatus: 'not_applicable',
-        content,
-        metadata: { stage: 'zhida_warmup', query },
+        content: answer,
+        metadata: { stage: 'zhida_warmup', query: question },
       })
-      reply.code(201).send({ id: artifact.id, query, content: artifact.content, createdAt: artifact.createdAt })
+      reply.code(201).send({
+        id: artifact.id,
+        question,
+        answer: artifact.content,
+        query: question,
+        content: artifact.content,
+        createdAt: artifact.createdAt,
+      })
     })
 
     app.post('/api/product/practice-runs/:runId/s3-reflection', async (request, reply) => {
