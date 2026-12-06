@@ -38,8 +38,8 @@ if [[ ! -x "${VENV_DIR}/bin/python" ]]; then
 fi
 
 echo "[3/3] 安装沙箱运行库 (pytest / fakeredis / pydantic / aiosqlite / httpx)..."
-"${VENV_DIR}/bin/pip" install --quiet --upgrade pip
-"${VENV_DIR}/bin/pip" install --quiet pytest fakeredis pydantic aiosqlite httpx
+export PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
+"${VENV_DIR}/bin/pip" install --quiet --timeout 60 pytest fakeredis pydantic aiosqlite httpx
 
 echo ""
 echo "✅ 2C4G 宿主机沙箱底座配置完成！"
