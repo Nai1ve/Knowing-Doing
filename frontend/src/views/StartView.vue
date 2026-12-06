@@ -24,19 +24,36 @@ const JOB_LABELS: Record<S3JobKey, { title: string; goal: string }> = {
 }
 
 const QUIZ_BANK = [
-  { q: '高并发下热点 key 刚过期时，普通 get/set 缓存为何依然击穿 DB？', opts: ['并发协程同时判定 cache miss', 'Redis 内存回收慢', 'TCP 连接数不够'], ans: 0 },
-  { q: 'Singleflight 合并回源时，为什么必须在 finally 中删除 inflight key？', opts: ['防止异常后阻塞后续所有请求', '降低 GC 压力', '为了支持热更新'], ans: 0 },
-  { q: 'MySQL 联合索引 (a, b, c) 查询 WHERE a=1 AND c=3，通常用到哪几列？', opts: ['仅用到 a', '用到 a 和 c', '全部失效'], ans: 0 },
-  { q: 'Kafka Consumer Group 中消费者数多于 Partition 数时会发生什么？', opts: ['多余消费者空闲无分区可消费', '吞吐量翻倍', '自动扩容 Partition'], ans: 0 },
-  { q: 'Linux 容器频繁 OOMKill，最直接的排查指标是？', opts: ['cgroup 限制与 MemAvailable/RSS', '只看宿主机 free -m', '重启 Docker'], ans: 0 },
-  { q: 'P99 延迟陡增但平均延迟正常，优先排查哪类问题？', opts: ['尾部排队、连接池打满或 GC STW', 'CPU 利用率过低', '磁盘空间充足'], ans: 0 },
-  { q: '逻辑过期缓存方案的核心代价是什么？', opts: ['允许短暂返回旧数据（弱一致）', '无法使用 Redis', '必然死锁'], ans: 0 },
-  { q: 'InnoDB 聚簇索引叶子节点存的是什么？', opts: ['完整行数据', '仅主键指针', 'Binlog 偏移量'], ans: 0 },
-  { q: 'Kafka 生产者防丢消息的关键组合参数是？', opts: ['acks=all 与 min.insync.replicas >= 2', 'acks=0', '关闭重试'], ans: 0 },
-  { q: 'ss -tan 出现大量 CLOSE-WAIT 通常说明什么？', opts: ['本端应用未正确关闭连接（句柄泄漏）', 'DNS 超时', '磁盘坏道'], ans: 0 },
-  { q: '大模型生产接口为什么要做 Structured Output 校验与重试？', opts: ['防止自由文本格式漂移导致下游解析崩溃', '减少显卡功耗', '不需要提示词'], ans: 0 },
-  { q: 'RTOS 中解决优先级反转的标准机制是？', opts: ['优先级继承互斥量 (Priority Inheritance)', '关闭所有中断', '加大栈空间'], ans: 0 },
+  { q: '高并发下热点 key 刚过期时，普通 get/set 缓存为何依然击穿 DB？', opts: ['并发协程同时判定 cache miss', 'Redis 内存回收慢', 'TCP 连接数不够'], ans: 0, runeId: 'B2' },
+  { q: 'Singleflight 合并回源时，为什么必须在 finally 中删除 inflight key？', opts: ['防止异常后阻塞后续所有请求', '降低 GC 压力', '为了支持热更新'], ans: 0, runeId: 'B2' },
+  { q: 'MySQL 联合索引 (a, b, c) 查询 WHERE a=1 AND c=3，通常用到哪几列？', opts: ['仅用到 a', '用到 a 和 c', '全部失效'], ans: 0, runeId: 'SW1' },
+  { q: 'Kafka Consumer Group 中消费者数多于 Partition 数时会发生什么？', opts: ['多余消费者空闲无分区可消费', '吞吐量翻倍', '自动扩容 Partition'], ans: 0, runeId: 'SW4' },
+  { q: 'Linux 容器频繁 OOMKill，最直接的排查指标是？', opts: ['cgroup 限制与 MemAvailable/RSS', '只看宿主机 free -m', '重启 Docker'], ans: 0, runeId: 'B3' },
+  { q: 'P99 延迟陡增但平均延迟正常，优先排查哪类问题？', opts: ['尾部排队、连接池打满或 GC STW', 'CPU 利用率过低', '磁盘空间充足'], ans: 0, runeId: 'SW2' },
+  { q: '逻辑过期缓存方案的核心代价是什么？', opts: ['允许短暂返回旧数据（弱一致）', '无法使用 Redis', '必然死锁'], ans: 0, runeId: 'B2' },
+  { q: 'InnoDB 聚簇索引叶子节点存的是什么？', opts: ['完整行数据', '仅主键指针', 'Binlog 偏移量'], ans: 0, runeId: 'SW3' },
+  { q: 'Kafka 生产者防丢消息的关键组合参数是？', opts: ['acks=all 与 min.insync.replicas >= 2', 'acks=0', '关闭重试'], ans: 0, runeId: 'SW4' },
+  { q: 'ss -tan 出现大量 CLOSE-WAIT 通常说明什么？', opts: ['本端应用未正确关闭连接（句柄泄漏）', 'DNS 超时', '磁盘坏道'], ans: 0, runeId: 'B3' },
+  { q: '大模型生产接口为什么要做 Structured Output 校验与重试？', opts: ['防止自由文本格式漂移导致下游解析崩溃', '减少显卡功耗', '不需要提示词'], ans: 0, runeId: 'AI1' },
+  { q: 'RTOS 中解决优先级反转的标准机制是？', opts: ['优先级继承互斥量 (Priority Inheritance)', '关闭所有中断', '加大栈空间'], ans: 0, runeId: 'EM1' },
 ]
+
+const RUNE_NAME_MAP: Record<string, string> = {
+  B2: '[B2] 异步并发与时序 (Singleflight)',
+  B3: '[B3] OS 进程与网络栈 (MemAvailable / CLOSE-WAIT)',
+  SW1: '[SW1] B+树覆盖索引斩',
+  SW2: '[SW2] Redis UNLINK 卸压',
+  SW3: '[SW3] InnoDB 间隙锁破局',
+  SW4: '[SW4] Kafka Rebalance 稳态',
+  AI1: '[AI1] Structured Output 契约',
+  EM1: '[EM1] 零拷贝 RingBuffer',
+}
+
+const DEFAULT_JOB_RUNE: Record<S3JobKey, string> = {
+  software: 'SW1',
+  ai: 'AI1',
+  embedded: 'EM1',
+}
 
 const targetJob = ref<S3JobKey>(s3.activeJob)
 const resumeKeywords = ref('')
@@ -77,12 +94,22 @@ function loadSampleResume() {
 function submitQuiz() {
   s3.setActiveJob(targetJob.value)
   let correct = 0
+  let firstWrongRune: string | null = null
   visibleQuestions.value.forEach((item, idx) => {
-    if (answers.value[idx] === item.ans) correct += 1
+    if (answers.value[idx] === item.ans) {
+      correct += 1
+    } else if (!firstWrongRune) {
+      firstWrongRune = item.runeId
+    }
   })
   diagnosisScore.value = Math.round((correct / visibleQuestions.value.length) * 100)
+  const recommended =
+    targetJob.value === 'software'
+      ? firstWrongRune ?? DEFAULT_JOB_RUNE.software
+      : DEFAULT_JOB_RUNE[targetJob.value]
+  s3.setRecommendedRune(recommended)
   diagnosed.value = true
-  streamLog.value = `[Planning Agent] 测评得分 ${correct}/${visibleQuestions.value.length} (${diagnosisScore.value}%)\n[Job Target] 已锁定转职流派：${JOB_LABELS[targetJob.value].title}\n[Skill Tree] 底层计算机基石已自动继承，可立即前往职业觉醒技能树加点挑战！`
+  streamLog.value = `[Planning Agent] 测评得分 ${correct}/${visibleQuestions.value.length} (${diagnosisScore.value}%)\n[Job Target] 已锁定转职流派：${JOB_LABELS[targetJob.value].title}\n[Recommended Rune] 推荐优先觉醒符文：${RUNE_NAME_MAP[recommended] ?? recommended}\n[Skill Tree] 底层计算机基石已自动继承，技能树已为推荐符文亮起金色引导环！`
 }
 
 async function launchDeepPlanningAgent() {
@@ -208,13 +235,20 @@ onMounted(() => {
             </div>
           </div>
 
+          <div v-if="s3.recommendedRuneId" class="recommend-rune-card">
+            <div>
+              <strong>🎯 测评推荐优先攻克符文：{{ RUNE_NAME_MAP[s3.recommendedRuneId] ?? s3.recommendedRuneId }}</strong>
+              <p>前往技能树后该节点将自动点亮金色脉冲引导环，并支持一键进入对应实战沙箱。</p>
+            </div>
+          </div>
+
           <div class="jump-actions">
             <button
               type="button"
               class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill"
               @click="router.push({ name: 'roadmap' })"
             >
-              前往「{{ JOB_LABELS[targetJob].title }}」觉醒技能树 →
+              ⚔️ 前往技能树点亮推荐符文 →
             </button>
             <button
               type="button"
@@ -421,5 +455,19 @@ onMounted(() => {
   max-height: 190px;
   overflow-y: auto;
   white-space: pre-wrap;
+}
+.recommend-rune-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #fbbf24;
+  color: #92400e;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+.recommend-rune-card p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: #b45309;
 }
 </style>

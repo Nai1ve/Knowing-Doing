@@ -34,9 +34,11 @@ import { MixedGymService } from './mixed-gym-service.js'
 import { DeepSeekPracticeCardGenerator } from './practice-card-generator.js'
 import { ResearchService } from './research-service.js'
 import { ZhihuPdfParseAdapter } from './zhihu-pdf-parse.js'
+import { ensureSeededKnowledgeCards } from './planning/knowledge-card-seeds.js'
 
 const config = loadConfig()
 const productRepository = new ProductRepository(config.productDbPath)
+ensureSeededKnowledgeCards(productRepository.db)
 const identityService = new IdentityService(productRepository)
 const zhihuOpenApi = new ZhihuOpenApiClient({ accessSecret: config.zhihuAccessSecret, baseUrl: config.zhihuApiBaseUrl, timeoutMs: config.retrievalTimeoutMs, articlePath: config.zhihuArticlePath })
 const zhihuPdfParser = config.zhihuPdfParseEnabled ? new ZhihuPdfParseAdapter({ accessSecret: config.zhihuAccessSecret, baseUrl: config.zhihuApiBaseUrl, timeoutMs: config.retrievalTimeoutMs, maxPolls: config.zhihuPdfParseMaxPolls, maxDownloadBytes: config.zhihuPdfParseMaxDownloadBytes }) : undefined

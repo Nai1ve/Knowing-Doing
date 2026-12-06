@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { ZhihuShowcaseScenario } from '@/api/zhihuService'
+import {
+  searchZhihuSources,
+  streamLaunchZhihuDynamicSandbox,
+  type DynamicSandboxLaunchResult,
+  type ZhihuSearchItem,
+  type ZhihuShowcaseScenario,
+} from '@/api/zhihuService'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from './BentoTelemetryPanel.vue'
 
 const props = defineProps<{
@@ -10,12 +16,32 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'select', scenarioId: string): void
+  (e: 'launched-dynamic', payload: DynamicSandboxLaunchResult): void
 }>()
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const previewId = ref<string>(props.activeScenarioId || 'scenario-a-singleflight')
 const activeTrack = ref<'all' | 'base' | 'software' | 'ai' | 'embedded'>('all')
 const phase = ref<'before' | 'after'>('before')
+
+// Live Zhihu Search -> Dual-Track Sandbox state
+const searchQuery = ref('')
+const searchingZhihu = ref(false)
+const searchError = ref<string | null>(null)
+const searchResults = ref<ZhihuSearchItem[]>([])
+const selectedUrls = ref<string[]>([])
+const forceDynamic = ref(false)
+const buildingDynamic = ref(false)
+const buildPhaseLabel = ref('')
+const buildProgress = ref(0)
+
+const QUICK_TOPICS = [
+  { label: '令牌桶限流突发毛刺', dynamic: true },
+  { label: 'LRU 缓存淘汰并发安全', dynamic: true },
+  { label: '指数退避与重试风暴', dynamic: true },
+  { label: '缓存击穿 Singleflight', dynamic: false },
+  { label: 'InnoDB 死锁排查', dynamic: false },
+]
 
 const TRACK_TABS: Array<{ key: 'all' | 'base' | 'software' | 'ai' | 'embedded'; label: string }> = [
   { key: 'all', label: '全部经典案例' },
@@ -79,10 +105,85 @@ const currentPreviewTelemetry = computed<BentoTelemetryPayload>(() => {
   }
 })
 
+async function runZhihuSearch() {
+  const q = searchQuery.value.trim()
+  if (!q || searchingZhihu.value) return
+  searchingZhihu.value = true
+  searchError.value = null
+  try {
+    const res = await searchZhihuSources(q, 'zhihu', 4)
+    searchResults.value = res.items ?? []
+    selectedUrls.value = searchResults.value.slice(0, 2).map((item) => item.url)
+    if (searchResults.value.length === 0) {
+      searchError.value = '未检索到直接匹配的知乎帖子，可直接点击「⚡ 一键生成实战沙箱」由 AI 动态铸造微沙箱。'
+    }
+  } catch (err) {
+    searchError.value = `知乎检索提示：${err instanceof Error ? err.message : '网络波动'}（可直接点击一键生成动态沙箱）`
+  } finally {
+    searchingZhihu.value = false
+  }
+}
+
+function toggleSelectUrl(url: string) {
+  if (selectedUrls.value.includes(url)) {
+    selectedUrls.value = selectedUrls.value.filter((u) => u !== url)
+  } else {
+    selectedUrls.value = [...selectedUrls.value, url].slice(0, 3)
+  }
+}
+
+function pickQuickTopic(topic: { label: string; dynamic: boolean }) {
+  searchQuery.value = topic.label
+  forceDynamic.value = topic.dynamic
+  void runZhihuSearch()
+}
+
+async function launchFromZhihuSearch() {
+  const q = searchQuery.value.trim()
+  if (!q || buildingDynamic.value) return
+  buildingDynamic.value = true
+  searchError.value = null
+  buildPhaseLabel.value = '正在连接知乎双轨沙箱铸造引擎...'
+  buildProgress.value = 12
+  try {
+    const chosenArticles = searchResults.value
+      .filter((item) => selectedUrls.value.includes(item.url))
+      .map((item) => ({
+        id: item.externalId,
+        title: item.title,
+        author: item.author,
+        url: item.url,
+        excerpt: item.excerpt,
+      }))
+
+    const result = await streamLaunchZhihuDynamicSandbox(
+      {
+        query: q,
+        articles: chosenArticles.length ? chosenArticles : undefined,
+        forceDynamic: forceDynamic.value,
+      },
+      {
+        onPhase: (p) => {
+          buildPhaseLabel.value = p.label
+          buildProgress.value = Math.min(98, Math.round((p.progress || 0.5) * 100))
+        },
+      },
+    )
+    buildProgress.value = 100
+    emit('launched-dynamic', result)
+    close()
+  } catch (err) {
+    searchError.value = err instanceof Error ? err.message : '动态沙箱构建失败，请重试'
+  } finally {
+    buildingDynamic.value = false
+  }
+}
+
 function open() {
   previewId.value = props.activeScenarioId || props.scenarios[0]?.scenarioId || 'scenario-a-singleflight'
   activeTrack.value = 'all'
   phase.value = 'before'
+  searchError.value = null
   const el = dialogRef.value
   if (!el) return
   if (typeof el.showModal === 'function') {
@@ -135,13 +236,82 @@ defineExpose({ open, close })
 <template>
   <dialog ref="dialogRef" v-bind="{ closedby: 'any' }" class="s3-dialog env-modal" aria-labelledby="env-modal-title">
     <div class="env-head">
-      <h3 id="env-modal-title">✨ 切换精选预构建实战案例（{{ scenarios.length }} 个经典场景）</h3>
+      <h3 id="env-modal-title">⚡ 实战沙箱入口：知乎实时搜题铸造 / {{ scenarios.length }} 大经典案例</h3>
       <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="close">✕ 关闭</button>
     </div>
 
-    <p class="env-desc">
-      以下 <strong>{{ scenarios.length }} 个典型工程案例</strong>均已预构建轻量化沙箱（&lt;150ms 即点即跑，零冷启动；高配主机可无缝切换 Docker 容器隔离），覆盖计算机基石与软件 / AI / 嵌入式三大转职流派。
-    </p>
+    <!-- Live Zhihu Search -> Dual-Track Sandbox Generator -->
+    <section class="zhihu-live-box">
+      <div class="live-title-row">
+        <strong>🔍 从知乎实时搜任意工程问题 → 双轨进沙箱</strong>
+        <span class="live-hint">经典母题 &lt;0.2s 秒进 · 全新长尾题 DeepSeek 5~8s 动态生成并经宿主机 pytest 双阶段预检</span>
+      </div>
+
+      <div class="live-search-bar">
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="live-input"
+          placeholder="输入任意知乎技术问题，如：令牌桶限流突发毛刺、LRU 并发淘汰、重试风暴..."
+          @keydown.enter.prevent="runZhihuSearch"
+        />
+        <button type="button" class="s3-btn s3-btn-sm" :disabled="searchingZhihu || !searchQuery.trim()" @click="runZhihuSearch">
+          {{ searchingZhihu ? '检索中...' : '搜知乎热帖' }}
+        </button>
+        <button
+          type="button"
+          class="s3-btn s3-btn-primary s3-btn-sm"
+          :disabled="buildingDynamic || !searchQuery.trim()"
+          @click="launchFromZhihuSearch"
+        >
+          {{ buildingDynamic ? '铸造预检中...' : '⚡ 生成实战沙箱 →' }}
+        </button>
+      </div>
+
+      <div class="quick-topics-row">
+        <span class="qt-label">快速体验：</span>
+        <button
+          v-for="t in QUICK_TOPICS"
+          :key="t.label"
+          type="button"
+          class="s3-preset-chip qt-chip"
+          @click="pickQuickTopic(t)"
+        >
+          {{ t.dynamic ? '✨' : '⚡' }} {{ t.label }}
+        </button>
+        <label class="force-dyn-toggle">
+          <input v-model="forceDynamic" type="checkbox" />
+          <span>强制 AI 动态铸造新代码题</span>
+        </label>
+      </div>
+
+      <div v-if="buildingDynamic" class="build-progress-box">
+        <div class="bp-bar-head">
+          <span>{{ buildPhaseLabel }}</span>
+          <strong>{{ buildProgress }}%</strong>
+        </div>
+        <div class="bp-bar-track">
+          <div class="bp-bar-fill" :style="{ width: `${buildProgress}%` }"></div>
+        </div>
+      </div>
+
+      <p v-if="searchError" class="live-error">{{ searchError }}</p>
+
+      <div v-if="searchResults.length" class="live-results">
+        <label v-for="item in searchResults" :key="item.url" class="live-result-item">
+          <input type="checkbox" :checked="selectedUrls.includes(item.url)" @change="toggleSelectUrl(item.url)" />
+          <div class="lr-body">
+            <div class="lr-title">
+              <strong>{{ item.title }}</strong>
+              <span class="lr-author">{{ item.author || '知乎社区' }}</span>
+            </div>
+            <p class="lr-excerpt">{{ item.excerpt.slice(0, 110) }}...</p>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <div class="divider-label">或直接切换 {{ scenarios.length }} 个预构建精调典型案例（&lt;150ms 零冷启动）</div>
 
     <div class="track-tabs">
       <button
@@ -204,10 +374,39 @@ defineExpose({ open, close })
 </template>
 
 <style scoped>
-.env-modal { max-width: 820px; }
-.env-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.env-modal { max-width: 860px; }
+.env-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .env-head h3 { margin: 0; font-size: 17px; color: var(--ink); }
-.env-desc { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
+
+.zhihu-live-box {
+  background: linear-gradient(135deg, rgba(238, 242, 255, 0.92), rgba(239, 246, 255, 0.92));
+  border: 1.5px solid rgba(79, 70, 229, 0.25);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.live-title-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--indigo-deep); }
+.live-hint { font-size: 11px; color: var(--muted); }
+.live-search-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.live-input { flex: 1; min-width: 240px; padding: 7px 11px; border-radius: 10px; border: 1px solid rgba(79, 70, 229, 0.28); font-size: 12.5px; background: #fff; color: var(--ink); }
+.live-input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+.quick-topics-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; }
+.qt-label { color: var(--muted); font-weight: 600; }
+.qt-chip { font-size: 11px; padding: 3px 8px; }
+.force-dyn-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--indigo-deep); cursor: pointer; font-weight: 600; }
+.build-progress-box { margin-top: 10px; background: #fff; border-radius: 10px; padding: 9px 11px; border: 1px solid rgba(79, 70, 229, 0.2); }
+.bp-bar-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--indigo-deep); margin-bottom: 5px; }
+.bp-bar-track { height: 7px; border-radius: 999px; background: rgba(79, 70, 229, 0.12); overflow: hidden; }
+.bp-bar-fill { height: 100%; background: linear-gradient(90deg, #4f46e5, #059669); transition: width 0.25s ease; }
+.live-error { margin: 8px 0 0; font-size: 11.5px; color: #b45309; }
+.live-results { display: grid; gap: 6px; margin-top: 9px; max-height: 165px; overflow-y: auto; }
+.live-result-item { display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; background: rgba(255, 255, 255, 0.9); border: 1px solid var(--border-soft); border-radius: 10px; cursor: pointer; font-size: 12px; }
+.lr-body { flex: 1; min-width: 0; }
+.lr-title { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); }
+.lr-author { font-size: 11px; color: var(--zhihu); white-space: nowrap; }
+.lr-excerpt { margin: 3px 0 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+.divider-label { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }
 .track-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-soft); }
 .env-choices { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
 .blueprint-box { background: #fff; border: 1px solid var(--border-soft); border-radius: 14px; padding: 13px 15px; margin-bottom: 12px; font-size: 12.5px; }

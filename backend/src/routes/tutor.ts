@@ -109,6 +109,10 @@ export function registerPracticeRoutes(
     service.assertOwnership(runId, learnerId(request))
     reply.send(service.getTutorInvocation(runId, invocationId))
   })
+  app.post('/api/product/practice-runs/:runId/reference-solution', async (request, reply) => {
+    const runId = productRunId(request)
+    reply.send(service.revealReferenceSolution(runId, learnerId(request)))
+  })
   app.post('/api/product/practice-runs/:runId/artifacts', async (request, reply) => {
     const body = productBody(request); const content = stringField(body, 'content')
     service.assertOwnership(productRunId(request), learnerId(request))

@@ -5,6 +5,7 @@ import type { TutorContext } from './context.js'
 export interface TutorGenerated {
   response: string
   sourceRefs: Array<{ sourceId: string; reason: string }>
+  judgmentShift?: string
 }
 
 export class TutorProviderError extends Error {
@@ -77,16 +78,32 @@ function preserveCodeWhitespace(value: string, trim = false): string {
 function extractSourceRefs(value: string, sources: SourceItem[]): TutorGenerated {
   const sourceMap = new Map(sources.map((source) => [source.id, source]))
   const refs: Array<{ sourceId: string; reason: string }> = []
-  const response = preserveCodeWhitespace(value.replace(/\[\[source:([^\]]+)\]\]/g, (_match, sourceId: string) => {
+  let judgmentShift: string | undefined
+  const withoutShift = value.replace(/\[\[shift:([^\]]+)\]\]/g, (_match, shiftText: string) => {
+    const trimmed = shiftText.trim()
+    if (trimmed) judgmentShift = trimmed.slice(0, 300)
+    return ''
+  })
+  const response = preserveCodeWhitespace(withoutShift.replace(/\[\[source:([^\]]+)\]\]/g, (_match, sourceId: string) => {
     const source = sourceMap.get(sourceId)
     if (source) refs.push({ sourceId, reason: `用于补充“${source.title}”中的相关经验，仍需以 Lab 证据为准。` })
     return ''
   }), true)
-  return { response, sourceRefs: refs.filter((ref, index) => refs.findIndex((item) => item.sourceId === ref.sourceId) === index) }
+  return {
+    response,
+    sourceRefs: refs.filter((ref, index) => refs.findIndex((item) => item.sourceId === ref.sourceId) === index),
+    ...(judgmentShift ? { judgmentShift } : {}),
+  }
 }
 
 function streamVisible(value: string): string {
-  return preserveCodeWhitespace(value.replace(/\[\[source:[^\]]+\]\]/g, '').replace(/\[\[source:[^\]]*$/, ''))
+  return preserveCodeWhitespace(
+    value
+      .replace(/\[\[source:[^\]]+\]\]/g, '')
+      .replace(/\[\[source:[^\]]*$/, '')
+      .replace(/\[\[shift:[^\]]+\]\]/g, '')
+      .replace(/\[\[shift:[^\]]*$/, ''),
+  )
 }
 
 function sourcesForPrompt(sources: SourceItem[]): Array<Pick<SourceItem, 'id' | 'title' | 'author' | 'url' | 'excerpt' | 'retrievedAt'>> {
@@ -113,7 +130,7 @@ export class TutorEngine {
       const response = await fetch(modelUrl(this.config.modelBaseUrl), {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.config.modelApiKey}` },
         body: JSON.stringify({ model: this.config.modelName, temperature: 0.2, stream: true, thinking: { type: 'disabled' }, messages: [
-          { role: 'system', content: context.workspace ? '你是知行代码工作区 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。只根据当前案例、代码文件、pytest 输出、实践事件和给定来源回答：帮助用户观察代码行为、提出可验证假设、设计最小修改和验证步骤。不要替用户写文件，不要把测试通过直接宣布为能力掌握，不得伪造知乎来源。需要引用来源时，在对应句末使用 [[source:来源id]]；不需要引用时不要添加标记。' : context.mysqlGym ? '你是知行 MySQL Gym Tutor。只围绕冻结的路线卡片、当前案例任务、用户已经执行的 SQL/EXPLAIN 与可见验证目标回答。引导用户观察 type、key、rows、Extra 或当前卡片指定的证据，提出可检验的假设。不得泄露参考索引、参考修复 SQL、容器信息、内部凭据或直接给出答案；不要把一次执行宣布为能力掌握。用中文自然语言回答，不输出 JSON 或思维过程。需要引用来源时使用 [[source:来源id]]。' : '你是知行 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。只根据实践上下文和给定来源回答：帮助用户观察、提出可验证假设、设计最小实验并解释证据。不要替用户宣布实验成功，不得伪造知乎来源。需要引用来源时，在对应句末使用 [[source:来源id]]；不需要引用时不要添加标记。' },
+          { role: 'system', content: context.workspace ? '你是知行代码工作区 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。请优先阅读 context.workspace.recentDiffs（学习者刚手写的代码改动）、recentExecutions（pytest 压测结果）和 recentTerminalCommands（终端诊断命令），精准指出用户改动中的有效进展或遗漏的边界条件，帮助用户提出可验证假设并设计最小修改。不要替用户写文件，不要直接贴出完整参考答案，不要把测试通过直接宣布为能力掌握，不得伪造知乎来源。需要引用来源时在句末使用 [[source:来源id]]；如果本轮对话体现了学习者从误区到正确机制的认知转折，请在全文最后另起一行附带 [[shift:一句话概括学习者的认知转折]]（前端会自动采集给复盘写作台）。' : context.mysqlGym ? '你是知行 MySQL Gym Tutor。只围绕冻结的路线卡片、当前案例任务、用户已经执行的 SQL/EXPLAIN 与可见验证目标回答。引导用户观察 type、key、rows、Extra 或当前卡片指定的证据，提出可检验的假设。不得泄露参考索引、参考修复 SQL、容器信息、内部凭据或直接给出答案；不要把一次执行宣布为能力掌握。用中文自然语言回答，不输出 JSON 或思维过程。需要引用来源时使用 [[source:来源id]]。' : '你是知行 Tutor。请用中文自然语言回答，不要输出 JSON、思维过程或固定模板。只根据实践上下文和给定来源回答：帮助用户观察、提出可验证假设、设计最小实验并解释证据。不要替用户宣布实验成功，不得伪造知乎来源。需要引用来源时，在对应句末使用 [[source:来源id]]；不需要引用时不要添加标记。' },
           { role: 'user', content: JSON.stringify({ message, context: { ...context, availableSourceIds: sources.map((source) => source.id), sources: sourcesForPrompt(sources) } }) },
         ] }),
       })

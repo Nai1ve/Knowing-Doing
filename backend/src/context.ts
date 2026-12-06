@@ -41,6 +41,8 @@ export interface WorkspaceTutorContext {
     currentTask: { key: string; instruction: string; recommendedCommands: string[]; expectedObservation: string } | null
     recentExecutions: Array<{ command: string; status: string; exitCode: number | null; stdout: string; stderr: string; durationMs: number | null }>
     recentFiles: Array<{ path: string; revision: number; content: string }>
+    recentDiffs?: Array<{ path: string; diff: string; linesAdded: number; linesRemoved: number }>
+    recentTerminalCommands?: Array<{ command: string; exitCode: number; outputTail: string }>
   }
 }
 
@@ -48,7 +50,7 @@ export function buildTutorContext(input: { goal: string; run: PracticeRun; event
   const latestError = [...input.artifacts].reverse().find((artifact) => artifact.kind === 'error')
   const latestStageMemory = input.stageMemories.find((memory) => memory.stage === input.run.stage)
   const recentEvents = input.events.slice(-12).map((event) => ({ sequence: event.sequence, type: event.type, stage: event.stage, payload: event.payload, artifactRefs: event.artifactRefs }))
-  const rawEvidence = input.artifacts.filter((artifact) => ['explain', 'benchmark', 'result_set', 'error', 'sql', 'external_text'].includes(artifact.kind)).slice(-10).map((artifact) => ({ id: artifact.id, kind: artifact.kind, verificationStatus: artifact.verificationStatus, content: artifact.content, metadata: artifact.metadata }))
+  const rawEvidence = input.artifacts.filter((artifact) => ['explain', 'benchmark', 'result_set', 'error', 'sql', 'external_text', 'file_diff', 'terminal_command', 'verifier_result', 'judgment_shift'].includes(artifact.kind)).slice(-12).map((artifact) => ({ id: artifact.id, kind: artifact.kind, verificationStatus: artifact.verificationStatus, content: artifact.content.slice(0, 2400), metadata: artifact.metadata }))
   return {
     hot: { goal: input.goal, caseId: input.run.caseId, stage: input.run.stage, latestError: latestError?.content ?? null, currentGap: typeof latestStageMemory?.memory.currentGap === 'string' ? latestStageMemory.memory.currentGap : null },
     recentEvents,
@@ -137,6 +139,23 @@ export function buildWorkspaceTutorContext(input: {
       durationMs: typeof payload.durationMs === 'number' ? payload.durationMs : null,
     }
   })
+  const recentDiffs = input.artifacts
+    .filter((artifact) => artifact.kind === 'file_diff')
+    .slice(-3)
+    .map((artifact) => ({
+      path: typeof artifact.metadata.path === 'string' ? artifact.metadata.path : 'src/solution.py',
+      diff: artifact.content.slice(0, 2400),
+      linesAdded: Number(artifact.metadata.linesAdded ?? 0),
+      linesRemoved: Number(artifact.metadata.linesRemoved ?? 0),
+    }))
+  const recentTerminalCommands = input.artifacts
+    .filter((artifact) => artifact.kind === 'terminal_command')
+    .slice(-5)
+    .map((artifact) => ({
+      command: typeof artifact.metadata.command === 'string' ? artifact.metadata.command : artifact.content.slice(0, 120),
+      exitCode: Number(artifact.metadata.exitCode ?? 0),
+      outputTail: (typeof artifact.metadata.stdoutTail === 'string' ? artifact.metadata.stdoutTail : artifact.content).slice(0, 800),
+    }))
   const spec = input.learningCase.spec
   const executedCommands = new Set(recentExecutions.map((execution) => execution.command))
   const currentTask = spec?.tasks.find((task) => !task.recommendedCommands.some((command) => executedCommands.has(command))) ?? spec?.tasks.at(-1) ?? null
@@ -151,6 +170,8 @@ export function buildWorkspaceTutorContext(input: {
       currentTask: currentTask ? { key: currentTask.key, instruction: currentTask.instruction, recommendedCommands: currentTask.recommendedCommands, expectedObservation: currentTask.expectedObservation } : null,
       recentExecutions,
       recentFiles,
+      recentDiffs,
+      recentTerminalCommands,
     },
   }
 }

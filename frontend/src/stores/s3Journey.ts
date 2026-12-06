@@ -84,6 +84,7 @@ interface PersistedS3State {
   lastPracticeRunId: string | null
   lastWorkspaceRunId: string | null
   activeJob: S3JobKey
+  recommendedRuneId: string | null
   verifiedRunes: string[]
   guidedRunes: string[]
   mockLitRunes: string[]
@@ -112,6 +113,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   const lastPracticeRunId = ref<string | null>(initial.lastPracticeRunId ?? null)
   const lastWorkspaceRunId = ref<string | null>(initial.lastWorkspaceRunId ?? null)
   const activeJob = ref<S3JobKey>(initial.activeJob ?? 'software')
+  const recommendedRuneId = ref<string | null>(initial.recommendedRuneId ?? null)
   const verifiedRunes = ref<string[]>(Array.isArray(initial.verifiedRunes) ? initial.verifiedRunes : [])
   const guidedRunes = ref<string[]>(Array.isArray(initial.guidedRunes) ? initial.guidedRunes : [])
   const mockLitRunes = ref<string[]>(Array.isArray(initial.mockLitRunes) ? initial.mockLitRunes : [])
@@ -131,6 +133,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
         lastPracticeRunId: lastPracticeRunId.value,
         lastWorkspaceRunId: lastWorkspaceRunId.value,
         activeJob: activeJob.value,
+        recommendedRuneId: recommendedRuneId.value,
         verifiedRunes: verifiedRunes.value,
         guidedRunes: guidedRunes.value,
         mockLitRunes: mockLitRunes.value,
@@ -173,6 +176,11 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
 
   function setActiveJob(job: S3JobKey) {
     activeJob.value = job
+    persist()
+  }
+
+  function setRecommendedRune(runeId: string | null) {
+    recommendedRuneId.value = runeId
     persist()
   }
 
@@ -252,6 +260,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     verifiedRunes.value = []
     guidedRunes.value = []
     mockLitRunes.value = []
+    recommendedRuneId.value = null
     reflections.value = []
     persist()
   }
@@ -265,6 +274,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     lastPracticeRunId,
     lastWorkspaceRunId,
     activeJob,
+    recommendedRuneId,
     verifiedRunes,
     guidedRunes,
     mockLitRunes,
@@ -275,6 +285,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     setLabStage,
     selectScenarioAndEnterWorkbench,
     setActiveJob,
+    setRecommendedRune,
     markUsedReferenceSolution,
     recordRun,
     toggleMockRune,

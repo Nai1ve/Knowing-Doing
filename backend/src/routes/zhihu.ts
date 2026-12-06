@@ -3,8 +3,10 @@ import type { FastifyInstance } from 'fastify'
 import type { CaseWorkspaceService } from '../case-workspace-service.js'
 import { LabError } from '../errors.js'
 import { createFastifySseWriter } from '../llm/sse.js'
+import { KnowledgeCardRepository } from '../planning/knowledge-card-repository.js'
 import type { ProductRepository } from '../product-repository.js'
 import { ZhihuOpenApiClient, ZhihuOpenApiError } from '../zhihu-openapi.js'
+import { ZhihuDynamicSandboxService, type DynamicSandboxArticleInput } from '../zhihu-dynamic-sandbox.js'
 import {
   buildZhihuShowcaseCase,
   getZhihuShowcaseScenario,
@@ -267,6 +269,41 @@ export function registerZhihuProductRoutes(
     })
   })
 
+  if (repository && caseWorkspaceService) {
+    const dynamicSandbox = new ZhihuDynamicSandboxService(repository, caseWorkspaceService, zhihu, modelConfig)
+    app.post('/api/product/zhihu/sandbox/launch-stream', async (request, reply) => {
+      const id = learnerId(request)
+      const body = productBody(request)
+      const query = stringField(body, 'query')
+      const forceDynamic = Boolean(body.forceDynamic)
+      const rawArticles = Array.isArray(body.articles) ? (body.articles as DynamicSandboxArticleInput[]) : []
+      const writer = createFastifySseWriter(reply)
+      try {
+        const result = await dynamicSandbox.launch(
+          id,
+          { query, articles: rawArticles, forceDynamic },
+          (phase) => writer.phase({ phase: phase.phase, label: phase.label, progress: phase.progress }),
+        )
+        writer.completed({
+          track: result.track,
+          scenario: result.scenario,
+          caseId: result.caseId,
+          workspaceRunId: result.workspaceRunId,
+          workspace: result.workspace,
+          preflightMs: result.preflightMs ?? null,
+        })
+      } catch (error) {
+        writer.failed({
+          code: 'dynamic_sandbox_failed',
+          message: error instanceof Error ? error.message : '动态沙箱构建失败',
+          retryable: true,
+        })
+      } finally {
+        writer.close()
+      }
+    })
+  }
+
   if (repository) {
     const assertPracticeOwner = (runId: string, learner: string) => {
       const run = repository.getPracticeRun(runId)
@@ -276,10 +313,13 @@ export function registerZhihuProductRoutes(
       return run
     }
 
+    const knowledgeCardsRepo = new KnowledgeCardRepository(repository.db)
+
     app.get('/api/product/practice-runs/:runId/s3-journey', async (request, reply) => {
       const { runId } = request.params as { runId: string }
+      const query = request.query as { scenarioTitle?: string }
       const id = learnerId(request)
-      assertPracticeOwner(runId, id)
+      const run = assertPracticeOwner(runId, id)
       const artifacts = repository.listArtifacts(runId)
       const fileDiffs = artifacts
         .filter((item) => item.kind === 'file_diff')
@@ -289,6 +329,15 @@ export function registerZhihuProductRoutes(
           diff: item.content,
           linesAdded: Number(item.metadata.linesAdded ?? 0),
           linesRemoved: Number(item.metadata.linesRemoved ?? 0),
+          createdAt: item.createdAt,
+        }))
+      const terminalCommands = artifacts
+        .filter((item) => item.kind === 'terminal_command')
+        .map((item) => ({
+          id: item.id,
+          command: typeof item.metadata.command === 'string' ? item.metadata.command : item.content.slice(0, 120),
+          exitCode: Number(item.metadata.exitCode ?? 0),
+          outputTail: (typeof item.metadata.stdoutTail === 'string' ? item.metadata.stdoutTail : item.content).slice(0, 600),
           createdAt: item.createdAt,
         }))
       const verifications = artifacts
@@ -306,12 +355,35 @@ export function registerZhihuProductRoutes(
           content: item.content,
           createdAt: item.createdAt,
         }))
+      const judgmentShifts = artifacts
+        .filter((item) => item.kind === 'judgment_shift')
+        .map((item) => ({
+          id: item.id,
+          content: item.content,
+          createdAt: item.createdAt,
+        }))
+      const searchHint = query.scenarioTitle?.trim() || run.caseId || '缓存 索引 并发'
+      let knowledgeCards: Array<{ id: string; bookTitle: string; chapterPath: string; title: string; summary: string }> = []
+      try {
+        knowledgeCards = knowledgeCardsRepo.search(searchHint, { limit: 3 }).map((hit) => ({
+          id: hit.card.id,
+          bookTitle: hit.card.bookTitle,
+          chapterPath: hit.card.chapterPath,
+          title: hit.card.title,
+          summary: hit.card.summary,
+        }))
+      } catch {
+        knowledgeCards = []
+      }
       const tutorTurnsCount = repository.listTutorTurns(runId).length
       reply.send({
         practiceRunId: runId,
         fileDiffs: fileDiffs.slice(-5),
+        terminalCommands: terminalCommands.slice(-8),
         verifications: verifications.slice(-10),
         reflections: reflections.slice(-10),
+        judgmentShifts: judgmentShifts.slice(-6),
+        knowledgeCards,
         tutorTurnsCount,
       })
     })
@@ -349,31 +421,55 @@ export function registerZhihuProductRoutes(
       const zhihuSourceUrl = optionalString(body, 'zhihuSourceUrl') ?? ''
       const honestyStatus = optionalString(body, 'honestyStatus') ?? 'independent_verified'
       const runsSummary = optionalString(body, 'runsSummary') ?? ''
+      const selectedIds = Array.isArray(body.selectedEvidenceIds)
+        ? new Set(body.selectedEvidenceIds.filter((v): v is string => typeof v === 'string'))
+        : null
 
       const artifacts = repository.listArtifacts(runId)
-      const latestDiff = [...artifacts].reverse().find((item) => item.kind === 'file_diff')
-      const reflections = artifacts
-        .filter((item) => item.kind === 'external_text' && item.sourceKind === 'user')
-        .map((item) => item.content)
+      const filterSelected = <T extends { id: string }>(items: T[]) =>
+        selectedIds && selectedIds.size > 0 ? items.filter((item) => selectedIds.has(item.id)) : items
+
+      const filteredDiffs = filterSelected(artifacts.filter((item) => item.kind === 'file_diff'))
+      const latestDiff = filteredDiffs.at(-1)
+      const reflections = filterSelected(artifacts.filter((item) => item.kind === 'external_text' && item.sourceKind === 'user')).map(
+        (item) => item.content,
+      )
+      const judgmentShifts = filterSelected(artifacts.filter((item) => item.kind === 'judgment_shift')).map((item) => item.content)
+      const terminalCommands = filterSelected(artifacts.filter((item) => item.kind === 'terminal_command'))
+        .slice(-5)
+        .map((item) => `${String(item.metadata.command ?? '')} (exit=${Number(item.metadata.exitCode ?? 0)})`)
+      let matchedBooks: Array<{ bookTitle: string; title: string; summary: string }> = []
+      try {
+        matchedBooks = knowledgeCardsRepo.search(scenarioTitle, { limit: 2 }).map((hit) => ({
+          bookTitle: hit.card.bookTitle,
+          title: hit.card.title,
+          summary: hit.card.summary,
+        }))
+      } catch {
+        matchedBooks = []
+      }
 
       const writer = createFastifySseWriter(reply)
       const buildFallbackMarkdown = () => {
         const diffExcerpt = latestDiff ? `\n\n关键手写改动（\`${String(latestDiff.metadata.path ?? 'src')}\`）：新增 ${Number(latestDiff.metadata.linesAdded ?? 0)} 行，删除 ${Number(latestDiff.metadata.linesRemoved ?? 0)} 行 [diff]。` : ''
         const reflectionExcerpt = reflections.length ? `\n\n本次亲手排查后的核心感悟：「${reflections[reflections.length - 1]}」 [感悟]。` : ''
+        const shiftExcerpt = judgmentShifts.length ? `\n\n排查中的关键认知转折：${judgmentShifts[judgmentShifts.length - 1]}。` : ''
+        const bookExcerpt = matchedBooks.length ? `\n\n对照《${matchedBooks[0].bookTitle}》中的「${matchedBooks[0].title}」原理，工程本质在于用确定性约束替代侥幸心理。` : ''
         return [
           `## 1. 为什么背过八股，还是踩了「${scenarioTitle}」的坑？`,
           `在真实沙箱复现中，常规写法在边界/高并发窗口期直接暴露故障。实测记录：${runsSummary || '初始基线断言失败，触发线上典型故障'} [1]。`,
           `## 2. 核心代码修复与真实沙箱验证`,
-          `结合知乎社区一线实践《${zhihuSourceTitle}》 [zhihu]，完成核心边界修复并重跑测试通过（诚实状态：${honestyStatus}）。${diffExcerpt}`,
+          `结合知乎社区一线实践《${zhihuSourceTitle}》 [zhihu]，完成核心边界修复并重跑测试通过（诚实状态：${honestyStatus}）。${diffExcerpt}${shiftExcerpt}`,
           `## 3. 工程边界复盘与可迁移方法`,
-          `计算机八股本质上是前人线上故障后的最优工程解。只有亲手复现失败、看到真实指标收敛，才能真正内化。${reflectionExcerpt}`,
+          `计算机八股本质上是前人线上故障后的最优工程解。只有亲手复现失败、看到真实指标收敛，才能真正内化。${reflectionExcerpt}${bookExcerpt}`,
         ].join('\n\n')
       }
 
       try {
-        writer.phase({ phase: 'collect_runs', label: '读取第一幕真实沙箱压测与断言记录', progress: 0.2 })
-        writer.phase({ phase: 'collect_diff', label: latestDiff ? `提取真实代码 Diff (${String(latestDiff.metadata.path ?? '')})` : '整理代码修复上下文', progress: 0.45 })
-        writer.phase({ phase: 'collect_reflection', label: reflections.length ? `融合 ${reflections.length} 条用户破局感悟与知乎原帖` : '融合知乎原帖出处', progress: 0.65 })
+        writer.phase({ phase: 'collect_runs', label: '核对勾选的第一幕真实沙箱压测与断言记录', progress: 0.2 })
+        writer.phase({ phase: 'collect_diff', label: latestDiff ? `提取已勾选真实代码 Diff (${String(latestDiff.metadata.path ?? '')})` : '整理代码修复上下文', progress: 0.42 })
+        writer.phase({ phase: 'collect_books', label: matchedBooks.length ? `关联权威书籍知识卡《${matchedBooks[0].bookTitle}》` : '整理工程原理依据', progress: 0.6 })
+        writer.phase({ phase: 'collect_reflection', label: reflections.length || judgmentShifts.length ? `融合 ${reflections.length} 条破局感悟与 ${judgmentShifts.length} 条认知转折` : '融合知乎原帖出处', progress: 0.75 })
 
         if (!modelConfig?.modelBaseUrl || !modelConfig?.modelApiKey) {
           const fallback = buildFallbackMarkdown()
@@ -419,7 +515,10 @@ export function registerZhihuProductRoutes(
                     runsSummary,
                     zhihuSource: { title: zhihuSourceTitle, url: zhihuSourceUrl },
                     realCodeDiff: latestDiff ? latestDiff.content.slice(0, 1800) : null,
+                    terminalCommands,
+                    judgmentShifts: judgmentShifts.slice(-3),
                     learnerReflections: reflections.slice(-3),
+                    authoritativeKnowledgeCards: matchedBooks,
                   }),
                 },
               ],
@@ -482,10 +581,42 @@ export function registerZhihuProductRoutes(
       assertPracticeOwner(runId, id)
       const body = productBody(request)
       const content = stringField(body, 'content').slice(0, 3000)
-      const mode = optionalString(body, 'mode') === 'humanize' ? 'humanize' : 'block'
+      const rawMode = optionalString(body, 'mode') ?? 'block'
+      const mode = ['humanize', 'deepen_principle', 'add_evidence', 'concise', 'block'].includes(rawMode) ? rawMode : 'block'
+      const scenarioTitle = optionalString(body, 'scenarioTitle') ?? ''
+
+      const artifacts = repository.listArtifacts(runId)
+      const latestDiff = [...artifacts].reverse().find((a) => a.kind === 'file_diff')
+      const recentCmds = artifacts
+        .filter((a) => a.kind === 'terminal_command')
+        .slice(-3)
+        .map((a) => String(a.metadata.command ?? ''))
+      let bookRef = ''
+      if (mode === 'deepen_principle') {
+        try {
+          const cards = knowledgeCardsRepo.search(scenarioTitle || content.slice(0, 80), { limit: 2 })
+          bookRef = cards.map((c) => `《${c.card.bookTitle}》${c.card.chapterPath}「${c.card.title}」：${c.card.summary}`).join('\n')
+        } catch {
+          bookRef = ''
+        }
+      }
 
       if (!modelConfig?.modelBaseUrl || !modelConfig?.modelApiKey) {
-        return reply.send({ rewritten: content.replace(/综上所述[，,]?/g, '').replace(/值得注意的是[，,]?/g, ''), provider: 'fallback' })
+        const cleaned = content.replace(/综上所述[，,]?/g, '').replace(/值得注意的是[，,]?/g, '')
+        return reply.send({ rewritten: bookRef ? `${cleaned}\n\n（底层原理补充：${bookRef.slice(0, 140)}）` : cleaned, provider: 'fallback' })
+      }
+
+      const modePrompts: Record<string, string> = {
+        humanize:
+          '你是资深知乎技术专栏编辑。请去除这段技术复盘的 AI 腔和空话（禁绝“综上所述/值得注意的是/赋能/总而言之”），改成简洁克制的一线工程师口吻。原样保留所有 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 标记，绝不编造新数字。只返回改写后的正文。',
+        deepen_principle:
+          '你是计算机系统架构专家。请结合提供的权威书籍知识卡，为这段文字补充底层计算机原理与机制剖析（不超过 180 字新增），保持一线工程师简洁文风，原样保留所有 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 标记。只返回改写后的段落。',
+        add_evidence:
+          '你是硬核技术专栏编辑。请把提供的真实代码 Diff 与终端实测命令自然融入这段文字，用具体事实替代泛泛而谈，原样保留 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 标记，绝不编造未出现的数据。只返回改写后的段落。',
+        concise:
+          '你是极致精炼的技术编辑。请删去这段文字中的冗余铺垫与重复描述，保留核心因果、实测数字与 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 标记，将字数压缩约 30%。只返回精简后的段落。',
+        block:
+          '你是资深技术编辑。请把这段文字改写得更精准紧凑，突出因果逻辑与工程取舍，原样保留所有 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 引用标记。只返回改写后的段落。',
       }
 
       const controller = new AbortController()
@@ -505,14 +636,16 @@ export function registerZhihuProductRoutes(
             stream: false,
             thinking: { type: 'disabled' },
             messages: [
+              { role: 'system', content: modePrompts[mode] ?? modePrompts.block },
               {
-                role: 'system',
-                content:
-                  mode === 'humanize'
-                    ? '你是资深知乎技术专栏编辑。请去除这段技术复盘的 AI 腔和空话，改成简洁、克制、干货密集的一线工程师口吻。必须原样保留所有 `[1]`、`[2]`、`[diff]`、`[感悟]`、`[zhihu]` 引用标记，不要新增任何未出现的数字。只返回改写后的正文。'
-                    : '你是资深技术编辑。请把这段文字改写得更精准紧凑，突出因果逻辑与工程取舍，必须原样保留所有 `[1]`、`[diff]`、`[感悟]`、`[zhihu]` 引用标记。只返回改写后的段落。',
+                role: 'user',
+                content: JSON.stringify({
+                  paragraph: content,
+                  ...(bookRef ? { authoritativeBookCards: bookRef } : {}),
+                  ...(mode === 'add_evidence' && latestDiff ? { realCodeDiff: latestDiff.content.slice(0, 1200) } : {}),
+                  ...(mode === 'add_evidence' && recentCmds.length ? { recentTerminalCommands: recentCmds } : {}),
+                }),
               },
-              { role: 'user', content },
             ],
           }),
         })

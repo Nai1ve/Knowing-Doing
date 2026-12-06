@@ -272,6 +272,9 @@ watch([() => s3.activeJob, () => s3.verifiedRunes, () => s3.guidedRunes, () => s
 })
 
 onMounted(() => {
+  if (s3.recommendedRuneId && allNodes.value.some((n) => n.id === s3.recommendedRuneId)) {
+    selectedRuneId.value = s3.recommendedRuneId
+  }
   scheduleRedraw()
   if (typeof ResizeObserver !== 'undefined' && stageRef.value) {
     resizeObserver = new ResizeObserver(() => scheduleRedraw())
@@ -393,12 +396,17 @@ onBeforeUnmount(() => {
                 :key="node.id"
                 type="button"
                 class="rune-node"
-                :class="[`tier-${node.tier}`, `state-${getRuneState(node)}`, { selected: selectedRuneId === node.id }]"
+                :class="[
+                  `tier-${node.tier}`,
+                  `state-${getRuneState(node)}`,
+                  { selected: selectedRuneId === node.id, recommended: s3.recommendedRuneId === node.id },
+                ]"
                 :data-rune-id="node.id"
                 @click="selectedRuneId = node.id"
               >
                 <div class="rune-slot" :data-rune-slot="node.id">
-                  <span v-if="node.tier === 'boss'" class="rune-tier-tag">一觉 BOSS</span>
+                  <span v-if="s3.recommendedRuneId === node.id" class="rune-recommend-tag">🎯 测评推荐</span>
+                  <span v-else-if="node.tier === 'boss'" class="rune-tier-tag">一觉 BOSS</span>
                   <span v-else-if="node.tier === 'ultimate'" class="rune-tier-tag">★ 二觉终极</span>
                   <span aria-hidden="true">{{ node.icon }}</span>
                   <span class="rune-lv-badge">{{ lvBadgeText(getRuneState(node)) }}</span>
@@ -913,5 +921,28 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.rune-node.recommended .rune-slot {
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 0 22px rgba(245, 158, 11, 0.72);
+  border-color: #fbbf24;
+  animation: recommendedPulse 1.8s infinite ease-in-out;
+}
+.rune-recommend-tag {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.45);
+}
+@keyframes recommendedPulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.48), 0 0 18px rgba(245, 158, 11, 0.65); }
+  50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25), 0 0 28px rgba(245, 158, 11, 0.92); }
 }
 </style>

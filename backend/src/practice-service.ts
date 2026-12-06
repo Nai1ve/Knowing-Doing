@@ -324,6 +324,31 @@ export class PracticeService {
       const generatedResponse = await this.tutor.generate(run, context, input.message, sources, async (delta) => { await emit?.({ type: 'answer_delta', invocationId: invocation.id, delta }) })
       const tutor = tutorResponseFromGenerated(run, context, generatedResponse, sources, retrievalResult.status)
       const assistantArtifact = this.repository.createArtifact({ learnerId: run.learnerId, practiceRunId: input.runId, kind: 'tutor_reply', sourceKind: 'tutor', verificationStatus: 'model_generated', content: tutor.response, metadata: { intent: tutor.intent, sourceRefs: tutor.sourceRefs, invocationId: invocation.id } })
+      if (generatedResponse.judgmentShift) {
+        this.repository.createArtifact({
+          learnerId: run.learnerId,
+          practiceRunId: input.runId,
+          kind: 'judgment_shift',
+          sourceKind: 'tutor',
+          verificationStatus: 'model_generated',
+          content: generatedResponse.judgmentShift,
+          metadata: { stage: run.stage, invocationId: invocation.id },
+        })
+      } else if (
+        run.practiceKind === 'code_workspace' &&
+        input.message.trim().length >= 16 &&
+        contextSnapshot.artifacts.some((a) => a.kind === 'file_diff' || a.kind === 'verifier_result')
+      ) {
+        this.repository.createArtifact({
+          learnerId: run.learnerId,
+          practiceRunId: input.runId,
+          kind: 'judgment_shift',
+          sourceKind: 'tutor',
+          verificationStatus: 'model_generated',
+          content: `排查追问：「${input.message.trim().slice(0, 90)}」→ 聚焦 ${tutor.nextQuestion.slice(0, 80)}`,
+          metadata: { stage: run.stage, invocationId: invocation.id, inferred: true },
+        })
+      }
       this.repository.appendEvent({ learnerId: run.learnerId, practiceRunId: input.runId, actor: 'tutor', type: 'tutor_reply', stage: run.stage, payload: { ...tutor, provider: 'model' }, artifactRefs: [assistantArtifact.id] })
       this.repository.saveTutorTurn({ practiceRunId: input.runId, userArtifactId: userArtifact.id, assistantArtifactId: assistantArtifact.id, mode: tutor.intent, provider: 'model', sourceStatus: tutor.sourceStatus })
       const decision = decideAfterMessage(run, contextSnapshot.events)
@@ -353,6 +378,45 @@ export class PracticeService {
     if (invocation.practiceRunId !== runId) throw new LabError('not_found', 'Tutor 调用不存在', 404)
     const message = this.repository.getArtifact(invocation.userArtifactId).content
     return this.streamTutor({ runId, message, clientRequestId: randomUUID() }, emit)
+  }
+
+  revealReferenceSolution(runId: string, learnerId: string): { solutionRevealed: boolean; summary: string; files: Array<{ path: string; content: string }> } {
+    this.assertOwnership(runId, learnerId)
+    const run = this.run(runId)
+    let refFiles: Array<{ path: string; content: string }> = []
+    if (run.learningCaseId) {
+      const row = this.repository.db
+        .prepare('SELECT reference_solution_json FROM learning_cases WHERE id = ? AND learner_id = ? LIMIT 1')
+        .get(run.learningCaseId, learnerId) as { reference_solution_json: string | null } | undefined
+      if (row?.reference_solution_json) {
+        try {
+          const parsed = JSON.parse(row.reference_solution_json) as { files?: Array<{ path: string; content: string }> }
+          if (Array.isArray(parsed.files)) refFiles = parsed.files
+        } catch {
+          refFiles = []
+        }
+      }
+    }
+    this.repository.upsertStageMemory({
+      practiceRunId: runId,
+      stage: run.stage,
+      memory: { solutionRevealed: true, revealedAt: new Date().toISOString() },
+      sourceEventRefs: [],
+    })
+    this.repository.createArtifact({
+      learnerId,
+      practiceRunId: runId,
+      kind: 'external_text',
+      sourceKind: 'system',
+      verificationStatus: 'not_applicable',
+      content: '学习者已解锁并查看参考解法（后续通过验证诚实记为 guided_completed）。',
+      metadata: { stage: run.stage, solutionRevealed: true },
+    })
+    return {
+      solutionRevealed: true,
+      summary: '参考解法已解锁',
+      files: refFiles,
+    }
   }
 
   getTutorInvocation(runId: string, invocationId: string): TutorInvocation {

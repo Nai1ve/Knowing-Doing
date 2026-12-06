@@ -216,13 +216,17 @@ export async function streamZhidaAnswer(
 export interface S3JourneyArtifactResponse {
   practiceRunId: string
   fileDiffs: Array<{ id: string; path: string; diff: string; linesAdded: number; linesRemoved: number; createdAt: string }>
+  terminalCommands?: Array<{ id: string; command: string; exitCode: number; outputTail: string; createdAt: string }>
   verifications: Array<{ id: string; passed: boolean; content: string; createdAt: string }>
   reflections: Array<{ id: string; content: string; createdAt: string }>
+  judgmentShifts?: Array<{ id: string; content: string; createdAt: string }>
+  knowledgeCards?: Array<{ id: string; bookTitle: string; chapterPath: string; title: string; summary: string }>
   tutorTurnsCount: number
 }
 
-export function getS3PracticeJourney(runId: string): Promise<S3JourneyArtifactResponse> {
-  return request<S3JourneyArtifactResponse>(`/product/practice-runs/${encodeURIComponent(runId)}/s3-journey`)
+export function getS3PracticeJourney(runId: string, scenarioTitle?: string): Promise<S3JourneyArtifactResponse> {
+  const qs = scenarioTitle ? `?scenarioTitle=${encodeURIComponent(scenarioTitle)}` : ''
+  return request<S3JourneyArtifactResponse>(`/product/practice-runs/${encodeURIComponent(runId)}/s3-journey${qs}`)
 }
 
 export function saveS3Reflection(
@@ -236,15 +240,94 @@ export function saveS3Reflection(
   })
 }
 
+export type S3WritingRewriteMode = 'block' | 'humanize' | 'deepen_principle' | 'add_evidence' | 'concise'
+
 export function rewriteS3WritingContent(
   runId: string,
   content: string,
-  mode: 'block' | 'humanize' = 'block',
+  mode: S3WritingRewriteMode = 'block',
+  extra?: { scenarioTitle?: string; selectedEvidenceIds?: string[] },
 ): Promise<{ rewritten: string; provider: string }> {
   return request(`/product/practice-runs/${encodeURIComponent(runId)}/s3-writing/rewrite`, {
     method: 'POST',
-    body: JSON.stringify({ content, mode }),
+    body: JSON.stringify({ content, mode, ...(extra ?? {}) }),
   })
+}
+
+export interface DynamicSandboxLaunchResult {
+  track: 'archetype_instant' | 'dynamic_generated' | 'dynamic_cached' | 'fallback_archetype'
+  scenario: ZhihuShowcaseScenario
+  caseId: string
+  workspaceRunId: string
+  workspace: import('@/types/product').ProductWorkspaceSummary
+  preflightMs?: number | null
+}
+
+export async function streamLaunchZhihuDynamicSandbox(
+  payload: {
+    query: string
+    articles?: Array<{ id?: string; title: string; author?: string | null; url: string; excerpt: string; voteUpCount?: number }>
+    forceDynamic?: boolean
+  },
+  handlers: {
+    onPhase?: (phase: { phase: string; label: string; progress: number }) => void
+  } = {},
+  signal?: AbortSignal,
+): Promise<DynamicSandboxLaunchResult> {
+  const csrfToken = typeof localStorage === 'undefined' ? null : localStorage.getItem('zhixing.csrf-token')
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    'Content-Type': 'application/json',
+    'X-Learner-Id': learnerId(),
+  }
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+
+  const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? '/api'}/product/zhihu/sandbox/launch-stream`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok || !response.body) {
+    throw new Error(`动态沙箱拉起失败：${response.status}`)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let completedResult: DynamicSandboxLaunchResult | null = null
+
+  const consume = (chunk: string) => {
+    buffer += chunk
+    const parts = buffer.split(/\r?\n\r?\n/)
+    buffer = parts.pop() ?? ''
+    for (const part of parts) {
+      const data = part.split(/\r?\n/).find((line) => line.startsWith('data:'))?.slice(5).trim()
+      if (!data) continue
+      const parsed = JSON.parse(data) as { event?: string; payload?: Record<string, unknown> }
+      if (parsed.event === 'phase' && parsed.payload) {
+        handlers.onPhase?.({
+          phase: String(parsed.payload.phase ?? ''),
+          label: String(parsed.payload.label ?? ''),
+          progress: Number(parsed.payload.progress ?? 0.5),
+        })
+      } else if (parsed.event === 'completed' && parsed.payload) {
+        completedResult = parsed.payload as unknown as DynamicSandboxLaunchResult
+      } else if (parsed.event === 'failed') {
+        throw new Error(typeof parsed.payload?.message === 'string' ? parsed.payload.message : '动态沙箱构建失败')
+      }
+    }
+  }
+
+  while (true) {
+    const result = await reader.read()
+    if (result.done) break
+    consume(decoder.decode(result.value, { stream: true }))
+  }
+  if (buffer.trim()) consume('\n\n')
+  if (!completedResult) throw new Error('动态沙箱流式响应未返回完成结果')
+  return completedResult
 }
 
 export async function streamS3WritingReview(
@@ -255,6 +338,7 @@ export async function streamS3WritingReview(
     zhihuSourceUrl: string
     honestyStatus: string
     runsSummary: string
+    selectedEvidenceIds?: string[]
   },
   onEvent: (event: { event: string; payload: Record<string, unknown> }) => void,
   signal?: AbortSignal,

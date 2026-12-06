@@ -5,6 +5,7 @@ import {
   getZhihuShowcase,
   launchZhihuShowcaseCase,
   saveS3Reflection,
+  type DynamicSandboxLaunchResult,
   type ZhihuShowcaseScenario,
 } from '@/api/zhihuService'
 import {
@@ -20,6 +21,7 @@ import EnvScenarioModal from '@/components/s3/EnvScenarioModal.vue'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from '@/components/s3/BentoTelemetryPanel.vue'
 import LiveSensingTutor from '@/components/s3/LiveSensingTutor.vue'
 import S3InteractiveTerminal from '@/components/s3/S3InteractiveTerminal.vue'
+import CodeHighlightEditor from '@/components/s3/CodeHighlightEditor.vue'
 
 const router = useRouter()
 const s3 = useS3JourneyStore()
@@ -172,19 +174,13 @@ const reflectionSaved = ref(false)
 const zhidaModalRef = ref<InstanceType<typeof ZhidaModal> | null>(null)
 const envModalRef = ref<InstanceType<typeof EnvScenarioModal> | null>(null)
 const tutorRef = ref<InstanceType<typeof LiveSensingTutor> | null>(null)
-const editorTextareaRef = ref<HTMLTextAreaElement | null>(null)
-const gutterRef = ref<HTMLElement | null>(null)
+const codeEditorRef = ref<InstanceType<typeof CodeHighlightEditor> | null>(null)
 
 const activeScenario = computed<ZhihuShowcaseScenario>(
   () => scenarios.value.find((item) => item.scenarioId === s3.activeScenarioId) ?? scenarios.value[0] ?? FALLBACK_SCENARIO,
 )
 
 const visibleArticles = computed(() => activeScenario.value.articles.slice(0, 3))
-
-const lineNumbersText = computed(() => {
-  const count = Math.max(14, editorContent.value.split('\n').length)
-  return Array.from({ length: count }, (_, i) => String(i + 1)).join('\n')
-})
 
 const scenarioContextForZhida = computed(() =>
   visibleArticles.value.map((a) => `《${a.title}》(${a.author}): ${a.excerpt.slice(0, 180)}`).join('\n'),
@@ -259,6 +255,40 @@ async function switchScenario(scenarioId: string) {
   }
 }
 
+async function handleLaunchedDynamicSandbox(payload: DynamicSandboxLaunchResult) {
+  const existingIdx = scenarios.value.findIndex((s) => s.scenarioId === payload.scenario.scenarioId)
+  if (existingIdx >= 0) {
+    scenarios.value.splice(existingIdx, 1, payload.scenario)
+  } else {
+    scenarios.value = [payload.scenario, ...scenarios.value]
+  }
+  s3.setActiveScenario(payload.scenario.scenarioId)
+  s3.setLabStage('workbench')
+  latestTelemetry.value = null
+  latestAssertions.value = []
+  latestTerminalLog.value = ''
+  latestPassedAll.value = false
+  reflectionSaved.value = false
+  errorBanner.value = null
+  workspace.value = payload.workspace
+  const starter =
+    payload.workspace.files.find((f) => f.path === payload.scenario.starterFilePath) ??
+    payload.workspace.files.find((f) => f.path.endsWith('.py') && !f.path.startsWith('tests/')) ??
+    payload.workspace.files[0]
+  if (starter) {
+    selectedFilePath.value = starter.path
+    editorContent.value = starter.content
+  }
+  const trackLabel =
+    payload.track === 'dynamic_generated'
+      ? `⚡ 动态微沙箱已铸造并通过宿主机双阶段预检 (${payload.preflightMs ?? 0}ms)`
+      : payload.track === 'dynamic_cached'
+        ? '⚡ 已秒级恢复缓存的动态微沙箱'
+        : '⚡ 已挂载知乎实时原帖上下文并进入经典沙箱'
+  customWorkspaceTitle.value = trackLabel
+  statusText.value = `${trackLabel} · 点击右侧「运行实测验证」执行 ${verificationCommand.value}`
+}
+
 function selectWorkspaceFile(path: string) {
   const file = workspace.value?.files.find((f) => f.path === path)
   if (!file) return
@@ -268,25 +298,6 @@ function selectWorkspaceFile(path: string) {
 
 function handleEditorInput() {
   tutorRef.value?.onCodeEdited(editorContent.value)
-}
-
-function handleEditorScroll() {
-  if (gutterRef.value && editorTextareaRef.value) {
-    gutterRef.value.scrollTop = editorTextareaRef.value.scrollTop
-  }
-}
-
-function handleEditorKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Tab') return
-  event.preventDefault()
-  const el = editorTextareaRef.value
-  if (!el) return
-  const start = el.selectionStart
-  const end = el.selectionEnd
-  editorContent.value = `${editorContent.value.slice(0, start)}    ${editorContent.value.slice(end)}`
-  requestAnimationFrame(() => {
-    el.selectionStart = el.selectionEnd = start + 4
-  })
 }
 
 async function handleCopyCode() {
@@ -608,7 +619,7 @@ async function handleSaveReflection(content: string) {
 }
 
 function focusEditor() {
-  editorTextareaRef.value?.focus()
+  codeEditorRef.value?.focus()
 }
 
 watch(
@@ -690,7 +701,7 @@ onMounted(async () => {
               💡 先用知乎直答查原理
             </button>
             <button type="button" class="s3-btn s3-btn-pill" @click="envModalRef?.open()">
-              ✨ 换一组知乎文章建题 ({{ scenarios.length }} 场景)
+              🔍 搜知乎问题生成沙箱 / 换案例 ({{ scenarios.length }})
             </button>
           </div>
         </div>
@@ -803,20 +814,13 @@ onMounted(async () => {
                 <button type="button" class="ide-tool-btn" @click="handleCopyCode">复制代码</button>
               </div>
             </div>
-            <div class="ide-body">
-              <div ref="gutterRef" class="line-gutter" aria-hidden="true">{{ lineNumbersText }}</div>
-              <textarea
-                ref="editorTextareaRef"
-                v-model="editorContent"
-                class="code-textarea"
-                spellcheck="false"
-                :disabled="launching"
-                aria-label="实战手写代码编辑器"
-                @input="handleEditorInput"
-                @scroll="handleEditorScroll"
-                @keydown="handleEditorKeydown"
-              />
-            </div>
+            <CodeHighlightEditor
+              ref="codeEditorRef"
+              v-model="editorContent"
+              :readonly="launching"
+              :filename="selectedFilePath"
+              @input="handleEditorInput"
+            />
           </div>
 
           <div class="ide-footer">
@@ -897,6 +901,7 @@ onMounted(async () => {
       :scenarios="scenarios"
       :active-scenario-id="activeScenario.scenarioId"
       @select="switchScenario"
+      @launched-dynamic="handleLaunchedDynamicSandbox"
     />
   </div>
 </template>
