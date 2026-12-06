@@ -1,0 +1,3202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>知行 Knowing-Doing · AI 工程实践与真问题学习平台 (S3 交互演示版)</title>
+  <style>
+    :root {
+      color-scheme: light;
+      /* Midnight Indigo Topbar & Dark IDE */
+      --nav-bg-1: #121738;
+      --nav-bg-2: #1c2454;
+      --ide-bg: #15192c;
+      --ide-bar: #1c2138;
+      --ide-border: #2a3150;
+      --ide-gutter: #667399;
+
+      /* Luminous Lavender-White Canvas & Glass Cards */
+      --canvas: #eef1fb;
+      --canvas-soft: #f5f7fe;
+      --card-bg: rgba(255, 255, 255, 0.90);
+      --card-solid: #ffffff;
+      --card-tint: #f4f6ff;
+      --border-glass: rgba(255, 255, 255, 0.95);
+      --border-soft: #e2e6f5;
+      --border-strong: #cdd4ec;
+
+      /* Typography & Brand Accents */
+      --ink: #161b33;
+      --ink-soft: #3a4263;
+      --muted: #6e7799;
+      --indigo: #4b5dff;
+      --indigo-deep: #3948db;
+      --indigo-soft: #ecefff;
+      --violet: #7b61ff;
+      --emerald: #10b981;
+      --emerald-deep: #059669;
+      --emerald-soft: #e9fbf3;
+      --amber: #f59e0b;
+      --amber-soft: #fff6e6;
+      --coral: #ef4444;
+      --coral-soft: #fef0f0;
+
+      --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --shadow-card: 0 12px 34px rgba(42, 54, 128, 0.07), 0 2px 6px rgba(42, 54, 128, 0.03);
+      --shadow-btn: 0 6px 18px rgba(75, 93, 255, 0.34);
+      --shadow-modal: 0 24px 64px rgba(18, 23, 56, 0.28);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(ellipse 900px 420px at 15% 0%, rgba(114, 134, 255, 0.16), transparent 65%),
+        radial-gradient(ellipse 760px 380px at 88% 8%, rgba(139, 92, 246, 0.14), transparent 65%),
+        var(--canvas);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: var(--card-solid);
+      color: var(--ink);
+      padding: 7px 13px;
+      font-weight: 500;
+      transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .08s ease;
+    }
+    button:hover:not(:disabled) {
+      background: var(--card-tint);
+      border-color: var(--border-strong);
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.52; cursor: not-allowed; }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--indigo);
+      outline-offset: 2px;
+    }
+
+    .btn-pill { border-radius: 999px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #5a6dff 0%, #4353e8 100%);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: var(--shadow-btn);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #4f61fb 0%, #3746d9 100%);
+      border-color: transparent;
+      box-shadow: 0 8px 22px rgba(75, 93, 255, 0.44);
+    }
+    .btn-frost {
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--ink);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 4px 14px rgba(34, 43, 104, 0.08);
+    }
+    .btn-frost:hover:not(:disabled) {
+      background: #fff;
+      border-color: var(--border-strong);
+    }
+    .btn-green {
+      background: linear-gradient(135deg, #16c48a 0%, #059669 100%);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 5px 14px rgba(16, 185, 129, 0.30);
+    }
+    .btn-green:hover:not(:disabled) {
+      background: linear-gradient(135deg, #12b57f 0%, #047857 100%);
+      border-color: transparent;
+    }
+    .btn-amber {
+      background: var(--amber-soft);
+      color: #9a5800;
+      border-color: #f6d59c;
+    }
+    .btn-sm {
+      padding: 5px 11px;
+      font-size: 12px;
+    }
+
+    /* ==================== TOP MIDNIGHT-INDIGO CHROME BAR ==================== */
+    .shell-header {
+      background: linear-gradient(90deg, var(--nav-bg-1) 0%, var(--nav-bg-2) 55%, #161d46 100%);
+      color: #fff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 6px 24px rgba(15, 20, 52, 0.22);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #6274ff 0%, #4453e8 100%);
+      box-shadow: 0 0 16px rgba(98, 116, 255, 0.55);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+    }
+    .brand-name {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.2px;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: rgba(214, 222, 255, 0.72);
+      border-left: 1px solid rgba(255, 255, 255, 0.16);
+      padding-left: 12px;
+    }
+    @media (max-width: 1120px) { .brand-sub { display: none; } }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+    .nav-tab {
+      position: relative;
+      background: transparent;
+      color: rgba(226, 232, 255, 0.8);
+      border: 1px solid transparent;
+      padding: 7px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      flex: none;
+    }
+    .nav-tab:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+    .nav-tab.active {
+      background: linear-gradient(135deg, #6072ff 0%, #4655ea 100%);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.22);
+      box-shadow: 0 4px 16px rgba(92, 109, 255, 0.5);
+    }
+    /* Non-color-only active indicator for WCAG / forced-colors */
+    .nav-tab.active::after {
+      content: "";
+      position: absolute;
+      inset: auto 18px -2px;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.88);
+      border-radius: 999px;
+    }
+    .nav-badge {
+      font-size: 11px;
+      font-family: var(--mono);
+      background: rgba(255, 255, 255, 0.16);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      white-space: nowrap;
+    }
+    .status-chip {
+      font-size: 12px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #dbe4ff;
+    }
+    .status-chip.verified {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .status-chip.guided {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #fde68a;
+    }
+    .header-reset {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #eef2ff;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+    }
+    .header-reset:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.17);
+      border-color: rgba(255, 255, 255, 0.32);
+    }
+    .avatar-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #a5b4fc, #4f46e5 70%, #1e1b4b);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      flex: none;
+    }
+
+    /* ==================== LUMINOUS AURORA HERO BANNER ==================== */
+    .hero-band {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 680px 300px at 80% 45%, rgba(92, 109, 255, 0.42), transparent 70%),
+        radial-gradient(ellipse 520px 260px at 18% 20%, rgba(145, 162, 255, 0.28), transparent 70%),
+        linear-gradient(112deg, #f3f5ff 0%, #e4e9ff 46%, #cfd8ff 72%, #3a469e 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+      padding: 26px 24px 30px;
+    }
+    .hero-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) 360px;
+      gap: 20px;
+      align-items: center;
+      position: relative;
+      z-index: 2;
+    }
+    @media (max-width: 960px) {
+      .hero-inner { grid-template-columns: 1fr; }
+      .hero-art { display: none; }
+    }
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      color: var(--indigo-deep);
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 3px 10px rgba(56, 70, 170, 0.08);
+      margin-bottom: 12px;
+    }
+    .hero-title {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 2.8vw, 34px);
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: #131836;
+      line-height: 1.22;
+    }
+    .hero-desc {
+      margin: 0 0 18px;
+      font-size: 14.5px;
+      color: #3f486e;
+      max-width: 660px;
+    }
+    .hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .hero-ctas .btn-primary,
+    .hero-ctas .btn-frost {
+      padding: 9px 20px;
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .hero-art {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .hero-wave {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* ==================== MAIN CONTAINER & GLASS CARDS ==================== */
+    .main-wrap {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 44px;
+    }
+    .tab-panel[hidden] { display: none; }
+
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 13px;
+    }
+    .card-head-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0;
+    }
+    .icon-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      flex: none;
+    }
+
+    /* ==================== TAB 1: 3-COLUMN BENTO WORKSPACE ==================== */
+    .lab-grid {
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr) 345px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1220px) {
+      .lab-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Left Rail: Challenge Card + Zhihu Sources + Mountain Artwork */
+    .left-challenge-card {
+      position: relative;
+      overflow: hidden;
+      padding-bottom: 112px;
+    }
+    .left-intro {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .mission-box {
+      background: var(--card-tint);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 13px 14px;
+      margin-bottom: 14px;
+    }
+    .mission-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--indigo-deep);
+      margin-bottom: 9px;
+    }
+    .task-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid var(--border-soft);
+      margin-bottom: 7px;
+      font-size: 12.2px;
+      color: var(--ink-soft);
+    }
+    .task-item:last-child { margin-bottom: 0; }
+    .task-item.done {
+      background: var(--emerald-soft);
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+    .task-dot {
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex: none;
+      margin-top: 1px;
+      background: #fff;
+      color: var(--indigo);
+    }
+    .task-item.done .task-dot {
+      background: var(--emerald);
+      border-color: var(--emerald);
+      color: #fff;
+    }
+
+    .zhihu-sources-wrap {
+      margin-bottom: 14px;
+    }
+    .sub-section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+    }
+    .source-card {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+      transition: border-color .15s, transform .12s;
+    }
+    .source-card:hover {
+      border-color: #b7c2ff;
+      transform: translateY(-1px);
+    }
+    .source-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--indigo-deep);
+      background: var(--indigo-soft);
+      padding: 1px 7px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+    .source-card h4 {
+      margin: 0 0 3px;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+    .source-card h4 a {
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .source-card h4 a:hover { color: var(--indigo); text-decoration: underline; }
+    .source-card p {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .left-summit-cta {
+      width: 100%;
+      padding: 10px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      position: relative;
+      z-index: 2;
+    }
+    .summit-art {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 105px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Center Column: Dark IDE Card + Results Bento Card */
+    .center-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+    .baseline-pills {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .preset-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      background: var(--card-tint);
+      border: 1px solid var(--border-soft);
+      color: var(--ink-soft);
+    }
+    .preset-chip.active-preset {
+      background: var(--indigo-soft);
+      border-color: #aeb8ff;
+      color: var(--indigo-deep);
+      font-weight: 600;
+    }
+
+    .ide-frame {
+      background: var(--ide-bg);
+      border: 1px solid var(--ide-border);
+      border-radius: 15px;
+      overflow: hidden;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+    .ide-topbar {
+      background: var(--ide-bar);
+      border-bottom: 1px solid var(--ide-border);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .ide-file-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--ide-bg);
+      border: 1px solid var(--ide-border);
+      padding: 4px 11px;
+      border-radius: 8px;
+      color: #f8fafc;
+      font-weight: 600;
+    }
+    .js-badge {
+      background: #facc15;
+      color: #1e1b4b;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .ide-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ide-tool-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
+      padding: 3px 9px;
+      border-radius: 7px;
+      font-size: 11px;
+    }
+    .ide-tool-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .ide-body {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      background: var(--ide-bg);
+    }
+    .line-gutter {
+      padding: 14px 8px 14px 0;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.62;
+      color: var(--ide-gutter);
+      user-select: none;
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(0, 0, 0, 0.12);
+      overflow: hidden;
+    }
+    .code-textarea {
+      width: 100%;
+      min-height: 248px;
+      background: transparent;
+      color: #e9eeff;
+      border: none;
+      outline: none;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.62;
+      resize: vertical;
+      tab-size: 2;
+      white-space: pre;
+      overflow-x: auto;
+    }
+    .code-textarea:focus-visible { outline: none; }
+
+    .ide-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 13px;
+    }
+    .status-ready {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-soft);
+      font-weight: 500;
+    }
+    .pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+    }
+    .run-btn {
+      padding: 9px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==================== REUSABLE EXPERIMENT RESULTS BENTO ==================== */
+    .bento-metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 13px;
+    }
+    @media (max-width: 820px) {
+      .bento-metrics-row { grid-template-columns: 1fr; }
+    }
+    .metric-bento-card {
+      background: var(--card-tint);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 112px;
+    }
+    .metric-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .metric-big {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-family: var(--sans);
+    }
+    .metric-arrow { color: var(--muted); font-weight: 600; font-size: 16px; }
+    .val-good { color: var(--emerald-deep); }
+    .val-bad { color: var(--coral); }
+    .val-neutral { color: var(--indigo-deep); }
+    .metric-sub {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .sparkline-svg {
+      width: 100%;
+      height: 68px;
+      display: block;
+    }
+
+    .assertions-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 680px) {
+      .assertions-list { grid-template-columns: 1fr; }
+    }
+    .assertion-pill {
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 7px 10px;
+      background: #fff;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--ink-soft);
+    }
+    .assertion-pill.pass {
+      background: var(--emerald-soft);
+      border-color: #a7f3d0;
+      color: #065f46;
+      font-weight: 500;
+    }
+    .assertion-pill.fail {
+      background: var(--coral-soft);
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .deep-telemetry-details {
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      background: #fff;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+    .deep-telemetry-details summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--indigo-deep);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .deep-telemetry-details summary::-webkit-details-marker { display: none; }
+
+    .dist-bar {
+      height: 12px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--canvas);
+      margin: 8px 0 6px;
+    }
+    .dist-seg { height: 100%; transition: width .4s ease; }
+    .tone-bad { background: var(--coral); }
+    .tone-blue { background: var(--indigo); }
+    .tone-good { background: var(--emerald); }
+    .tone-orange { background: var(--amber); }
+    .dist-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--ink-soft);
+      margin-bottom: 10px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin-right: 4px;
+    }
+
+    .trace-box {
+      background: var(--ide-bg);
+      color: #dce3f5;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      margin-bottom: 10px;
+    }
+    .trace-axis {
+      display: flex;
+      justify-content: space-between;
+      color: #8a96bd;
+      border-bottom: 1px solid var(--ide-border);
+      padding-bottom: 5px;
+      margin-bottom: 7px;
+      font-size: 10px;
+    }
+    .trace-row {
+      display: grid;
+      grid-template-columns: 145px 1fr 82px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .trace-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trace-lane { position: relative; height: 12px; background: #232a45; border-radius: 4px; overflow: hidden; }
+    .trace-span { position: absolute; top: 2px; height: 8px; border-radius: 3px; }
+    .trace-time { text-align: right; color: #9fb0db; }
+
+    .terminal-log {
+      background: var(--ide-bg);
+      color: #dbe4ff;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      border-radius: 10px;
+      padding: 10px 12px;
+      max-height: 135px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    .completion-banner {
+      display: none;
+      margin-top: 12px;
+      background: linear-gradient(135deg, #ecfdf5 0%, #e6f9ff 100%);
+      border: 1px solid #6ee7b7;
+      border-radius: 14px;
+      padding: 14px 16px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .completion-banner.visible { display: flex; }
+
+    /* ==================== RIGHT RAIL: TUTOR AGENT AI COACH ==================== */
+    .coach-card {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .coach-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .coach-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #eef1ff 0%, #dbe2ff 100%);
+      border: 1px solid #c9d4ff;
+      display: grid;
+      place-items: center;
+      flex: none;
+      box-shadow: 0 6px 16px rgba(75, 93, 255, 0.16);
+    }
+    .coach-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .coach-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .stuck-bubble {
+      display: none;
+      background: var(--amber-soft);
+      border: 1px solid #fcd34d;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #92400e;
+    }
+    .stuck-bubble.visible { display: block; }
+
+    .try-list-head {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+    .chevron-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chevron-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
+      font-size: 12.8px;
+      font-weight: 600;
+      text-align: left;
+      box-shadow: 0 2px 8px rgba(34, 43, 104, 0.04);
+    }
+    .chevron-btn:hover:not(:disabled) {
+      border-color: #aeb8ff;
+      background: var(--card-tint);
+      transform: translateX(2px);
+    }
+    .chevron-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .chevron-icon {
+      color: var(--indigo);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .chevron-arrow { color: var(--muted); font-size: 14px; }
+    .chevron-btn.l3-btn {
+      background: #fffaf0;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
+    .l3-ref-drawer {
+      display: none;
+      background: var(--amber-soft);
+      border: 1px solid #fcd34d;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .l3-ref-drawer.visible { display: block; }
+    .l3-code-pre {
+      background: var(--ide-bg);
+      color: #e6ecff;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      overflow-x: auto;
+      margin: 7px 0;
+      white-space: pre;
+    }
+
+    .tutor-messages {
+      max-height: 205px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+    .msg {
+      padding: 9px 11px;
+      border-radius: 12px;
+      font-size: 12.4px;
+      line-height: 1.55;
+    }
+    .msg.tutor {
+      background: var(--card-tint);
+      border: 1px solid var(--border-soft);
+      color: var(--ink-soft);
+    }
+    .msg.user {
+      background: linear-gradient(135deg, #5a6dff 0%, #4453e8 100%);
+      color: #fff;
+      align-self: flex-end;
+      max-width: 88%;
+    }
+
+    .zhida-box {
+      background: var(--card-tint);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 11px 12px;
+    }
+    .zhida-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .zhida-chip {
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      color: var(--indigo-deep);
+    }
+    .zhida-stream {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      color: var(--ink-soft);
+      min-height: 58px;
+    }
+
+    .coach-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 5px 6px 5px 12px;
+      box-shadow: 0 4px 14px rgba(42, 54, 128, 0.06);
+    }
+    .coach-input-wrap input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 12.8px;
+      color: var(--ink);
+      min-width: 0;
+    }
+    .send-square {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+
+    /* ==================== TAB 2, 3, 4 HARMONIZED STYLES ==================== */
+    .section-banner {
+      background: var(--card-bg);
+      border: 1px solid var(--border-glass);
+      border-radius: 18px;
+      padding: 16px 20px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .writing-grid {
+      display: grid;
+      grid-template-columns: 245px minmax(0, 1fr) 320px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) { .writing-grid { grid-template-columns: 1fr; } }
+
+    .tool-broadcast {
+      background: var(--ide-bg);
+      color: #cbd5e1;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+    .doc-block {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 15px 17px;
+      margin-bottom: 12px;
+    }
+    .doc-block-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+    }
+    .doc-block-head h3 { margin: 0; font-size: 16px; color: var(--ink); }
+    .cite-btn {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--indigo-soft);
+      color: var(--indigo-deep);
+      border: 1px solid #c5ceff;
+      border-radius: 5px;
+      padding: 0 5px;
+      margin: 0 2px;
+    }
+    .rewrite-preview {
+      margin-top: 10px;
+      background: var(--card-tint);
+      border: 1px dashed #aeb8ff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+    .evidence-card {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 9px;
+      font-size: 12px;
+      transition: box-shadow .2s, border-color .2s;
+    }
+    .evidence-card.highlight {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px var(--indigo-soft);
+    }
+
+    /* Tab 3 Planning */
+    .plan-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1000px) { .plan-grid { grid-template-columns: 1fr; } }
+    .quiz-item {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 13px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .quiz-q { font-weight: 600; font-size: 13px; margin-bottom: 7px; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 5px; }
+    .quiz-opt { display: flex; align-items: center; gap: 7px; font-size: 12.5px; cursor: pointer; }
+    .bar-row { margin-bottom: 11px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+    .bar-track { height: 10px; background: var(--canvas); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--indigo), var(--violet)); border-radius: 999px; transition: width .35s; }
+
+    /* Tab 4 Gamified Skill Tree */
+    .role-hud {
+      background: linear-gradient(115deg, #13183a 0%, #232d69 65%, #3743a0 100%);
+      color: #fff;
+      border-radius: 20px;
+      padding: 18px 22px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 1.2fr 1.3fr auto;
+      gap: 18px;
+      align-items: center;
+      box-shadow: 0 14px 36px rgba(24, 32, 92, 0.22);
+    }
+    @media (max-width: 980px) { .role-hud { grid-template-columns: 1fr; } }
+    .hud-rank-pill {
+      display: inline-block;
+      background: linear-gradient(135deg, #6374ff, #4957eb);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 11px;
+      border-radius: 999px;
+      margin-right: 8px;
+    }
+    .hud-xp-track {
+      height: 12px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 7px 0 5px;
+    }
+    .hud-xp-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #34d399, #10b981);
+      transition: width .4s ease;
+    }
+    .roadmap-layout {
+      display: grid;
+      grid-template-columns: 1.28fr 0.72fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) { .roadmap-layout { grid-template-columns: 1fr; } }
+    .skill-tree-stage-wrap { position: relative; overflow-x: auto; padding-bottom: 6px; }
+    .skill-tree-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(175px, 1fr));
+      gap: 16px;
+      min-width: 740px;
+    }
+    .skill-edge-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+    .stage-col-head {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--indigo-deep);
+      background: var(--indigo-soft);
+      border: 1px solid #d4dcff;
+      border-radius: 10px;
+      padding: 6px 9px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .stage-col-nodes { display: flex; flex-direction: column; gap: 14px; }
+    .skill-node {
+      background: #fff;
+      border: 1.5px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 11px 12px;
+      cursor: pointer;
+      transition: transform .14s, border-color .15s, box-shadow .15s;
+    }
+    .skill-node:hover { transform: translateY(-2px); border-color: #aeb8ff; }
+    .skill-node.selected { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo-soft); }
+    .skill-node.state-verified { background: var(--emerald-soft); border-color: var(--emerald); }
+    .skill-node.state-guided { background: var(--amber-soft); border-color: var(--amber); }
+    .skill-node.state-mock-lit { background: var(--indigo-soft); border-color: var(--indigo); }
+    .skill-node.state-locked { background: #f8f9fd; border-style: dashed; opacity: 0.78; }
+    .skill-node.is-boss { border-width: 2px; }
+    .node-meta-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 10.5px; font-family: var(--mono); color: var(--muted); margin-bottom: 4px; }
+    .boss-badge { background: var(--coral-soft); color: var(--coral); border: 1px solid #fecaca; padding: 0 6px; border-radius: 999px; font-weight: 700; }
+    .node-title-text { font-size: 13px; font-weight: 700; line-height: 1.35; margin-bottom: 5px; }
+    .node-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
+    .node-card-list { background: #fff; border: 1px solid var(--border-soft); border-radius: 12px; padding: 11px 13px; margin-bottom: 8px; cursor: pointer; }
+    .node-card-list.selected { border-color: var(--indigo); box-shadow: 0 0 0 2px var(--indigo-soft); }
+
+    /* ==================== MODAL DIALOG (Modern Web Guidance light-dismiss) ==================== */
+    dialog {
+      border: 1px solid var(--border-glass);
+      border-radius: 20px;
+      background: #f7f9ff;
+      color: var(--ink);
+      max-width: 820px;
+      width: calc(100% - 32px);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-modal);
+    }
+    dialog::backdrop {
+      background: rgba(16, 22, 54, 0.48);
+      backdrop-filter: blur(4px);
+    }
+    .blueprint-box {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 13px;
+      padding: 13px 15px;
+      margin-top: 12px;
+      font-size: 12.5px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      background: var(--nav-bg-1);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 13px;
+      box-shadow: var(--shadow-modal);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity .2s, transform .2s;
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="shell-header">
+    <div class="brand">
+      <span class="brand-mark">知</span>
+      <span class="brand-name">知行 Knowing-Doing</span>
+      <span class="brand-sub">AI 工程实践与真问题学习平台</span>
+    </div>
+
+    <nav class="nav-tabs" aria-label="主功能导航">
+      <button type="button" class="nav-tab active" data-tab="lab" aria-current="page">
+        🏆 1. 挑战赛实测 <span class="nav-badge">第一幕</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="writing">
+        ✍ 2. 实测写作沉淀 <span class="nav-badge" id="nav-ev-count">0 证据</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="planning">
+        🧭 3. 水平测评与规划 <span class="nav-badge">第二幕</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="roadmap">
+        🗺 4. 岗位技能树与榜单 <span class="nav-badge" id="nav-xp-badge">0 XP</span>
+      </button>
+    </nav>
+
+    <div class="header-actions">
+      <span class="status-chip" id="global-honesty-chip">状态：尚未验证</span>
+      <button type="button" class="header-reset" id="btn-reset-demo" title="重置全部演示状态">重置演示</button>
+      <span class="avatar-dot" aria-hidden="true" title="Demo 开发者"></span>
+    </div>
+  </header>
+
+  <!-- ==================== TAB 1: ACT 1 HERO + 3-COLUMN BENTO WORKSPACE ==================== -->
+  <section class="tab-panel" id="panel-lab">
+    <div class="hero-band">
+      <svg class="hero-wave" viewBox="0 0 1440 280" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="waveGlow" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#6b7dff" stop-opacity="0.16" />
+          </linearGradient>
+        </defs>
+        <path d="M0,190 C320,120 620,255 960,165 C1180,108 1340,140 1440,110 L1440,280 L0,280 Z" fill="url(#waveGlow)" />
+      </svg>
+
+      <div class="hero-inner">
+        <div>
+          <div class="hero-pill">🏆 知乎真问题挑战赛 · 第一幕 2 分钟实战训练</div>
+          <h1 class="hero-title" id="active-scenario-title">Scenario A: 缓存击穿与并发请求合并 (Singleflight)</h1>
+          <p class="hero-desc">
+            在高并发场景中，构建高可用的缓存防护机制，亲手复现并解决热点过期击穿问题，掌握 Singleflight 设计与工程实现。
+          </p>
+          <div class="hero-ctas">
+            <button type="button" class="btn-primary btn-pill" id="btn-hero-start">立即挑战 →</button>
+            <button type="button" class="btn-frost btn-pill" id="btn-open-env-modal">✨ 切换知乎真实故障场景 (验证遥测通用性)</button>
+          </div>
+        </div>
+
+        <!-- 3D Isometric Glowing </> Glass Platform SVG -->
+        <div class="hero-art" aria-hidden="true">
+          <svg width="310" height="196" viewBox="0 0 310 196" fill="none">
+            <defs>
+              <linearGradient id="isoBase" x1="40" y1="120" x2="270" y2="180" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#8b9bff" stop-opacity="0.35" />
+                <stop offset="100%" stop-color="#4c5df5" stop-opacity="0.65" />
+              </linearGradient>
+              <linearGradient id="isoMid" x1="75" y1="80" x2="235" y2="145" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#dbe3ff" stop-opacity="0.92" />
+                <stop offset="100%" stop-color="#7c8cff" stop-opacity="0.72" />
+              </linearGradient>
+              <linearGradient id="isoTop" x1="85" y1="14" x2="225" y2="112" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+                <stop offset="100%" stop-color="#a5b4ff" stop-opacity="0.78" />
+              </linearGradient>
+              <filter id="glowCube" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="10" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+            </defs>
+            <!-- Soft glowing base disc -->
+            <ellipse cx="155" cy="148" rx="116" ry="34" fill="url(#isoBase)" />
+            <ellipse cx="155" cy="142" rx="92" ry="25" fill="#4f5ff0" fill-opacity="0.22" stroke="#ffffff" stroke-opacity="0.6" />
+            <!-- Middle stacked crystal -->
+            <polygon points="155,76 226,110 155,144 84,110" fill="url(#isoMid)" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.2" />
+            <polygon points="84,110 155,144 155,156 84,122" fill="#5b6df2" fill-opacity="0.55" />
+            <polygon points="226,110 155,144 155,156 226,122" fill="#3a48c4" fill-opacity="0.6" />
+            <!-- Floating top glass tile with </> -->
+            <g filter="url(#glowCube)">
+              <polygon points="155,22 224,56 155,90 86,56" fill="url(#isoTop)" stroke="#ffffff" stroke-width="1.5" />
+              <polygon points="86,56 155,90 155,100 86,66" fill="#7c8dff" fill-opacity="0.55" />
+              <polygon points="224,56 155,90 155,100 224,66" fill="#5262ea" fill-opacity="0.65" />
+            </g>
+            <text x="155" y="63" text-anchor="middle" fill="#3b4be0" font-family="ui-monospace, monospace" font-weight="800" font-size="24">&lt;/&gt;</text>
+            <!-- Floating light particles -->
+            <circle cx="52" cy="82" r="3" fill="#fff" fill-opacity="0.85" />
+            <circle cx="262" cy="48" r="2.5" fill="#fff" fill-opacity="0.9" />
+            <circle cx="274" cy="108" r="3.5" fill="#c7d2fe" fill-opacity="0.85" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <main class="main-wrap">
+      <div class="lab-grid">
+        <!-- LEFT COLUMN: Challenge Mission + Real Zhihu Sources + Mountain Artwork -->
+        <aside class="glass-card left-challenge-card">
+          <div class="card-head">
+            <h2 class="card-head-title"><span class="icon-badge">📚</span>学习与挑战</h2>
+          </div>
+          <p class="left-intro">
+            通过工程实践掌握高并发缓存防护的核心方法，在真实 100 并发压测场景中手写代码完成挑战。
+          </p>
+
+          <div class="mission-box">
+            <div class="mission-head">
+              <span>🚩 挑战任务</span>
+              <span id="task-progress-text" style="font-family:var(--mono);font-size:11.5px;">0 / 3</span>
+            </div>
+            <div class="task-item" id="task-1">
+              <span class="task-dot">1</span>
+              <div><strong>踩坑复现</strong>：直接运行初始普通 TTL 缓存，亲眼验证 100 并发如何击穿 DB</div>
+            </div>
+            <div class="task-item" id="task-2">
+              <span class="task-dot">2</span>
+              <div><strong>手写合并</strong>：用 <code>ctx.inflight</code> 合并同 key 回源（卡住可向右侧 AI 教练要提示）</div>
+            </div>
+            <div class="task-item" id="task-3">
+              <span class="task-dot">3</span>
+              <div><strong>Verifier 通关</strong>：4 项压测断言全绿，点亮技能树 N1 并写入实测证据</div>
+            </div>
+          </div>
+
+          <div class="zhihu-sources-wrap">
+            <div class="sub-section-label">
+              <span>知乎真实出处 (zhihu_search)</span>
+              <span style="font-family:var(--mono);color:var(--indigo);">3 篇已抓取</span>
+            </div>
+            <div id="zhihu-source-list"></div>
+          </div>
+
+          <button type="button" class="btn-primary btn-pill left-summit-cta" id="btn-left-start">
+            开始实战 · 立即压测 →
+          </button>
+
+          <!-- Mountain Peak Flag Illustration (matches mockup bottom-left) -->
+          <svg class="summit-art" viewBox="0 0 290 105" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="mtn1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#c9d4ff" stop-opacity="0.72" />
+                <stop offset="100%" stop-color="#eef1ff" stop-opacity="0.1" />
+              </linearGradient>
+              <linearGradient id="mtn2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#8b9bff" stop-opacity="0.58" />
+                <stop offset="100%" stop-color="#e0e7ff" stop-opacity="0.15" />
+              </linearGradient>
+            </defs>
+            <polygon points="0,105 92,42 185,105" fill="url(#mtn1)" />
+            <polygon points="115,105 186,28 290,105" fill="url(#mtn2)" />
+            <polygon points="50,105 145,48 245,105" fill="url(#mtn1)" />
+            <!-- Summit Flag -->
+            <line x1="186" y1="28" x2="186" y2="9" stroke="#4b5dff" stroke-width="2" />
+            <polygon points="186,9 205,14 186,20" fill="#5a6dff" />
+          </svg>
+        </aside>
+
+        <!-- CENTER COLUMN: Dark IDE Workbench + Bento Experiment Results -->
+        <div class="center-stack">
+          <!-- Card 1: Dark IDE Editor -->
+          <section class="glass-card">
+            <div class="card-head" style="flex-wrap:wrap;">
+              <h2 class="card-head-title"><span class="icon-badge">&lt;/&gt;</span>实验工作台 · <code>product-service.js</code></h2>
+              <div class="baseline-pills">
+                <button type="button" class="preset-chip active-preset" data-baseline="naiveCache">普通 TTL 缓存（故障基线）</button>
+                <button type="button" class="preset-chip" data-baseline="noCache">无缓存裸查基线</button>
+              </div>
+            </div>
+
+            <div class="ide-frame">
+              <div class="ide-topbar">
+                <span class="ide-file-tab"><span class="js-badge">JS</span> product-service.js</span>
+                <div class="ide-tools">
+                  <span style="font-size:11px;color:#94a3b8;">JavaScript</span>
+                  <button type="button" class="ide-tool-btn" id="btn-copy-code">复制代码</button>
+                </div>
+              </div>
+              <div class="ide-body">
+                <div class="line-gutter" id="line-gutter" aria-hidden="true">1</div>
+                <textarea class="code-textarea" id="code-editor" spellcheck="false" aria-label="Singleflight 手写代码编辑器"></textarea>
+              </div>
+            </div>
+
+            <div class="ide-footer">
+              <span class="status-ready"><span class="pulse-dot" aria-hidden="true"></span><span id="editor-status-text">就绪 · 可直接手写修改代码并运行 100 并发压测</span></span>
+              <button type="button" class="btn-primary run-btn" id="btn-run-burst">▶ 运行实验 (100 并发)</button>
+            </div>
+          </section>
+
+          <!-- Card 2: Experiment Results Bento + Reusable Telemetry -->
+          <section class="glass-card">
+            <div class="card-head">
+              <h2 class="card-head-title"><span class="icon-badge">📊</span>实验结果 · 实时压测遥测</h2>
+              <span id="telemetry-status-pill" class="preset-chip">IDLE · 待运行</span>
+            </div>
+
+            <!-- Reusable Telemetry Panel (3 Bento KPIs + SVG Area Chart + Collapsible OTel Trace) -->
+            <div id="telemetry-panel"></div>
+
+            <!-- Verifier Assertions -->
+            <div class="assertions-list" id="assertions-list">
+              <div class="assertion-pill"><span>○</span> 1. 100 并发返回正确商品数据</div>
+              <div class="assertion-pill"><span>○</span> 2. 突发期 DB 查询次数 ≤ 1</div>
+              <div class="assertion-pill"><span>○</span> 3. 突发期 P99 延迟 &lt; 180ms</div>
+              <div class="assertion-pill"><span>○</span> 4. 后续热缓存读取 0 次 DB 查询</div>
+            </div>
+
+            <details class="deep-telemetry-details">
+              <summary><span>查看原始压测终端日志</span><span style="font-family:var(--mono);font-size:11px;">展开 / 收起 ▾</span></summary>
+              <div class="terminal-log" id="terminal-log" style="margin-top:8px;">$ ready — 已加载普通 TTL 缓存故障代码。请点击「运行实验 (100 并发)」观察击穿现场！</div>
+            </details>
+
+            <div class="completion-banner" id="completion-banner">
+              <div>
+                <strong id="completion-title" style="color:#065f46;font-size:14px;">🎉 Verifier 4 项断言全部通过！</strong>
+                <div id="completion-desc" style="font-size:12.5px;color:#047857;margin-top:2px;">已自动点亮岗位技能树节点 N1，并将真实压测证据同步到写作台。</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-green btn-sm btn-pill" id="btn-go-writing">去生成实测复盘回馈知乎 →</button>
+                <button type="button" class="btn-primary btn-sm btn-pill" id="btn-go-planning">进入第二幕：测评与技能树 →</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- RIGHT COLUMN: Tutor Agent AI Coach + Chevron Prompts + Zhida + Chat Input -->
+        <aside class="glass-card coach-card">
+          <div class="coach-header">
+            <div class="coach-avatar" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                <rect x="6" y="10" width="24" height="18" rx="8" fill="url(#botGrad)" />
+                <rect x="10" y="14" width="16" height="10" rx="5" fill="#171d42" />
+                <circle cx="14.5" cy="19" r="2.2" fill="#67e8f9" />
+                <circle cx="21.5" cy="19" r="2.2" fill="#67e8f9" />
+                <line x1="18" y1="5" x2="18" y2="10" stroke="#4b5dff" stroke-width="2" stroke-linecap="round" />
+                <circle cx="18" cy="4.5" r="2.2" fill="#5a6dff" />
+                <defs>
+                  <linearGradient id="botGrad" x1="6" y1="10" x2="30" y2="28" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ffffff" />
+                    <stop offset="100%" stop-color="#b8c4ff" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <div>
+              <h2 class="coach-title">Tutor Agent · AI 教练</h2>
+              <p class="coach-sub">你的 AI 工程教练，提供渐进思路引导、代码诊断与实验反馈。</p>
+            </div>
+          </div>
+
+          <div class="stuck-bubble" id="stuck-bubble">
+            <strong>👀 检测到卡点：</strong>
+            <span>你已连续遭遇并发击穿。建议先点 L1/L2，或用 L2.5 插入带 TODO 的代码骨架继续手写。</span>
+          </div>
+
+          <div>
+            <div class="try-list-head">
+              <span>✨ 你可以尝试（渐进引导阶梯）：</span>
+              <span id="hint-level-label" style="font-family:var(--mono);font-size:11px;color:var(--indigo);">L0 就绪</span>
+            </div>
+            <div class="chevron-actions">
+              <button type="button" class="chevron-btn" id="btn-hint-l1">
+                <span class="chevron-left"><span class="chevron-icon">▷</span>L1 · 理解 Singleflight 的核心思路</span>
+                <span class="chevron-arrow">›</span>
+              </button>
+              <button type="button" class="chevron-btn" id="btn-hint-l2">
+                <span class="chevron-left"><span class="chevron-icon">&lt;/&gt;</span>L2 · 优化当前实现的关键代码结构</span>
+                <span class="chevron-arrow">›</span>
+              </button>
+              <button type="button" class="chevron-btn" id="btn-hint-l25">
+                <span class="chevron-left"><span class="chevron-icon">🧩</span>L2.5 · 插入带 TODO 留空的手写骨架</span>
+                <span class="chevron-arrow">›</span>
+              </button>
+              <button type="button" class="chevron-btn l3-btn" id="btn-hint-l3">
+                <span class="chevron-left"><span class="chevron-icon" style="color:#b45309;">🔓</span>L3 · 展开兜底参考解法 (引导完成)</span>
+                <span class="chevron-arrow">›</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="l3-ref-drawer" id="l3-ref-drawer">
+            <div><strong>⚠ 兜底参考解法（展开后通过将诚实标记为 guided_completed）</strong></div>
+            <pre class="l3-code-pre" id="l3-code-pre"></pre>
+            <div style="display:flex;justify-content:flex-end;gap:6px;">
+              <button type="button" class="btn-sm" id="btn-close-l3">收起</button>
+              <button type="button" class="btn-sm btn-amber" id="btn-apply-l3">一键填入编辑器并运行</button>
+            </div>
+          </div>
+
+          <div class="tutor-messages" id="tutor-messages">
+            <div class="msg tutor">先点击「运行实验 (100 并发)」，亲眼看看为什么写了普通 <code>if (cached)</code> 依然打死数据库；然后亲手写并发合并，卡住了再点上方阶梯提示。</div>
+          </div>
+
+          <div class="zhida-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:var(--ink-soft);">
+              <span>知乎直答 (zhida) · 原理不剧透</span>
+              <span style="font-size:10.5px;color:var(--emerald-deep);">已屏蔽答案</span>
+            </div>
+            <div class="zhida-chips">
+              <button type="button" class="zhida-chip zhida-ask" data-topic="why-ttl-fails">为何普通缓存仍击穿？</button>
+              <button type="button" class="zhida-chip zhida-ask" data-topic="singleflight-vs-lock">Singleflight vs 分布式锁</button>
+              <button type="button" class="zhida-chip zhida-ask" data-topic="error-propagation">异常如何避免雪崩？</button>
+            </div>
+            <div class="zhida-stream" id="zhida-stream">点击上方胶囊，流式检索知乎技术社区原理共识（带来源标注，不剧透本题代码）。</div>
+          </div>
+
+          <div class="coach-input-wrap">
+            <input type="text" id="tutor-input" placeholder="✨ 向 Tutor 提问，获取更深入的指导..." />
+            <button type="button" class="btn-primary send-square" id="btn-tutor-send" aria-label="发送给 Tutor">➤</button>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== TAB 2: WRITING AGENT ==================== -->
+  <section class="tab-panel" id="panel-writing" hidden>
+    <main class="main-wrap">
+      <div class="section-banner">
+        <div>
+          <strong style="font-size:18px;">✍ 实测复盘写作台（Writing Agent · 社区反哺输出）</strong>
+          <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">数据唯一来源：直接读取第一幕真实运行日志、手写代码变更与知乎引用，拒绝 AI 编造指标。</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-primary btn-sm btn-pill" id="btn-gen-article">✍ 流式生成实测复盘文章</button>
+          <button type="button" class="btn-sm btn-pill" id="btn-humanize-article">✨ 一键去 AI 味润色</button>
+          <button type="button" class="btn-green btn-sm btn-pill" id="btn-copy-zhihu">📋 复制为知乎 Markdown</button>
+        </div>
+      </div>
+
+      <div class="tool-broadcast" id="writing-tool-broadcast">
+        [Writing Agent 待命] 等待触发：将读取 Scenario A 最新压测证据、代码变更与知乎参考源...
+      </div>
+
+      <div class="writing-grid">
+        <aside class="glass-card">
+          <div class="card-head"><h3 class="card-head-title" style="font-size:14px;">文章大纲目录</h3></div>
+          <div id="writing-toc" style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:12px;color:var(--muted);">点击上方「流式生成实测复盘文章」后将自动生成可跳转目录。</span>
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border-soft);margin:14px 0;" />
+          <div style="font-size:12px;color:var(--ink-soft);">
+            <strong>知乎回流校验</strong><br />
+            • 指标引用锚点：[1][2] 绑定真实压测记录<br />
+            • 完成诚实度：<span id="writing-honesty-note" style="color:var(--indigo-deep);font-weight:600;">待实验完成后写入</span>
+          </div>
+        </aside>
+
+        <section class="glass-card">
+          <div class="card-head"><h3 class="card-head-title" style="font-size:14px;">结构化正文（点击内联角标 <code>[1]</code> 核查右栏证据 · 支持局部改写）</h3></div>
+          <div id="writing-blocks-container">
+            <div style="padding:32px 14px;text-align:center;color:var(--muted);">
+              建议先在「1. 挑战赛实测」跑至少两次实验（普通缓存击穿 vs 手写 Singleflight 通关），再点击上方「流式生成实测复盘文章」。
+            </div>
+          </div>
+        </section>
+
+        <aside class="glass-card">
+          <div class="card-head">
+            <h3 class="card-head-title" style="font-size:14px;">实测证据核查抽屉</h3>
+            <span style="font-family:var(--mono);font-size:11px;color:var(--indigo);" id="evidence-drawer-count">0 条</span>
+          </div>
+          <div id="evidence-cards-container">
+            <div style="font-size:12px;color:var(--muted);">尚无运行记录。请回到第一幕运行压测。</div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== TAB 3: ASSESSMENT & PLANNING (ACT 2) ==================== -->
+  <section class="tab-panel" id="panel-planning" hidden>
+    <main class="main-wrap">
+      <div class="section-banner">
+        <div>
+          <span class="hero-pill" style="margin-bottom:6px;">🧭 第二幕 · 个人水平测评与深水区规划</span>
+          <h2 style="margin:0;font-size:20px;">从单点实测走向岗位通关技能树</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="btn-sm btn-pill" id="btn-load-sample-resume">一键填入示例简历</button>
+          <button type="button" class="preset-chip active-preset" data-quiz-mode="6">6 题快速测评（默认）</button>
+          <button type="button" class="preset-chip" data-quiz-mode="12">12 题深度诊断</button>
+        </div>
+      </div>
+
+      <div class="plan-grid">
+        <section class="glass-card">
+          <div class="card-head"><h3 class="card-head-title" style="font-size:14.5px;">1. 目标岗位与自适应测评</h3></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:13px;">
+            <div>
+              <label for="plan-goal" style="font-size:12px;color:var(--muted);">目标岗位 / 方向（同步更新技能树 HUD）</label>
+              <input id="plan-goal" type="text" value="后端高并发开发工程师" style="width:100%;padding:8px 10px;border:1px solid var(--border-strong);border-radius:10px;margin-top:4px;" />
+            </div>
+            <div>
+              <label for="plan-resume" style="font-size:12px;color:var(--muted);">当前背景关键词</label>
+              <input id="plan-resume" type="text" placeholder="可点右上角一键填入示例简历" style="width:100%;padding:8px 10px;border:1px solid var(--border-strong);border-radius:10px;margin-top:4px;" />
+            </div>
+          </div>
+
+          <div id="quiz-container"></div>
+
+          <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+            <button type="button" class="btn-primary btn-pill" id="btn-submit-quiz">提交测评并生成能力诊断与闯关技能树 →</button>
+          </div>
+        </section>
+
+        <section class="glass-card">
+          <div class="card-head">
+            <h3 class="card-head-title" style="font-size:14.5px;">2. 四维能力分布与岗位技能树生成</h3>
+            <span id="plan-status-tag" class="preset-chip">尚未测评</span>
+          </div>
+          <div id="proficiency-area" style="margin-bottom:15px;">
+            <div style="font-size:12.5px;color:var(--muted);padding:14px;background:var(--card-tint);border:1px solid var(--border-soft);border-radius:12px;">
+              提交左侧测评后，Planning Agent 将结合你在第一幕的真实实测表现，生成四维能力诊断并点亮 4 阶 8 关岗位技能树（覆盖 Python / MySQL / Linux Shell / Redis / Kafka）。
+            </div>
+          </div>
+          <div class="sub-section-label"><span>Planning Agent 流式编排日志</span></div>
+          <div class="terminal-log" id="planning-stream-log" style="max-height:190px;">等待提交测评...</div>
+        </section>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== TAB 4: GAMIFIED SKILL TREE ROADMAP ==================== -->
+  <section class="tab-panel" id="panel-roadmap" hidden>
+    <main class="main-wrap">
+      <div class="role-hud">
+        <div>
+          <div style="font-size:11px;color:#a5b4fc;letter-spacing:0.6px;margin-bottom:4px;">TARGET ROLE · 职业闯关通关指南</div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span class="hud-rank-pill" id="hud-rank-badge">Lv.0 启程见习</span>
+            <strong style="font-size:17px;" id="hud-role-title">后端高并发开发工程师 · Offer 路线</strong>
+          </div>
+          <div style="font-size:12px;color:#cbd5ff;margin-top:5px;" id="hud-honest-split">
+            实测点亮：0 关 | Mock 演示点亮：0 关 · 每点亮 1 关都需通过 Verifier 实操验证
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-family:var(--mono);">
+            <span>岗位胜任度 / XP 进度</span>
+            <span id="hud-xp-text">0 / 1300 XP (Offer 胜任度 0%)</span>
+          </div>
+          <div class="hud-xp-track"><div class="hud-xp-fill" id="hud-xp-fill" style="width:0%;"></div></div>
+          <div style="font-size:11px;color:#a5b4fc;">通关全部 4 阶段（含阶段 Boss 与终面 Boss）即具备目标岗位核心高并发实战胜任力</div>
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="preset-chip active-preset" data-view-mode="tree">技能树视图</button>
+          <button type="button" class="preset-chip" data-view-mode="list">列表视图</button>
+        </div>
+      </div>
+
+      <div class="roadmap-layout">
+        <div>
+          <section class="glass-card" style="margin-bottom:16px;">
+            <div class="card-head">
+              <h3 class="card-head-title" style="font-size:14.5px;">4 阶梯岗位升级技能树（点亮前置关卡 → 解锁阶段 Boss → 直达 Offer）</h3>
+              <span id="archive-plan-badge" style="font-family:var(--mono);font-size:11px;color:#b45309;">尚未建立个人计划</span>
+            </div>
+            <div id="roadmap-nodes-container"></div>
+          </section>
+
+          <section class="glass-card">
+            <div class="card-head">
+              <h3 class="card-head-title" style="font-size:14.5px;">已保存实测证据档案（Single Source of Truth）</h3>
+              <span id="archive-evidence-badge" style="font-family:var(--mono);font-size:11px;color:var(--indigo);">0 条记录</span>
+            </div>
+            <div id="archive-evidence-list" style="font-size:12.5px;color:var(--muted);">
+              暂无压测保存记录，请先在第一幕完成一次压测。
+            </div>
+          </section>
+        </div>
+
+        <aside class="glass-card">
+          <div class="card-head"><h3 class="card-head-title" style="font-size:14.5px;">关卡详情 · 知识卡 & 第二幕终端实操</h3></div>
+          <div id="node-inspector-body"></div>
+        </aside>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== ENV BUILDER MODAL (Light-Dismiss Dialog) ==================== -->
+  <dialog id="env-modal" closedby="any" aria-labelledby="env-modal-title">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;">
+      <h3 id="env-modal-title" style="margin:0;font-size:17px;">✨ Env Builder · 知乎真问题秒建实验环境 & 遥测通用性验证</h3>
+      <button type="button" class="btn-sm btn-pill" id="btn-close-env-modal" aria-label="关闭弹窗">✕ 关闭</button>
+    </div>
+    <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted);">
+      选择不同领域的知乎真实高赞故障文章，查看 Env Builder 提取 5 组件 <code>LabBlueprint</code> 后，如何复用<strong>同一套通用 Bento 遥测看板</strong>呈现前后对比。
+    </p>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <button type="button" class="btn-sm btn-primary btn-pill" data-env-choice="redis-bigkey">Redis 大 Key 阻塞 → UNLINK</button>
+      <button type="button" class="btn-sm btn-primary btn-pill" data-env-choice="mysql-index">MySQL 联合索引失效 → 覆盖索引</button>
+      <button type="button" class="btn-sm btn-primary btn-pill" data-env-choice="kafka-rebalance">Kafka Rebalance 积压 → 幂等稳态</button>
+    </div>
+
+    <div class="blueprint-box" id="env-blueprint-output">
+      点击上方任意知乎真实技术文章，展示 Env Builder 解析蓝图并用同一套遥测组件渲染「优化前 vs 优化后」。
+    </div>
+
+    <div id="modal-state-toggle" hidden style="display:flex;gap:8px;margin:12px 0 8px;">
+      <button type="button" class="preset-chip active-preset" data-env-phase="before">查看：优化前故障现场</button>
+      <button type="button" class="preset-chip" data-env-phase="after">查看：优化后通关状态</button>
+    </div>
+    <div id="modal-telemetry-preview"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ==================== 1. UTILITIES ====================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function syncLineNumbers() {
+      const editor = document.getElementById("code-editor");
+      const gutter = document.getElementById("line-gutter");
+      const count = Math.max(10, editor.value.split("\n").length);
+      gutter.textContent = Array.from({ length: count }, (_, i) => String(i + 1)).join("\n");
+    }
+
+    // ==================== 2. REAL ZHIHU SOURCES & SCENARIO A ASSETS ====================
+    const ZHIHU_SOURCES = [
+      {
+        id: "-2037716772018195060",
+        tag: "zhihu_search · H.念拾忆",
+        title: "高并发读:本地缓存 - 知乎",
+        url: "https://zhuanlan.zhihu.com/p/2049436855276409721",
+        summary: "缓存击穿与 SingleFlight：100 个并发请求同时未命中缓存会向 DB 发起 100 次查询，需用 SingleFlight 合并回源。"
+      },
+      {
+        id: "2148423957963029027",
+        tag: "zhihu_search · DonaldCen",
+        title: "Redis 进阶:缓存不一致、过期淘汰和三个坑",
+        url: "https://zhuanlan.zhihu.com/p/2110678010617713971",
+        summary: "秒杀单热点 Key 扛几万 QPS，一过期所有请求同时 Miss 查库打穿 DB；对比互斥锁、物理不过期与逻辑过期。"
+      },
+      {
+        id: "5742506133366596094",
+        tag: "global_search · geekmo",
+        title: "singleflight凭什么这么快?源码告诉你答案",
+        url: "https://zhuanlan.zhihu.com/p/2014312785970999453",
+        summary: "解析 doCall 源码：调用完成后必须在 defer/finally 中删除 map 占位并妥善处理异常，防止后续请求永久阻塞。"
+      }
+    ];
+
+    const STARTER_CODE = {
+      naiveCache: `async function getProduct(id, ctx) {
+  // 初始故障代码：普通 TTL 缓存（高并发过期瞬间照样击穿 DB！）
+  const key = \`product:\${id}\`;
+  const cached = ctx.cache.get(key);
+  if (cached) return cached;
+
+  // TODO: 当 100 并发同时到达此处，如何用 ctx.inflight (Map) 合并回源？
+  const data = await ctx.db.query(id);
+  ctx.cache.set(key, data, 5000);
+  return data;
+}`,
+      noCache: `async function getProduct(id, ctx) {
+  // 无缓存裸查基线：100 并发请求直接全部穿透到数据库
+  return await ctx.db.query(id);
+}`
+    };
+
+    const SKELETON_CODE = `async function getProduct(id, ctx) {
+  const key = \`product:\${id}\`;
+  const cached = ctx.cache.get(key);
+  if (cached) return cached;
+
+  // TODO(1): 若 ctx.inflight.has(key)，直接 return await ctx.inflight.get(key)
+
+  const pending = (async () => {
+    try {
+      const data = await ctx.db.query(id);
+      ctx.cache.set(key, data, 5000);
+      return data;
+    } finally {
+      // TODO(2): 请求结束务必执行 ctx.inflight.delete(key)
+    }
+  })();
+
+  // TODO(3): 在 await pending 之前先 ctx.inflight.set(key, pending)
+  return await pending;
+}`;
+
+    const REFERENCE_SOLUTION = `async function getProduct(id, ctx) {
+  const key = \`product:\${id}\`;
+  const cached = ctx.cache.get(key);
+  if (cached) return cached;
+
+  if (ctx.inflight.has(key)) {
+    return await ctx.inflight.get(key);
+  }
+
+  const pending = (async () => {
+    try {
+      const data = await ctx.db.query(id);
+      ctx.cache.set(key, data, 5000);
+      return data;
+    } finally {
+      ctx.inflight.delete(key);
+    }
+  })();
+
+  ctx.inflight.set(key, pending);
+  return await pending;
+}`;
+
+    const ZHIDA_ANSWERS = {
+      "why-ttl-fails": "【知乎直答】普通缓存逻辑在串行场景有效，但在异步并发中，cache.get 与 cache.set 之间存在几十毫秒 DB 查询空窗期。缓存刚过期瞬间涌入的 100 个协程会同时判定为 Miss 全部穿透打向数据库。[来源: 知乎高并发工程专栏]",
+      "singleflight-vs-lock": "【知乎直答】分布式互斥锁让其余 N-1 个请求阻塞轮询缓存，增加锁竞争与重试延迟；Singleflight 在进程内共享同一个未完成的 Promise/Future，零锁竞争，最适合单机热点聚合。[来源: 知乎后端架构讨论]",
+      "error-propagation": "【知乎直答】若首个回源请求抛异常但未在 finally 中清理 inflight Map，后续所有请求都会拿到失败的 Promise 形成二次雪崩。工程上必须用 try/finally 保证清理。[来源: 知乎 Go/Node 实战避坑]"
+    };
+
+    // ==================== 3. REUSABLE TELEMETRY FOR MULTI-DOMAIN LABS ====================
+    const OTHER_LAB_TELEMETRY = {
+      "redis-bigkey": {
+        blueprintHtml: `
+          <strong>✓ zhihu_search 真实文章抓取完成 → Env Builder 5 组件 LabBlueprint：</strong><br />
+          <div style="margin:4px 0 6px;">来源：<a href="https://zhuanlan.zhihu.com/p/2104512324254037349" target="_blank" rel="noreferrer" style="color:var(--indigo);font-weight:600;">《Redis 大key怎么排查和删除?DEL 百万字段的 Hash 卡 0.3 秒 - 知乎》</a>（作者：AIKS）</div>
+          缺陷预设：同步 <code>DEL</code> 阻塞单线程事件循环 → 优化目标：<code>HSCAN</code> 分批 + <code>UNLINK</code> 异步释放（主线程阻塞 &lt; 2ms）。
+        `,
+        before: {
+          badge: "FAIL · 主线程阻塞",
+          badgeTone: "bad",
+          card1: { icon: "🗄", label: "主线程阻塞时长", before: "0.2ms", after: "162 ms", good: false, sub: "同步 DEL 卡死事件循环" },
+          card2: { icon: "⚡", label: "小 Key P99 延迟", before: "4 ms", after: "185 ms", good: false, sub: "排队毛刺飙升 46x" },
+          curve: { label: "并发延迟毛刺 (0s–10s)", points: [12, 18, 92, 96, 88, 74, 42, 30], tone: "bad" },
+          breakdown: {
+            title: "请求时间构成（单线程阻塞占比）",
+            segments: [
+              { label: "同步释放大 Hash 卡顿 (87%)", pct: 87, tone: "bad" },
+              { label: "小 Key 排队等待 (10%)", pct: 10, tone: "orange" },
+              { label: "正常读写 (3%)", pct: 3, tone: "good" }
+            ]
+          },
+          spans: [
+            { label: "DEL hash:user_8mb", startMs: 0, durationMs: 162, tone: "bad", tag: "162ms 阻塞" },
+            { label: "GET session:101", startMs: 15, durationMs: 152, tone: "orange", tag: "排队 152ms" },
+            { label: "GET cart:208", startMs: 40, durationMs: 129, tone: "orange", tag: "排队 129ms" }
+          ]
+        },
+        after: {
+          badge: "PASS · UNLINK 生效",
+          badgeTone: "good",
+          card1: { icon: "🗄", label: "主线程阻塞时长", before: "162 ms", after: "0.2 ms", good: true, sub: "BIO 后台异步回收" },
+          card2: { icon: "⚡", label: "小 Key P99 延迟", before: "185 ms", after: "4 ms", good: true, sub: "性能提升 97.8%" },
+          curve: { label: "并发延迟平稳 (0s–10s)", points: [18, 22, 16, 15, 17, 14, 15, 14], tone: "good" },
+          breakdown: {
+            title: "请求时间构成（异步卸载后）",
+            segments: [
+              { label: "微秒级正常读写 (98%)", pct: 98, tone: "good" },
+              { label: "主线程解绑引用 (2%)", pct: 2, tone: "blue" }
+            ]
+          },
+          spans: [
+            { label: "UNLINK hash:user_8mb", startMs: 0, durationMs: 2, tone: "blue", tag: "0.2ms 解绑" },
+            { label: "BIO 后台异步回收", startMs: 3, durationMs: 140, tone: "good", tag: "不阻塞主线程" },
+            { label: "GET session:101", startMs: 2, durationMs: 3, tone: "good", tag: "2.8ms 返回" }
+          ]
+        }
+      },
+      "mysql-index": {
+        blueprintHtml: `
+          <strong>✓ zhihu_search 真实文章抓取完成 → Env Builder 5 组件 LabBlueprint：</strong><br />
+          <div style="margin:4px 0 6px;">来源：<a href="https://zhuanlan.zhihu.com/p/2091550341296927755" target="_blank" rel="noreferrer" style="color:var(--indigo);font-weight:600;">《MySQL 索引底层原理:从 B + 树到索引失效 - 知乎》</a>（作者：小看山）</div>
+          缺陷预设：<code>YEAR(created_at)=2026</code> 破坏最左前缀引发全表扫 → 优化目标：范围查询 + 联合覆盖索引（<code>Using index</code>）。
+        `,
+        before: {
+          badge: "FAIL · type=ALL 全表扫",
+          badgeTone: "bad",
+          card1: { icon: "🗄", label: "EXPLAIN 扫描行数", before: "320", after: "100 万", good: false, sub: "索引失效全表扫描" },
+          card2: { icon: "⚡", label: "SQL 执行耗时", before: "6 ms", after: "940 ms", good: false, sub: "回表与随机 I/O 爆炸" },
+          curve: { label: "查询耗时曲线 (0s–10s)", points: [45, 78, 86, 94, 91, 95, 89, 92], tone: "bad" },
+          breakdown: {
+            title: "查询代价分布",
+            segments: [
+              { label: "全表聚簇索引顺序扫 (82%)", pct: 82, tone: "bad" },
+              { label: "回表与排序开销 (18%)", pct: 18, tone: "orange" }
+            ]
+          },
+          spans: [
+            { label: "Table Scan (1M rows)", startMs: 0, durationMs: 780, tone: "bad", tag: "780ms 全表扫" },
+            { label: "Filesort 过滤", startMs: 780, durationMs: 160, tone: "orange", tag: "160ms 排序" }
+          ]
+        },
+        after: {
+          badge: "PASS · Using index",
+          badgeTone: "good",
+          card1: { icon: "🗄", label: "EXPLAIN 扫描行数", before: "100 万", after: "320", good: true, sub: "命中覆盖索引零回表" },
+          card2: { icon: "⚡", label: "SQL 执行耗时", before: "940 ms", after: "6 ms", good: true, sub: "性能提升 99.3%" },
+          curve: { label: "查询耗时曲线 (0s–10s)", points: [16, 14, 15, 13, 14, 12, 13, 12], tone: "good" },
+          breakdown: {
+            title: "查询代价分布（覆盖索引后）",
+            segments: [{ label: "B+ 树范围索引直接返回 (100%)", pct: 100, tone: "good" }]
+          },
+          spans: [
+            { label: "B+ Tree Range Seek", startMs: 0, durationMs: 4, tone: "blue", tag: "4ms 定位范围" },
+            { label: "Covering Index Read", startMs: 4, durationMs: 2, tone: "good", tag: "2ms 零回表" }
+          ]
+        }
+      },
+      "kafka-rebalance": {
+        blueprintHtml: `
+          <strong>✓ zhihu_search 真实文章抓取完成 → Env Builder 5 组件 LabBlueprint：</strong><br />
+          <div style="margin:4px 0 6px;">来源：<a href="https://zhuanlan.zhihu.com/p/2063627552636269665" target="_blank" rel="noreferrer" style="color:var(--indigo);font-weight:600;">《别再乱排查了!Kafka 消息积压、重复、丢失,根源基本都是 Rebalance! - 知乎》</a>（作者：CRUD）</div>
+          缺陷预设：<code>max.poll.records</code> 过大触发超时踢出与重复扣款 → 优化目标：限批拉取 + 幂等去重（Rebalance = 0）。
+        `,
+        before: {
+          badge: "FAIL · Rebalance 风暴",
+          badgeTone: "bad",
+          card1: { icon: "🗄", label: "Consumer Lag 积压", before: "0", after: "10.2 万", good: false, sub: "反复 Rebalance 消费停摆" },
+          card2: { icon: "⚡", label: "重复消费次数", before: "0", after: "5 次", good: false, sub: "未做 event_id 幂等去重" },
+          curve: { label: "积压水位曲线 (0s–10s)", points: [20, 38, 55, 76, 88, 92, 95, 98], tone: "bad" },
+          breakdown: {
+            title: "消费组时间分布",
+            segments: [
+              { label: "Rebalance STW 停顿 (68%)", pct: 68, tone: "bad" },
+              { label: "重复处理开销 (20%)", pct: 20, tone: "orange" },
+              { label: "有效消费 (12%)", pct: 12, tone: "good" }
+            ]
+          },
+          spans: [
+            { label: "Poll Batch (500 msgs)", startMs: 0, durationMs: 320, tone: "bad", tag: "超出 max.poll.interval" },
+            { label: "Group Rebalance STW", startMs: 320, durationMs: 420, tone: "orange", tag: "全组暂停 420ms" }
+          ]
+        },
+        after: {
+          badge: "PASS · 稳态零积压",
+          badgeTone: "good",
+          card1: { icon: "🗄", label: "Consumer Lag 积压", before: "10.2 万", after: "0", good: true, sub: "Rebalance 次数 = 0" },
+          card2: { icon: "⚡", label: "重复消费次数", before: "5 次", after: "0 次", good: true, sub: "幂等去重 100% 拦截" },
+          curve: { label: "积压清零曲线 (0s–10s)", points: [85, 62, 41, 24, 12, 5, 2, 1], tone: "good" },
+          breakdown: {
+            title: "消费组时间分布（优化后）",
+            segments: [{ label: "稳定并行有效消费 (100%)", pct: 100, tone: "good" }]
+          },
+          spans: [
+            { label: "Poll Chunk (10 msgs)", startMs: 0, durationMs: 35, tone: "blue", tag: "35ms 安全提交" },
+            { label: "Idempotent Commit", startMs: 35, durationMs: 8, tone: "good", tag: "8ms 幂等落库" }
+          ]
+        }
+      }
+    };
+
+    // ==================== 4. UNIFIED APP STATE + 8-NODE SKILL TREE ====================
+    const AppState = {
+      activeBaseline: "naiveCache",
+      runs: [],
+      failedRuns: 0,
+      hintLevel: 0,
+      usedReferenceSolution: false,
+      honestyStatus: "unverified",
+      lastCode: STARTER_CODE.naiveCache,
+      lastPassedRun: null,
+      articleBlocks: [],
+      quizMode: 6,
+      quizAnswers: {},
+      planGenerated: false,
+      proficiency: null,
+      roadmapView: "tree",
+      selectedNodeId: "N1",
+      mockClearedNodes: new Set(),
+      modalEnvChoice: null,
+      modalEnvPhase: "before",
+      roadmapNodes: [
+        { id: "N1", stageIndex: 1, stage: "阶段 1 · 高并发护城河", title: "缓存击穿与 Singleflight 并发合并", tech: "Node.js / Redis", xp: 120, deps: [], isBoss: false, frequency: "大厂必考 Top 1", bookSource: "《Redis 设计与实现》+《DDIA》", cardConcept: "冷过期瞬间用进程内 inflight Promise 合并同 key 回源，将 N 次 DB 查询降为 1 次。", pitfall: "误以为写上 if (cache.get()) 就防住了击穿，忽略异步查询窗口期。", interviewWhy: "后端一面必考，直接考察并发时序直觉与异常雪崩意识。", verifierGoals: ["100 并发突发 DB ≤ 1", "P99 < 180ms", "热缓存 0 回源"], terminalCmd: "node bench-singleflight.js --concurrency=100", terminalOutput: "[bench] 100 concurrent -> db_hits=1, p99=42ms, warm_hits=100 (0 db_hits)" },
+        { id: "N2", stageIndex: 1, stage: "阶段 1 · 高并发护城河", title: "连接池打满与超时级联雪崩治理", tech: "HTTP / DB Pool", xp: 120, deps: ["N1"], isBoss: false, frequency: "高频工程排障", bookSource: "《Release It!（稳定性设计）》", cardConcept: "下游超时若大于上游等待时间会耗尽线程池，需设置超时预算与熔断隔离。", pitfall: "不设超时或盲目重试风暴，把慢查询放大为全站宕机。", interviewWhy: "考察系统稳定性边界设计，区分背概念与真实架构经验。", verifierGoals: ["配置池上限与 waitTimeout", "核心接口 P99 < 50ms"], terminalCmd: "node simulate-pool-exhaustion.js --timeout=150ms", terminalOutput: "[pool] breaker OPEN after 5 timeouts -> core P99=38ms" },
+        { id: "N3", stageIndex: 2, stage: "阶段 2 · 存储与索引深水", title: "MySQL 联合索引最左匹配与回表优化", tech: "MySQL / InnoDB", xp: 150, deps: ["N1"], isBoss: false, frequency: "大厂必考 Top 2", bookSource: "《高性能 MySQL（第 4 版）》", cardConcept: "利用覆盖索引（Covering Index）避免二级索引查主键再回表的随机磁盘 I/O。", pitfall: "在索引列上套函数或跳过前缀列，导致 EXPLAIN type 退化为 ALL。", interviewWhy: "考察 B+ 树底层结构如何直接决定 SQL 延迟从 940ms 降到 6ms。", verifierGoals: ["EXPLAIN 命中联合索引", "Extra 出现 Using index", "Rows < 500"], terminalCmd: "mysql -e \"EXPLAIN SELECT user_id, status FROM orders WHERE shop_id=42\\G\"", terminalOutput: "type: range | key: idx_shop_created_status | rows: 320 | Extra: Using index" },
+        { id: "N4", stageIndex: 2, stage: "阶段 2 · 存储与索引深水", title: "[阶段 Boss] InnoDB 间隙锁与线上死锁复现", tech: "MySQL 锁与事务", xp: 200, deps: ["N3"], isBoss: true, frequency: "二面区分度 Boss", bookSource: "《MySQL 技术内幕：InnoDB》", cardConcept: "RR 隔离级别范围更新加 Next-Key Lock 防幻读，并发插入极易形成等待环。", pitfall: "只背死锁四大条件，看不懂 SHOW ENGINE INNODB STATUS 锁等待链。", interviewWhy: "能否独立分析双事务死锁日志，是初级与中高级后端的关键分水岭。", verifierGoals: ["500 并发压测 0 次 1213 Deadlock", "统一加锁顺序"], terminalCmd: "mysql -e \"SHOW ENGINE INNODB STATUS\\G\" | grep -A 6 DEADLOCK", terminalOutput: "[verified] lock order normalized -> 0 deadlocks across 500 concurrent updates" },
+        { id: "N5", stageIndex: 3, stage: "阶段 3 · 缓存与异步削峰", title: "Redis 大 Key 阻塞与 UNLINK 分片改造", tech: "Redis 内核", xp: 140, deps: ["N1"], isBoss: false, frequency: "高频生产故障", bookSource: "《Redis 深度历险》", cardConcept: "单线程事件循环中 O(N) 同步删大对象会卡死全分片，需用 HSCAN + UNLINK。", pitfall: "只知 Redis 快，不知默认未开 lazyfree 时过期大 Key 照样阻塞 500ms。", interviewWhy: "检验是否真正理解 Redis 单线程模型和惰性释放工程方案。", verifierGoals: ["主线程阻塞 < 2ms", "小 Key 并发读 P99 < 15ms"], terminalCmd: "redis-cli --bigkeys && redis-benchmark -t get -n 10000 -q", terminalOutput: "[redis] UNLINK done in 0.2ms -> GET P99 dropped 185ms -> 4ms" },
+        { id: "N6", stageIndex: 3, stage: "阶段 3 · 缓存与异步削峰", title: "[阶段 Boss] Kafka 消费积压与 Rebalance 抖动", tech: "Kafka / MQ", xp: 180, deps: ["N2", "N3"], isBoss: true, frequency: "高并发架构核心", bookSource: "《深入理解 Kafka》", cardConcept: "区分单批耗时超 max.poll.interval.ms 导致的踢出与分区并行度不足。", pitfall: "盲目把 Consumer 扩容超过 Partition 数，反而引发反复 Rebalance。", interviewWhy: "消息队列积压治理决定电商/秒杀场景的异步削峰可靠性。", verifierGoals: ["Consumer Lag 清零", "Rebalance 次数 = 0"], terminalCmd: "kafka-consumer-groups.sh --describe --group order-workers", terminalOutput: "TOPIC: orders | PARTITION: 0-7 | LAG: 0 | REBALANCE_STATE: STABLE" },
+        { id: "N7", stageIndex: 4, stage: "阶段 4 · 内核与终面全景", title: "Linux 容器 OOMKill 与 TIME_WAIT 排障", tech: "Linux / Shell", xp: 130, deps: ["N2"], isBoss: false, frequency: "线上急救必备", bookSource: "《Linux 性能优化实战》", cardConcept: "结合 MemAvailable、cgroup memory.current 与 ss -tan 定位真实内存与连接泄漏。", pitfall: "只看宿主机 free -m 误把 Page Cache 当 OOM，或忽略 CLOSE-WAIT。", interviewWhy: "排查黑盒系统故障的能力是资深工程师底线。", verifierGoals: ["TIME_WAIT < 100", "容器 RSS 稳定在限额 65% 以内"], terminalCmd: "ss -tan state time-wait | wc -l && cat /sys/fs/cgroup/memory.current", terminalOutput: "TIME_WAIT sockets: 28 | cgroup memory: 318MB / 512MB (Healthy)" },
+        { id: "N8", stageIndex: 4, stage: "阶段 4 · 内核与终面全景", title: "[终面 Boss] 秒杀高并发全链路压测排障", tech: "全栈系统设计", xp: 260, deps: ["N4", "N6", "N7"], isBoss: true, frequency: "Offer 决定性综合关", bookSource: "知行全栈实战综合验收", cardConcept: "串联限流、Singleflight 防击穿、Redis 扣减与异步落库，保障零超卖与稳延迟。", pitfall: "单点指标好看，串联后因锁粒度、消息积压或连接池瓶颈全线崩盘。", interviewWhy: "通关此关即可带着真实压测曲线与排障故事自信走向终面。", verifierGoals: ["1000 QPS 零超卖", "全链路 P99 < 80ms", "产出完整知乎实战长文"], terminalCmd: "k6 run seckill-fullchain-test.js --vus 200 --duration 15s", terminalOutput: "[PASS] 100% stock consistency | 0 oversell | fullchain P99=64ms | Offer Ready!" }
+      ]
+    };
+
+    // ==================== 5. REAL SCENARIO A CONCURRENCY ENGINE ====================
+    function compileGetProduct(codeStr) {
+      const cleaned = String(codeStr || "").trim();
+      const fn = new Function(`"use strict"; return (${cleaned});`)();
+      if (typeof fn !== "function") {
+        throw new Error("代码必须定义函数 async function getProduct(id, ctx)");
+      }
+      return fn;
+    }
+
+    async function runScenarioABurst(codeStr) {
+      const getProduct = compileGetProduct(codeStr);
+      const store = new Map();
+      let simNow = 1000;
+      const cache = {
+        get(key) {
+          const rec = store.get(key);
+          if (!rec) return null;
+          if (simNow >= rec.expireAt) { store.delete(key); return null; }
+          return rec.val;
+        },
+        set(key, val, ttlMs) { store.set(key, { val, expireAt: simNow + (ttlMs || 5000) }); }
+      };
+      const inflight = new Map();
+      let burstDbCount = 0;
+      let inFlightDb = 0;
+      const expectedPayload = { id: 42, name: "机械键盘 Pro", stock: 19, price: 499 };
+
+      const db = {
+        async query(id) {
+          burstDbCount += 1;
+          inFlightDb += 1;
+          const queueDepth = inFlightDb;
+          const simulatedDelayMs = queueDepth > 5
+            ? 36 + Math.min(1204, queueDepth * 12)
+            : 36 + (queueDepth - 1) * 4;
+          await new Promise((r) => setTimeout(r, 12));
+          inFlightDb -= 1;
+          return { ...expectedPayload, id, _simDelay: simulatedDelayMs };
+        }
+      };
+
+      const ctx = { cache, db, inflight };
+      const burstResults = await Promise.all(
+        Array.from({ length: 100 }, async (_, idx) => {
+          const hadInflightBefore = inflight.has("product:42");
+          const hadCacheBefore = Boolean(cache.get("product:42"));
+          const res = await getProduct(42, ctx);
+          let outcome = "db";
+          if (hadCacheBefore) outcome = "cache";
+          else if (hadInflightBefore) outcome = "coalesced";
+          const latencyMs = res && typeof res._simDelay === "number"
+            ? (outcome === "coalesced" ? 42 : res._simDelay)
+            : 40;
+          return { idx, res, outcome, latencyMs };
+        })
+      );
+
+      const latencies = burstResults.map((r) => r.latencyMs).sort((a, b) => a - b);
+      const p99 = latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.99))];
+      const dbBeforeWarm = burstDbCount;
+      const warmRes = await getProduct(42, ctx);
+      const warmDbQueries = burstDbCount - dbBeforeWarm;
+
+      const allPayloadValid =
+        burstResults.every((r) => r.res && r.res.id === 42 && r.res.name === "机械键盘 Pro") &&
+        warmRes && warmRes.id === 42;
+
+      const assertions = [
+        { label: "1. 100 并发返回正确商品数据", pass: allPayloadValid },
+        { label: `2. 突发期 DB 查询次数 ≤ 1 (实测 ${dbBeforeWarm})`, pass: dbBeforeWarm <= 1 },
+        { label: `3. 突发期 P99 延迟 < 180ms (实测 ${p99}ms)`, pass: p99 < 180 },
+        { label: `4. 后续热缓存读取 0 次 DB 查询 (实测 ${warmDbQueries})`, pass: warmDbQueries === 0 }
+      ];
+
+      const cells = burstResults.map((r, i) => {
+        if (r.outcome === "cache") return "cache";
+        if (r.outcome === "coalesced") return "coalesced";
+        return i < dbBeforeWarm ? "db" : "coalesced";
+      });
+
+      return {
+        runNumber: AppState.runs.length + 1,
+        baseline: AppState.activeBaseline,
+        dbQueries: dbBeforeWarm,
+        p99LatencyMs: p99,
+        warmDbQueries,
+        cells,
+        assertions,
+        passedAll: assertions.every((a) => a.pass),
+        codeSnapshot: codeStr,
+        timestamp: new Date().toLocaleTimeString("zh-CN", { hour12: false })
+      };
+    }
+
+    // ==================== 6. UNIVERSAL REUSABLE BENTO TELEMETRY RENDERER ====================
+    function renderAreaSparkline(points, tone) {
+      const gradId = `spg-${Math.random().toString(36).slice(2, 8)}`;
+      const stroke = tone === "bad" ? "#ef4444" : "#5a6dff";
+      const fillTop = tone === "bad" ? "rgba(239, 68, 68, 0.30)" : "rgba(98, 116, 255, 0.34)";
+      const fillBot = tone === "bad" ? "rgba(239, 68, 68, 0.02)" : "rgba(139, 92, 246, 0.03)";
+      const w = 180, h = 54, padX = 18, padY = 6;
+      const coords = points.map((v, idx) => {
+        const x = padX + (idx / Math.max(1, points.length - 1)) * (w - padX - 4);
+        const y = h - padY - (Math.min(100, Math.max(2, v)) / 100) * (h - padY * 2);
+        return [x, y];
+      });
+      let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+      for (let i = 1; i < coords.length; i++) {
+        const [x0, y0] = coords[i - 1];
+        const [x1, y1] = coords[i];
+        const cx = ((x0 + x1) / 2).toFixed(1);
+        d += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+      }
+      const areaD = `${d} L ${coords[coords.length - 1][0].toFixed(1)} ${h - padY} L ${coords[0][0].toFixed(1)} ${h - padY} Z`;
+
+      return `
+        <svg class="sparkline-svg" viewBox="0 0 ${w} ${h + 12}" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${fillTop}" />
+              <stop offset="100%" stop-color="${fillBot}" />
+            </linearGradient>
+          </defs>
+          <line x1="${padX}" y1="${padY}" x2="${w - 4}" y2="${padY}" stroke="#e2e6f5" stroke-dasharray="2 2" />
+          <line x1="${padX}" y1="${h / 2}" x2="${w - 4}" y2="${h / 2}" stroke="#e2e6f5" stroke-dasharray="2 2" />
+          <line x1="${padX}" y1="${h - padY}" x2="${w - 4}" y2="${h - padY}" stroke="#d5dcf2" />
+          <text x="13" y="${padY + 3}" text-anchor="end" fill="#8b95b5" font-size="7.5" font-family="ui-monospace, monospace">100</text>
+          <text x="13" y="${h / 2 + 2}" text-anchor="end" fill="#8b95b5" font-size="7.5" font-family="ui-monospace, monospace">50</text>
+          <text x="13" y="${h - padY + 2}" text-anchor="end" fill="#8b95b5" font-size="7.5" font-family="ui-monospace, monospace">0</text>
+          <path d="${areaD}" fill="url(#${gradId})" />
+          <path d="${d}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" />
+          <text x="${padX}" y="${h + 9}" fill="#8b95b5" font-size="7.5" font-family="ui-monospace, monospace">0s</text>
+          <text x="${(padX + w) / 2}" y="${h + 9}" text-anchor="middle" fill="#8b95b5" font-size="7.5" font-family="ui-monospace, monospace">5s</text>
+          <text x="${w - 4}" y="${h + 9}" text-anchor="end" fill="#8b95b5" font-size="7.5" font-family="ui-monospace, monospace">10s</text>
+        </svg>
+      `;
+    }
+
+    function buildScenarioATelemetry(res) {
+      const dbCount = res.cells.filter((c) => c === "db").length;
+      const coalescedCount = res.cells.filter((c) => c === "coalesced").length;
+      const cacheCount = res.cells.filter((c) => c === "cache").length;
+      const pctImprove = Math.max(0, Math.round((1 - res.p99LatencyMs / 1236) * 1000) / 10);
+
+      const spans = res.passedAll
+        ? [
+            { label: "Req #1 (Leader → DB)", startMs: 0, durationMs: 36, tone: "bad", tag: "1 次回源 36ms" },
+            { label: "Req #2–#100 (合并)", startMs: 2, durationMs: 40, tone: "blue", tag: "复用 inflight" },
+            { label: "热缓存读 Req #101", startMs: 46, durationMs: 4, tone: "good", tag: "<1ms 命中" }
+          ]
+        : [
+            { label: "Req #1 → DB 慢查询", startMs: 0, durationMs: 360, tone: "bad", tag: "直穿 DB" },
+            { label: "Req #32 → 连接池排队", startMs: 18, durationMs: 740, tone: "bad", tag: "严重排队" },
+            { label: "Req #99 → P99 尾部", startMs: 40, durationMs: Math.min(1200, res.p99LatencyMs), tone: "bad", tag: `${res.p99LatencyMs}ms` }
+          ];
+
+      return {
+        badge: res.passedAll ? "PASS · 4/4 通过" : "FAIL · 并发击穿",
+        badgeTone: res.passedAll ? "good" : "bad",
+        card1: {
+          icon: "🗄",
+          label: "DB 查询次数",
+          before: "100",
+          after: String(res.dbQueries),
+          good: res.dbQueries <= 1,
+          sub: res.dbQueries <= 1 ? "请求合并生效（▼ 99%）" : "发生并发击穿（全部穿透 DB）"
+        },
+        card2: {
+          icon: "⚡",
+          label: "P99 延迟",
+          before: "1.24 s",
+          after: `${res.p99LatencyMs} ms`,
+          good: res.p99LatencyMs < 180,
+          sub: res.p99LatencyMs < 180 ? `性能提升 ${pctImprove}%` : "连接池队列积压告警"
+        },
+        curve: {
+          label: res.passedAll ? "并发延迟（Singleflight 生效）" : "并发延迟（击穿尖峰）",
+          points: res.passedAll ? [12, 34, 28, 22, 20, 18, 19, 17] : [18, 76, 94, 98, 92, 88, 95, 90],
+          tone: res.passedAll ? "good" : "bad"
+        },
+        breakdown: {
+          title: "100 并发请求去向构成",
+          segments: [
+            { label: `直接击穿 DB (${dbCount})`, pct: dbCount, tone: "bad" },
+            { label: `Singleflight 合并 (${coalescedCount})`, pct: coalescedCount, tone: "blue" },
+            { label: `缓存命中 (${cacheCount})`, pct: cacheCount, tone: "good" }
+          ].filter((s) => s.pct > 0)
+        },
+        spans
+      };
+    }
+
+    function renderTelemetryPanel(containerEl, payload) {
+      if (!containerEl) return;
+      const p = payload || {
+        badge: "IDLE · 待运行",
+        badgeTone: "neutral",
+        card1: { icon: "🗄", label: "DB 查询次数", before: "100", after: "—", good: null, sub: "目标：压降至 ≤ 1 次" },
+        card2: { icon: "⚡", label: "P99 延迟", before: "1.24 s", after: "—", good: null, sub: "目标：压缩至 < 180 ms" },
+        curve: { label: "并发延迟曲线 (待压测)", points: [10, 48, 56, 52, 55, 50, 54, 52], tone: "good" },
+        breakdown: null,
+        spans: null
+      };
+
+      const statusPill = document.getElementById("telemetry-status-pill");
+      if (containerEl.id === "telemetry-panel" && statusPill) {
+        statusPill.textContent = p.badge;
+        statusPill.style.background = p.badgeTone === "good" ? "var(--emerald-soft)" : p.badgeTone === "bad" ? "var(--coral-soft)" : "var(--card-tint)";
+        statusPill.style.color = p.badgeTone === "good" ? "var(--emerald-deep)" : p.badgeTone === "bad" ? "var(--coral)" : "var(--muted)";
+      }
+
+      const c1Cls = p.card1.good === true ? "val-good" : p.card1.good === false ? "val-bad" : "val-neutral";
+      const c2Cls = p.card2.good === true ? "val-good" : p.card2.good === false ? "val-bad" : "val-neutral";
+
+      let deepHtml = "";
+      if (p.breakdown && p.spans) {
+        const maxWindow = Math.max(100, ...p.spans.map((s) => (s.startMs || 0) + (s.durationMs || 0)));
+        const segs = p.breakdown.segments.map((s) => `<div class="dist-seg tone-${escapeHtml(s.tone)}" style="width:${s.pct}%"></div>`).join("");
+        const legend = p.breakdown.segments.map((s) => `<span><i class="legend-dot tone-${escapeHtml(s.tone)}"></i>${escapeHtml(s.label)}</span>`).join("");
+        const spans = p.spans.map((sp) => {
+          const leftPct = Math.min(94, Math.max(0, (sp.startMs / maxWindow) * 100));
+          const widthPct = Math.max(3, Math.min(100 - leftPct, (sp.durationMs / maxWindow) * 100));
+          const bg = sp.tone === "bad" ? "#ef4444" : sp.tone === "blue" ? "#5a6dff" : sp.tone === "orange" ? "#f59e0b" : "#10b981";
+          return `
+            <div class="trace-row">
+              <span class="trace-label">${escapeHtml(sp.label)}</span>
+              <div class="trace-lane"><span class="trace-span" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;background:${bg};"></span></div>
+              <span class="trace-time">${escapeHtml(sp.tag)}</span>
+            </div>`;
+        }).join("");
+
+        deepHtml = `
+          <details class="deep-telemetry-details">
+            <summary><span>展开深度遥测（请求构成比例 + OpenTelemetry Span 瀑布图）</span><span style="font-family:var(--mono);font-size:11px;">▾</span></summary>
+            <div style="margin-top:8px;">
+              <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(p.breakdown.title)}</div>
+              <div class="dist-bar">${segs}</div>
+              <div class="dist-legend">${legend}</div>
+              <div class="trace-box">
+                <div class="trace-axis"><span>0 ms</span><span>采样执行链路 (OTel Span)</span><span>${maxWindow} ms</span></div>
+                ${spans}
+              </div>
+            </div>
+          </details>
+        `;
+      }
+
+      containerEl.innerHTML = `
+        <div class="bento-metrics-row">
+          <div class="metric-bento-card">
+            <div class="metric-label"><span>${p.card1.icon}</span><span>${escapeHtml(p.card1.label)}</span></div>
+            <div class="metric-big">
+              <span>${escapeHtml(p.card1.before)}</span>
+              <span class="metric-arrow">→</span>
+              <span class="${c1Cls}">${escapeHtml(p.card1.after)}</span>
+            </div>
+            <div class="metric-sub">${escapeHtml(p.card1.sub)}</div>
+          </div>
+
+          <div class="metric-bento-card">
+            <div class="metric-label"><span>${p.card2.icon}</span><span>${escapeHtml(p.card2.label)}</span></div>
+            <div class="metric-big">
+              <span>${escapeHtml(p.card2.before)}</span>
+              <span class="metric-arrow">→</span>
+              <span class="${c2Cls}">${escapeHtml(p.card2.after)}</span>
+            </div>
+            <div class="metric-sub">${escapeHtml(p.card2.sub)}</div>
+          </div>
+
+          <div class="metric-bento-card">
+            <div class="metric-label"><span>📈</span><span>${escapeHtml(p.curve.label)}</span></div>
+            ${renderAreaSparkline(p.curve.points, p.curve.tone)}
+          </div>
+        </div>
+        ${deepHtml}
+      `;
+    }
+
+    // ==================== 7. TUTOR DIAGNOSIS & UI RENDERERS ====================
+    function appendTutorMessage(role, text) {
+      const box = document.getElementById("tutor-messages");
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function diagnoseUserCode(codeStr, res) {
+      if (res.passedAll) {
+        if (!AppState.usedReferenceSolution) {
+          appendTutorMessage("tutor", "🎉 漂亮！你靠自己手写的并发合并逻辑通过了全部 4 项 Verifier 硬断言，系统已如实记为「独立验证通关」。");
+        } else {
+          appendTutorMessage("tutor", "✓ 已运行并全部通过（参照了 L3 参考解法，本次诚实记为 guided_completed）。建议再亲手修改 try/finally 体会异常边界。");
+        }
+        return;
+      }
+      const hasInflight = /inflight/.test(codeStr);
+      const hasDelete = /\.delete\s*\(/.test(codeStr);
+      const hasCache = /cache\.get/.test(codeStr);
+      if (!hasCache && !hasInflight) {
+        appendTutorMessage("tutor", `【代码诊断】第 #${res.runNumber} 次压测打入 DB ${res.dbQueries} 次：当前函数没有读取 ctx.cache 也没有请求去重。`);
+      } else if (hasCache && !hasInflight) {
+        appendTutorMessage("tutor", `【代码诊断】你加了普通缓存，热读已降为 0 次，但冷过期瞬间的 100 并发仍全部打穿 DB（${res.dbQueries} 次）。试着用 ctx.inflight Map 把并发合并为 1 次！`);
+      } else if (hasInflight && !hasDelete) {
+        appendTutorMessage("tutor", "【代码诊断】你已用上 ctx.inflight，但缺少清理逻辑（ctx.inflight.delete）。记得放在 try/finally 里防止异常永久阻塞。");
+      } else {
+        appendTutorMessage("tutor", `【代码诊断】第 #${res.runNumber} 次压测仍触发 ${res.dbQueries} 次 DB，请检查是否在第一次 await 之前就执行了 ctx.inflight.set(key, pending)？`);
+      }
+    }
+
+    function renderZhihuSources() {
+      const box = document.getElementById("zhihu-source-list");
+      box.innerHTML = ZHIHU_SOURCES.map((s) => `
+        <div class="source-card">
+          <span class="source-tag">${escapeHtml(s.tag)}</span>
+          <h4><a href="${escapeHtml(s.url)}" target="_blank" rel="noreferrer">${escapeHtml(s.title)} ↗</a></h4>
+          <p>${escapeHtml(s.summary)}</p>
+        </div>
+      `).join("");
+    }
+
+    function updateHonestyAndTasks() {
+      const chip = document.getElementById("global-honesty-chip");
+      chip.className = "status-chip";
+      if (AppState.honestyStatus === "independent_verified") {
+        chip.textContent = "状态：独立验证通关 ✓";
+        chip.classList.add("verified");
+      } else if (AppState.honestyStatus === "guided_completed") {
+        chip.textContent = "状态：引导完成通关";
+        chip.classList.add("guided");
+      } else {
+        chip.textContent = "状态：尚未验证";
+      }
+
+      const t1 = AppState.runs.length > 0;
+      const t2 = AppState.runs.some((r) => r.dbQueries <= 1);
+      const t3 = AppState.honestyStatus !== "unverified";
+      [t1, t2, t3].forEach((done, idx) => {
+        const el = document.getElementById(`task-${idx + 1}`);
+        el.classList.toggle("done", done);
+        el.querySelector(".task-dot").textContent = done ? "✓" : String(idx + 1);
+      });
+      document.getElementById("task-progress-text").textContent = `${[t1, t2, t3].filter(Boolean).length} / 3`;
+      document.getElementById("nav-ev-count").textContent = `${AppState.runs.length} 证据`;
+    }
+
+    function renderRunResult(res) {
+      renderTelemetryPanel(document.getElementById("telemetry-panel"), buildScenarioATelemetry(res));
+      document.getElementById("assertions-list").innerHTML = res.assertions.map((a) => `
+        <div class="assertion-pill ${a.pass ? "pass" : "fail"}">
+          <span>${a.pass ? "✓" : "✕"}</span>
+          <span>${escapeHtml(a.label)}</span>
+        </div>
+      `).join("");
+
+      const logEl = document.getElementById("terminal-log");
+      logEl.textContent += `\n[#${res.runNumber} ${res.timestamp}] 100 concurrent -> dbQueries=${res.dbQueries}, p99=${res.p99LatencyMs}ms, warmDb=${res.warmDbQueries} -> ${res.passedAll ? "PASS (4/4)" : "FAIL"}`;
+      logEl.scrollTop = logEl.scrollHeight;
+
+      const banner = document.getElementById("completion-banner");
+      if (res.passedAll) {
+        banner.classList.add("visible");
+        const isGuided = AppState.honestyStatus === "guided_completed";
+        document.getElementById("completion-title").textContent = isGuided
+          ? "✓ Verifier 4 项断言全部通过（引导完成 · guided_completed）"
+          : "🎉 Verifier 4 项断言全部通过（独立验证 · independent_verified）";
+        document.getElementById("completion-desc").textContent =
+          `第 #${res.runNumber} 次实测数据（DB ${res.dbQueries} 次，P99 ${res.p99LatencyMs}ms）已同步到写作台与技能树 N1。`;
+      }
+    }
+
+    function renderEvidenceDrawer() {
+      const box = document.getElementById("evidence-cards-container");
+      document.getElementById("evidence-drawer-count").textContent = `${AppState.runs.length} 条`;
+      document.getElementById("archive-evidence-badge").textContent = `${AppState.runs.length} 条记录`;
+      const archList = document.getElementById("archive-evidence-list");
+
+      if (AppState.runs.length === 0) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--muted);">尚无运行记录。请回到第一幕运行压测。</div>`;
+        archList.textContent = "暂无压测保存记录，请先在第一幕完成一次压测。";
+        return;
+      }
+
+      box.innerHTML = AppState.runs.map((r) => `
+        <div class="evidence-card" id="ev-card-${r.runNumber}">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+            <strong>[证据 #${r.runNumber}] 压测实录 (${escapeHtml(r.timestamp)})</strong>
+            <span style="color:${r.passedAll ? "var(--emerald-deep)" : "var(--coral)"};font-weight:700;">${r.passedAll ? "PASS" : "FAIL"}</span>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--ink-soft);">DB: ${r.dbQueries} 次 | P99: ${r.p99LatencyMs}ms | 热读DB: ${r.warmDbQueries}</div>
+        </div>
+      `).join("") + `
+        <div class="evidence-card" id="ev-card-zhihu">
+          <strong>[知乎真实源] <a href="${escapeHtml(ZHIHU_SOURCES[0].url)}" target="_blank" rel="noreferrer" style="color:var(--indigo);">${escapeHtml(ZHIHU_SOURCES[0].title)} ↗</a></strong>
+          <div style="color:var(--muted);margin-top:3px;">${escapeHtml(ZHIHU_SOURCES[0].summary)}</div>
+        </div>
+      `;
+
+      archList.innerHTML = AppState.runs.map((r) => `
+        <div style="padding:9px 11px;background:#fff;border:1px solid var(--border-soft);border-radius:10px;margin-bottom:7px;">
+          <strong>#${r.runNumber}</strong> (${escapeHtml(r.timestamp)}) · DB <code>${r.dbQueries}</code> 次 · P99 <code>${r.p99LatencyMs}ms</code> · <strong>${r.passedAll ? "4/4 通过" : "复现失败现场"}</strong>
+        </div>
+      `).join("");
+
+      document.getElementById("writing-honesty-note").textContent =
+        AppState.honestyStatus === "independent_verified"
+          ? "独立验证完成 (independent_verified)"
+          : AppState.honestyStatus === "guided_completed"
+            ? "借助 L3 参考解法引导完成 (guided_completed)"
+            : "仅复现故障，尚未通关优化";
+    }
+
+    // ==================== 8. WRITING AGENT ====================
+    function buildArticleBlocksFromState() {
+      const failRun = AppState.runs.find((r) => !r.passedAll) || AppState.runs[0];
+      const passRun = [...AppState.runs].reverse().find((r) => r.passedAll);
+      const failRef = failRun ? `[${failRun.runNumber}]` : "[1]";
+      const passRef = passRun ? `[${passRun.runNumber}]` : failRef;
+      const failStats = failRun ? `在 100 并发压测中触发了 ${failRun.dbQueries} 次 DB 回源，P99 延迟达 ${failRun.p99LatencyMs}ms` : "在热点过期瞬间导致并发请求全部穿透数据库";
+      const passStats = passRun ? `将突发期 DB 查询压缩至 ${passRun.dbQueries} 次，P99 从 ${failRun ? failRun.p99LatencyMs : 1236}ms 骤降至 ${passRun.p99LatencyMs}ms，热缓存实现 ${passRun.warmDbQueries} 次回源` : "通过共享 inflight Promise 合并了同 key 并发回源";
+      const honestyNote = AppState.honestyStatus === "guided_completed"
+        ? "（注：本次实验在排查卡点后参考 L3 参考解法完成并实测通关。）"
+        : "（注：本次实验全流程由独立手写编码并通过全部 4 项 Verifier 断言。）";
+
+      return [
+        { id: "blk-1", heading: "1. 为什么背过「缓存击穿」八股，线上依然把 DB 打死了？", body: `面试常答「加个 TTL 缓存就行」，但在知行工作台的 100 并发压测中我们复现了误区：普通缓存冷过期瞬间，首个请求尚未回写缓存，其余 99 个协程全部判定 Miss，实测${failStats} ${failRef}。`, rewritten: `「加 TTL 缓存」在真实并发下极其脆弱。100 并发实测显示，冷过期几十毫秒的异步空窗期内几乎所有协程同时穿透，实测打入 DB ${failRun ? failRun.dbQueries : 100} 次、P99 达 ${failRun ? failRun.p99LatencyMs : 1236}ms ${failRef}。` },
+        { id: "blk-2", heading: "2. 设计本质：Singleflight 如何把 100 次回源合并成 1 次？", body: `参考知乎高并发专栏共识 [zhihu]，进程内维护 inflight Promise 映射表让后来请求共享同一回源 Promise，并在 finally 中删除占位防异常雪崩。优化后实测${passStats} ${passRef}。`, rewritten: `基于知乎技术社区共识 [zhihu]，进程内 Singleflight 通过共享未完成的回源 Promise 消除重复查库。手写重构后系统${passStats} ${passRef}。` },
+        { id: "blk-3", heading: "3. 实测结论与适用边界", body: `八股本质是对「异步窗口期竞争」的控制。Singleflight 负责兜住单实例热点，多实例集群可配合逻辑过期完善防线。${honestyNote}`, rewritten: `工程八股的核心在于控制并发窗口期竞争：单机靠 Singleflight 聚合，多节点再结合逻辑过期兜底。${honestyNote}` }
+      ];
+    }
+
+    function formatBodyWithBadges(text) {
+      return escapeHtml(text)
+        .replace(/\[(\d+)\]/g, (_, n) => `<button type="button" class="cite-btn" data-cite="ev-card-${n}">[${n}]</button>`)
+        .replace(/\[zhihu\]/g, `<button type="button" class="cite-btn" data-cite="ev-card-zhihu">[知乎源]</button>`);
+    }
+
+    function renderWritingBlocks() {
+      if (!AppState.articleBlocks.length) return;
+      document.getElementById("writing-toc").innerHTML = AppState.articleBlocks.map((b) =>
+        `<a href="#${b.id}" style="font-size:12.5px;padding:6px 9px;border-radius:8px;background:#fff;border:1px solid var(--border-soft);color:var(--ink);text-decoration:none;">${escapeHtml(b.heading)}</a>`
+      ).join("");
+      document.getElementById("writing-blocks-container").innerHTML = AppState.articleBlocks.map((b) => `
+        <article class="doc-block" id="${b.id}">
+          <div class="doc-block-head">
+            <h3>${escapeHtml(b.heading)}</h3>
+            <button type="button" class="btn-sm btn-pill btn-rewrite" data-block="${b.id}">✦ 局部 AI 改写</button>
+          </div>
+          <p style="margin:0;color:var(--ink-soft);">${formatBodyWithBadges(b.body)}</p>
+          <div class="rewrite-preview" id="rw-${b.id}" style="display:none;"></div>
+        </article>
+      `).join("");
+    }
+
+    // ==================== 9. QUIZ & GAMIFIED SKILL TREE ====================
+    const QUIZ_BANK = [
+      { q: "高并发下热点 key 刚过期的 5ms 内，普通 get/set 缓存为何依然击穿 DB？", opts: ["并发协程同时判定 cache miss", "Redis 内存回收慢", "TCP 连接数不够"], ans: 0 },
+      { q: "Singleflight 合并回源时，为什么必须在 finally 中删除 inflight key？", opts: ["防止异常后阻塞后续所有请求", "降低 GC 压力", "为了支持热更新"], ans: 0 },
+      { q: "MySQL 联合索引 (a, b, c) 查询 WHERE a=1 AND c=3，通常只能用到哪几列索引？", opts: ["仅用到 a", "用到 a 和 c", "全部失效"], ans: 0 },
+      { q: "Kafka 同一个 Consumer Group 中，消费者数量多于 Partition 数量时会发生什么？", opts: ["多余消费者空闲无分区可消费", "吞吐量线性翻倍", "自动扩容 Partition"], ans: 0 },
+      { q: "Linux 容器频繁触发 OOMKill，以下哪项排查思路最直接？", opts: ["核对 cgroup 限制与 MemAvailable/RSS", "只看宿主机 free -m", "重启 Docker daemon"], ans: 0 },
+      { q: "服务出现 P99 延迟陡增但平均延迟正常，优先观察哪类问题？", opts: ["尾部排队、连接池打满或 GC STW", "CPU 利用率过低", "磁盘空间充足"], ans: 0 },
+      { q: "逻辑过期缓存方案的核心代价是什么？", opts: ["允许短暂返回旧数据（弱一致性）", "无法使用 Redis", "并发必死锁"], ans: 0 },
+      { q: "InnoDB 聚簇索引的叶子节点存储的是什么？", opts: ["完整行数据", "仅主键指针", "Binlog 偏移量"], ans: 0 },
+      { q: "Kafka 生产者保证不丢消息，通常需要配合哪些参数？", opts: ["acks=all 与 min.insync.replicas >= 2", "acks=0", "关闭重试"], ans: 0 },
+      { q: "ss -tan 显示大量 TIME_WAIT 状态通常说明什么？", opts: ["高并发短连接频繁主动关闭", "数据库死锁", "DNS 解析失败"], ans: 0 },
+      { q: "为什么不建议把全量请求 trace 日志同步写本地磁盘？", opts: ["高 QPS 下磁盘 I/O 阻塞主线程拖垮 P99", "日志文件不好看", "会丢失环境变量"], ans: 0 },
+      { q: "布隆过滤器在防缓存穿透时的显著特征是什么？", opts: ["存在误判率，且标准版不支持删除", "100% 精确不占内存", "必须依赖 MySQL"], ans: 0 }
+    ];
+
+    function renderQuiz() {
+      const list = QUIZ_BANK.slice(0, AppState.quizMode);
+      document.getElementById("quiz-container").innerHTML = list.map((item, idx) => `
+        <div class="quiz-item">
+          <div class="quiz-q">${idx + 1}. ${escapeHtml(item.q)}</div>
+          <div class="quiz-opts">
+            ${item.opts.map((opt, oi) => `
+              <label class="quiz-opt">
+                <input type="radio" name="q-${idx}" value="${oi}" ${AppState.quizAnswers[idx] === oi ? "checked" : ""} />
+                <span>${escapeHtml(opt)}</span>
+              </label>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function getNodeVisualState(node) {
+      if (node.id === "N1") {
+        if (AppState.honestyStatus === "independent_verified") return "verified";
+        if (AppState.honestyStatus === "guided_completed") return "guided";
+        return "unlocked";
+      }
+      if (AppState.mockClearedNodes.has(node.id)) return "mock-lit";
+      const depsMet = node.deps.every((depId) => {
+        const depNode = AppState.roadmapNodes.find((x) => x.id === depId);
+        const s = depNode ? getNodeVisualState(depNode) : "locked";
+        return s === "verified" || s === "guided" || s === "mock-lit";
+      });
+      return depsMet ? "unlocked" : "locked";
+    }
+
+    function isNodeCleared(node) {
+      const s = getNodeVisualState(node);
+      return s === "verified" || s === "guided" || s === "mock-lit";
+    }
+
+    function updateRoleHud() {
+      const roleInput = document.getElementById("plan-goal");
+      const roleTitle = roleInput && roleInput.value.trim() ? roleInput.value.trim() : "后端高并发开发工程师";
+      document.getElementById("hud-role-title").textContent = `${roleTitle} · Offer 通关路线`;
+      let realLit = 0, mockLit = 0, earnedXp = 0, totalXp = 0;
+      AppState.roadmapNodes.forEach((n) => {
+        totalXp += n.xp;
+        const st = getNodeVisualState(n);
+        if (st === "verified" || st === "guided") { realLit += 1; earnedXp += n.xp; }
+        else if (st === "mock-lit") { mockLit += 1; earnedXp += n.xp; }
+      });
+      const pct = totalXp ? Math.round((earnedXp / totalXp) * 100) : 0;
+      let rank = "Lv.0 启程见习";
+      if (pct >= 100) rank = "Lv.4 Offer Ready 🏆";
+      else if (pct >= 65) rank = "Lv.3 分布式实战派";
+      else if (pct >= 35) rank = "Lv.2 存储调优手";
+      else if (earnedXp > 0) rank = "Lv.1 并发破局者";
+      document.getElementById("hud-rank-badge").textContent = rank;
+      document.getElementById("hud-xp-text").textContent = `${earnedXp} / ${totalXp} XP (Offer 胜任度 ${pct}%)`;
+      document.getElementById("hud-xp-fill").style.width = `${pct}%`;
+      document.getElementById("hud-honest-split").textContent = `实测点亮：${realLit} 关 | Mock 演示点亮：${mockLit} 关 · 共 ${realLit + mockLit} / ${AppState.roadmapNodes.length} 关`;
+      document.getElementById("nav-xp-badge").textContent = `${earnedXp} XP`;
+    }
+
+    function drawSkillTreeEdges() {
+      const svg = document.getElementById("skill-edge-svg");
+      const wrap = document.getElementById("skill-tree-stage-wrap");
+      if (!svg || !wrap) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      if (wrapRect.width === 0 || wrapRect.height === 0) return;
+      svg.setAttribute("viewBox", `0 0 ${wrap.scrollWidth} ${wrap.scrollHeight}`);
+      const paths = [];
+      AppState.roadmapNodes.forEach((node) => {
+        const toEl = wrap.querySelector(`[data-node-id="${node.id}"]`);
+        if (!toEl) return;
+        const toRect = toEl.getBoundingClientRect();
+        const x2 = toRect.left - wrapRect.left + wrap.scrollLeft;
+        const y2 = toRect.top - wrapRect.top + toRect.height / 2;
+        node.deps.forEach((depId) => {
+          const fromEl = wrap.querySelector(`[data-node-id="${depId}"]`);
+          const depNode = AppState.roadmapNodes.find((x) => x.id === depId);
+          if (!fromEl || !depNode) return;
+          const fromRect = fromEl.getBoundingClientRect();
+          const x1 = fromRect.right - wrapRect.left + wrap.scrollLeft;
+          const y1 = fromRect.top - wrapRect.top + fromRect.height / 2;
+          const cx = (x1 + x2) / 2;
+          const active = isNodeCleared(depNode);
+          const stroke = active ? (depId === "N1" ? "#10b981" : "#4b5dff") : "#cbd5e1";
+          paths.push(`<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${active ? 2.5 : 1.5}" stroke-dasharray="${active ? "none" : "5 4"}" />`);
+        });
+      });
+      svg.innerHTML = paths.join("");
+    }
+
+    function renderRoadmapView() {
+      updateRoleHud();
+      const box = document.getElementById("roadmap-nodes-container");
+      const badge = document.getElementById("archive-plan-badge");
+      badge.textContent = AppState.planGenerated ? "已建立个人计划（含第一幕实测关联）" : "尚未建立个人计划（展示默认推荐岗位技能树）";
+      badge.style.color = AppState.planGenerated ? "var(--emerald-deep)" : "#b45309";
+
+      if (AppState.roadmapView === "list") {
+        box.innerHTML = AppState.roadmapNodes.map((n) => {
+          const st = getNodeVisualState(n);
+          const label = st === "verified" ? "✓ 独立实测" : st === "guided" ? "✓ 引导实测" : st === "mock-lit" ? "⚡ Mock 点亮" : st === "unlocked" ? "○ 可挑战" : "🔒 需先点亮前置";
+          return `
+            <div class="node-card-list ${AppState.selectedNodeId === n.id ? "selected" : ""}" data-node="${n.id}">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px;">
+                <span style="font-size:11px;font-family:var(--mono);color:var(--indigo);">${escapeHtml(n.stage)} · +${n.xp} XP</span>
+                <span style="font-size:11px;font-weight:700;">${label}</span>
+              </div>
+              <strong>${escapeHtml(n.title)}</strong>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">书籍拆解：${escapeHtml(n.bookSource)}</div>
+            </div>
+          `;
+        }).join("");
+        return;
+      }
+
+      const stageTitles = ["阶段 1 · 高并发护城河", "阶段 2 · 存储与索引深水", "阶段 3 · 缓存与异步削峰", "阶段 4 · 内核与终面全景"];
+      const colsHtml = stageTitles.map((stTitle, idx) => {
+        const nodes = AppState.roadmapNodes.filter((n) => n.stageIndex === idx + 1);
+        const cardsHtml = nodes.map((n) => {
+          const st = getNodeVisualState(n);
+          const stateCls = st === "verified" ? "state-verified" : st === "guided" ? "state-guided" : st === "mock-lit" ? "state-mock-lit" : st === "locked" ? "state-locked" : "";
+          const badgeText = st === "verified" ? "✓ 实测通关" : st === "guided" ? "✓ 引导通关" : st === "mock-lit" ? "⚡ 演示点亮" : st === "unlocked" ? "可挑战" : "🔒 未解锁";
+          return `
+            <div class="skill-node ${stateCls} ${n.isBoss ? "is-boss" : ""} ${AppState.selectedNodeId === n.id ? "selected" : ""}" data-node="${n.id}" data-node-id="${n.id}">
+              <div class="node-meta-row">
+                <span>${n.id} · ${escapeHtml(n.tech)}</span>
+                ${n.isBoss ? `<span class="boss-badge">BOSS</span>` : `<span>+${n.xp}XP</span>`}
+              </div>
+              <div class="node-title-text">${escapeHtml(n.title)}</div>
+              <div class="node-foot"><span>${escapeHtml(n.frequency)}</span><strong>${badgeText}</strong></div>
+            </div>
+          `;
+        }).join("");
+        return `<div><div class="stage-col-head">${escapeHtml(stTitle)}</div><div class="stage-col-nodes">${cardsHtml}</div></div>`;
+      }).join("");
+
+      box.innerHTML = `<div class="skill-tree-stage-wrap" id="skill-tree-stage-wrap"><svg class="skill-edge-svg" id="skill-edge-svg"></svg><div class="skill-tree-grid">${colsHtml}</div></div>`;
+      requestAnimationFrame(drawSkillTreeEdges);
+    }
+
+    function renderNodeInspector(nodeId) {
+      const n = AppState.roadmapNodes.find((x) => x.id === nodeId) || AppState.roadmapNodes[0];
+      const st = getNodeVisualState(n);
+      const box = document.getElementById("node-inspector-body");
+      const statusBanner = st === "verified" ? "✓ 真实状态：第一幕独立验证通关" : st === "guided" ? "✓ 真实状态：第一幕引导完成通关" : st === "mock-lit" ? "⚡ Mock 演示点亮（用于预览解锁链路）" : st === "unlocked" ? "○ 当前可挑战（前置依赖已满足）" : `🔒 需先点亮前置关卡：${n.deps.join(", ")}`;
+      const actionBtnHtml = n.id === "N1"
+        ? `<button type="button" class="btn-primary btn-sm btn-pill" id="btn-goto-act1">前往第一幕实操 / 复测 →</button>`
+        : `<button type="button" class="btn-primary btn-sm btn-pill" id="btn-run-node-term">▶ 模拟执行容器终端</button>
+           <button type="button" class="btn-green btn-sm btn-pill" id="btn-mock-clear-node" ${st === "locked" ? "disabled" : ""}>${st === "mock-lit" ? "取消 Mock 点亮" : "⚡ 模拟点亮此关"}</button>`;
+
+      box.innerHTML = `
+        <div style="background:#fff;border:1px solid var(--border-soft);border-radius:14px;padding:13px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);color:var(--indigo);margin-bottom:4px;">
+            <span>${escapeHtml(n.stage)} · +${n.xp} XP</span><span>${escapeHtml(n.frequency)}</span>
+          </div>
+          <h3 style="margin:4px 0 8px;font-size:15.5px;">${escapeHtml(n.title)}</h3>
+          <div style="font-size:12px;padding:6px 10px;border-radius:8px;background:var(--card-tint);margin-bottom:8px;font-weight:600;">${escapeHtml(statusBanner)}</div>
+          <div style="font-size:12.5px;margin-bottom:6px;"><strong>🎯 面试考察点：</strong>${escapeHtml(n.interviewWhy)}</div>
+          <div style="font-size:12.5px;margin-bottom:6px;"><strong>📚 书籍知识卡：</strong>${escapeHtml(n.bookSource)}<br /><span style="color:var(--muted);">${escapeHtml(n.cardConcept)}</span></div>
+          <div style="font-size:12px;color:#92400e;background:var(--amber-soft);padding:8px 10px;border-radius:8px;margin-bottom:8px;"><strong>⚠ 常见误区：</strong>${escapeHtml(n.pitfall)}</div>
+          <div style="font-size:12px;"><strong>✓ Verifier 硬指标：</strong><ul style="margin:4px 0 0;padding-left:18px;">${n.verifierGoals.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul></div>
+        </div>
+        <div class="sub-section-label"><span>第二幕 Docker + xterm.js 终端预览</span></div>
+        <div class="terminal-log" id="node-sim-terminal">$ ${escapeHtml(n.terminalCmd)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">${actionBtnHtml}</div>
+      `;
+
+      const gotoAct1 = document.getElementById("btn-goto-act1");
+      if (gotoAct1) gotoAct1.addEventListener("click", () => switchTab("lab"));
+      const termBtn = document.getElementById("btn-run-node-term");
+      if (termBtn) termBtn.addEventListener("click", () => {
+        document.getElementById("node-sim-terminal").textContent = `$ ${n.terminalCmd}\n${n.terminalOutput}\n[verifier] terminal output captured.`;
+        showToast("已模拟第二幕容器终端执行与日志捕获");
+      });
+      const clearBtn = document.getElementById("btn-mock-clear-node");
+      if (clearBtn) clearBtn.addEventListener("click", () => {
+        if (AppState.mockClearedNodes.has(n.id)) {
+          AppState.mockClearedNodes.delete(n.id);
+          showToast(`已取消 ${n.id} 的 Mock 点亮状态`);
+        } else {
+          AppState.mockClearedNodes.add(n.id);
+          showToast(`⚡ 已点亮 ${n.id} (+${n.xp} XP)，下游节点已解锁！`);
+        }
+        renderRoadmapView();
+        renderNodeInspector(n.id);
+      });
+    }
+
+    // ==================== 10. EVENT WIRING ====================
+    function switchTab(tabName) {
+      document.querySelectorAll(".nav-tab").forEach((t) => {
+        const isTarget = t.dataset.tab === tabName;
+        t.classList.toggle("active", isTarget);
+        if (isTarget) t.setAttribute("aria-current", "page");
+        else t.removeAttribute("aria-current");
+      });
+      document.querySelectorAll(".tab-panel").forEach((p) => {
+        p.hidden = p.id !== `panel-${tabName}`;
+      });
+      if (tabName === "roadmap") renderRoadmapView();
+    }
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    window.addEventListener("resize", () => {
+      if (!document.getElementById("panel-roadmap").hidden) requestAnimationFrame(drawSkillTreeEdges);
+    });
+
+    // Editor line numbers + Tab key support
+    const codeEditor = document.getElementById("code-editor");
+    codeEditor.addEventListener("input", syncLineNumbers);
+    codeEditor.addEventListener("scroll", () => {
+      document.getElementById("line-gutter").scrollTop = codeEditor.scrollTop;
+    });
+    codeEditor.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = codeEditor.selectionStart;
+        const end = codeEditor.selectionEnd;
+        codeEditor.value = codeEditor.value.slice(0, start) + "  " + codeEditor.value.slice(end);
+        codeEditor.selectionStart = codeEditor.selectionEnd = start + 2;
+        syncLineNumbers();
+      }
+    });
+
+    document.getElementById("btn-copy-code").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(codeEditor.value);
+        showToast("已复制当前编辑器代码");
+      } catch (_) {
+        showToast("当前浏览器禁止剪贴板写入");
+      }
+    });
+
+    // Hero & Left CTAs
+    document.getElementById("btn-hero-start").addEventListener("click", () => {
+      codeEditor.scrollIntoView({ behavior: "smooth", block: "center" });
+      codeEditor.focus();
+      document.getElementById("btn-run-burst").click();
+    });
+    document.getElementById("btn-left-start").addEventListener("click", () => {
+      document.getElementById("btn-run-burst").click();
+    });
+
+    // Baseline switchers
+    document.querySelectorAll("[data-baseline]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-baseline]").forEach((b) => b.classList.remove("active-preset"));
+        btn.classList.add("active-preset");
+        AppState.activeBaseline = btn.dataset.baseline;
+        codeEditor.value = STARTER_CODE[AppState.activeBaseline];
+        syncLineNumbers();
+        showToast(AppState.activeBaseline === "naiveCache" ? "已重置为普通 TTL 缓存故障基线" : "已切换为无缓存裸查基线");
+      });
+    });
+
+    // Run 100-concurrency burst
+    document.getElementById("btn-run-burst").addEventListener("click", async () => {
+      const code = codeEditor.value;
+      const statusText = document.getElementById("editor-status-text");
+      statusText.textContent = "压测执行中 · 100 并发请求涌入...";
+      try {
+        const res = await runScenarioABurst(code);
+        AppState.runs.push(res);
+        AppState.lastCode = code;
+        if (!res.passedAll) {
+          AppState.failedRuns += 1;
+          if (AppState.failedRuns >= 2) document.getElementById("stuck-bubble").classList.add("visible");
+          statusText.textContent = `压测完成 · 发生缓存击穿（DB ${res.dbQueries} 次，P99 ${res.p99LatencyMs}ms）`;
+        } else {
+          AppState.lastPassedRun = res;
+          AppState.honestyStatus = AppState.usedReferenceSolution ? "guided_completed" : "independent_verified";
+          document.getElementById("stuck-bubble").classList.remove("visible");
+          statusText.textContent = `通关成功 · DB ${res.dbQueries} 次，P99 ${res.p99LatencyMs}ms`;
+        }
+        renderRunResult(res);
+        diagnoseUserCode(code, res);
+        updateHonestyAndTasks();
+        renderEvidenceDrawer();
+        renderRoadmapView();
+        renderNodeInspector(AppState.selectedNodeId);
+      } catch (err) {
+        statusText.textContent = "运行出错 · 请查看语法提示";
+        document.getElementById("terminal-log").textContent += `\n[Syntax / Runtime Error] ${err.message}`;
+        appendTutorMessage("tutor", `【语法提示】你的手写代码运行报错：${err.message}。`);
+        showToast("代码语法报错，请查看 Tutor 提示");
+      }
+    });
+
+    // Tutor Hints L1 -> L2 -> L2.5 -> L3
+    document.getElementById("btn-hint-l1").addEventListener("click", () => {
+      AppState.hintLevel = Math.max(AppState.hintLevel, 1);
+      document.getElementById("hint-level-label").textContent = "L1 思路提示";
+      appendTutorMessage("tutor", "【L1 思路追问】100 个并发请求在同一毫秒发现 cache 为空：第 1 个请求还在 await ctx.db.query(id) 时，其余 99 个应该再次查库，还是挂在同一个正在进行的查询 Promise 上？");
+    });
+    document.getElementById("btn-hint-l2").addEventListener("click", () => {
+      AppState.hintLevel = Math.max(AppState.hintLevel, 2);
+      document.getElementById("hint-level-label").textContent = "L2 结构提示";
+      appendTutorMessage("tutor", "【L2 结构提示】上下文注入了 ctx.inflight（Map）。顺序：① 查 cache → ② 若 ctx.inflight.has(key) 直接 return await ctx.inflight.get(key) → ③ 否则包一层 async IIFE 并在 finally 删除 key，同步 ctx.inflight.set(key, pending) 后再 await。");
+    });
+    document.getElementById("btn-hint-l25").addEventListener("click", () => {
+      AppState.hintLevel = Math.max(AppState.hintLevel, 2.5);
+      document.getElementById("hint-level-label").textContent = "L2.5 骨架已插入";
+      codeEditor.value = SKELETON_CODE;
+      syncLineNumbers();
+      appendTutorMessage("tutor", "【L2.5 TODO 骨架】已将带 3 处 TODO 留空的脚手架插入编辑器。补全这 3 行依然算你的独立验证通关！");
+      showToast("已插入 TODO 手写骨架，补全后点击运行实验");
+    });
+    document.getElementById("btn-hint-l3").addEventListener("click", () => {
+      AppState.hintLevel = 3;
+      AppState.usedReferenceSolution = true;
+      document.getElementById("hint-level-label").textContent = "L3 参考解法";
+      document.getElementById("l3-code-pre").textContent = REFERENCE_SOLUTION;
+      document.getElementById("l3-ref-drawer").classList.add("visible");
+      appendTutorMessage("tutor", "【L3 参考解法已展开】建议先对照手敲理解，或点「一键填入编辑器并运行」（将诚实标记为 guided_completed）。");
+    });
+    document.getElementById("btn-close-l3").addEventListener("click", () => {
+      document.getElementById("l3-ref-drawer").classList.remove("visible");
+    });
+    document.getElementById("btn-apply-l3").addEventListener("click", () => {
+      AppState.usedReferenceSolution = true;
+      codeEditor.value = REFERENCE_SOLUTION;
+      syncLineNumbers();
+      document.getElementById("l3-ref-drawer").classList.remove("visible");
+      document.getElementById("btn-run-burst").click();
+    });
+
+    function sendTutorQuestion() {
+      const inp = document.getElementById("tutor-input");
+      const q = inp.value.trim();
+      if (!q) return;
+      appendTutorMessage("user", q);
+      inp.value = "";
+      setTimeout(() => {
+        appendTutorMessage("tutor", `关于「${q}」：核心在于在第一次 await 之前同步把 pending 写入 ctx.inflight.set(key, pending)，并在 try/finally 中执行 ctx.inflight.delete(key) 防止异常污染。`);
+      }, 200);
+    }
+    document.getElementById("btn-tutor-send").addEventListener("click", sendTutorQuestion);
+    document.getElementById("tutor-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendTutorQuestion();
+    });
+
+    // Zhida streaming chips
+    document.querySelectorAll(".zhida-ask").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const text = ZHIDA_ANSWERS[btn.dataset.topic] || "";
+        const target = document.getElementById("zhida-stream");
+        target.textContent = "正在检索知乎直答 (zhida)...";
+        let i = 0;
+        clearInterval(window._zhidaTimer);
+        window._zhidaTimer = setInterval(() => {
+          i += 6;
+          target.textContent = text.slice(0, i);
+          if (i >= text.length) clearInterval(window._zhidaTimer);
+        }, 16);
+      });
+    });
+
+    document.getElementById("btn-go-writing").addEventListener("click", () => {
+      switchTab("writing");
+      document.getElementById("btn-gen-article").click();
+    });
+    document.getElementById("btn-go-planning").addEventListener("click", () => switchTab("planning"));
+
+    // Env Builder Dialog + Light-Dismiss Fallback (Safari)
+    const envModal = document.getElementById("env-modal");
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      envModal.addEventListener("click", (event) => {
+        if (event.target !== envModal) return;
+        const rect = envModal.getBoundingClientRect();
+        const inside = rect.top <= event.clientY && event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX && event.clientX <= rect.left + rect.width;
+        if (!inside) envModal.close();
+      });
+    }
+    function updateModalPreview() {
+      if (!AppState.modalEnvChoice) return;
+      const spec = OTHER_LAB_TELEMETRY[AppState.modalEnvChoice];
+      document.getElementById("env-blueprint-output").innerHTML = spec.blueprintHtml;
+      document.getElementById("modal-state-toggle").hidden = false;
+      document.querySelectorAll("[data-env-phase]").forEach((b) => {
+        b.classList.toggle("active-preset", b.dataset.envPhase === AppState.modalEnvPhase);
+      });
+      renderTelemetryPanel(document.getElementById("modal-telemetry-preview"), spec[AppState.modalEnvPhase]);
+    }
+    document.getElementById("btn-open-env-modal").addEventListener("click", () => envModal.showModal());
+    document.getElementById("btn-close-env-modal").addEventListener("click", () => envModal.close());
+    document.querySelectorAll("[data-env-choice]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        AppState.modalEnvChoice = btn.dataset.envChoice;
+        AppState.modalEnvPhase = "before";
+        updateModalPreview();
+      });
+    });
+    document.querySelectorAll("[data-env-phase]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        AppState.modalEnvPhase = btn.dataset.envPhase;
+        updateModalPreview();
+      });
+    });
+
+    // Tab 2 Writing
+    document.getElementById("btn-gen-article").addEventListener("click", () => {
+      const broadcast = document.getElementById("writing-tool-broadcast");
+      const steps = [
+        "[Tool 1/4] reading Scenario A runs[] & code diff...",
+        "[Tool 2/4] aligning metrics with Verifier assertions...",
+        "[Tool 3/4] linking zhihu_search references...",
+        "[Tool 4/4] streaming structured review draft (3 blocks)..."
+      ];
+      let idx = 0;
+      broadcast.textContent = steps[0];
+      const timer = setInterval(() => {
+        idx += 1;
+        if (idx < steps.length) broadcast.textContent = steps[idx];
+        else {
+          clearInterval(timer);
+          broadcast.textContent = "✓ [Writing Agent 完成] 已基于真实运行日志生成复盘文稿，点击 [1]/[2] 可在右栏定位证据。";
+          AppState.articleBlocks = buildArticleBlocksFromState();
+          renderWritingBlocks();
+          renderEvidenceDrawer();
+        }
+      }, 220);
+    });
+
+    document.getElementById("writing-blocks-container").addEventListener("click", (e) => {
+      const citeBtn = e.target.closest(".cite-btn");
+      if (citeBtn) {
+        document.querySelectorAll(".evidence-card").forEach((c) => c.classList.remove("highlight"));
+        const card = document.getElementById(citeBtn.dataset.cite);
+        if (card) { card.classList.add("highlight"); card.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+        return;
+      }
+      const rwBtn = e.target.closest(".btn-rewrite");
+      if (rwBtn) {
+        const blk = AppState.articleBlocks.find((b) => b.id === rwBtn.dataset.block);
+        if (!blk) return;
+        const preview = document.getElementById(`rw-${blk.id}`);
+        preview.style.display = "block";
+        preview.innerHTML = `
+          <div style="font-weight:600;margin-bottom:4px;">✦ 局部 AI 改写建议</div>
+          <div style="margin-bottom:8px;">${escapeHtml(blk.rewritten)}</div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-sm btn-primary btn-pill btn-accept-rw" data-block="${blk.id}">采纳改写</button>
+            <button type="button" class="btn-sm btn-pill btn-reject-rw" data-block="${blk.id}">保留原文</button>
+          </div>
+        `;
+        return;
+      }
+      const accBtn = e.target.closest(".btn-accept-rw");
+      if (accBtn) {
+        const blk = AppState.articleBlocks.find((b) => b.id === accBtn.dataset.block);
+        if (blk) { blk.body = blk.rewritten; renderWritingBlocks(); showToast("已采纳该段局部改写"); }
+        return;
+      }
+      const rejBtn = e.target.closest(".btn-reject-rw");
+      if (rejBtn) {
+        const preview = document.getElementById(`rw-${rejBtn.dataset.block}`);
+        if (preview) preview.style.display = "none";
+      }
+    });
+
+    document.getElementById("btn-humanize-article").addEventListener("click", () => {
+      if (!AppState.articleBlocks.length) return showToast("请先生成实测复盘文章");
+      AppState.articleBlocks.forEach((b) => { b.body = b.rewritten; });
+      renderWritingBlocks();
+      showToast("已完成去 AI 味精简润色");
+    });
+    document.getElementById("btn-copy-zhihu").addEventListener("click", async () => {
+      if (!AppState.articleBlocks.length) return showToast("请先生成文章后再导出");
+      const md = AppState.articleBlocks.map((b) => `## ${b.heading}\n\n${b.body}`).join("\n\n");
+      try { await navigator.clipboard.writeText(md); showToast("已复制知乎 Markdown 到剪贴板"); }
+      catch (_) { showToast("当前浏览器禁止剪贴板写入"); }
+    });
+
+    // Tab 3 Planning
+    document.getElementById("btn-load-sample-resume").addEventListener("click", () => {
+      document.getElementById("plan-resume").value = "熟悉 Node.js/Python、用过 Redis 缓存与 MySQL 基础 CRUD，备战后端高并发面试";
+      showToast("已填入示例简历关键词");
+    });
+    document.querySelectorAll("[data-quiz-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-quiz-mode]").forEach((b) => b.classList.remove("active-preset"));
+        btn.classList.add("active-preset");
+        AppState.quizMode = Number(btn.dataset.quizMode);
+        renderQuiz();
+      });
+    });
+    document.getElementById("quiz-container").addEventListener("change", (e) => {
+      if (e.target.name && e.target.name.startsWith("q-")) AppState.quizAnswers[Number(e.target.name.slice(2))] = Number(e.target.value);
+    });
+    document.getElementById("btn-submit-quiz").addEventListener("click", () => {
+      const activeList = QUIZ_BANK.slice(0, AppState.quizMode);
+      let correct = 0;
+      activeList.forEach((item, idx) => { if (AppState.quizAnswers[idx] === item.ans) correct += 1; });
+      const baseScore = Math.round((correct / activeList.length) * 100);
+      const act1Bonus = AppState.honestyStatus !== "unverified" ? 85 : 42;
+      const concurrencyTag = AppState.honestyStatus === "independent_verified" ? "已独立实测验证" : AppState.honestyStatus === "guided_completed" ? "引导实测验证" : "未实测（建议先完成第一幕）";
+
+      AppState.proficiency = [
+        { name: "高并发与缓存防击穿", score: act1Bonus, badge: concurrencyTag },
+        { name: "存储索引与消息队列 (MySQL/Kafka)", score: Math.max(35, baseScore - 10), badge: "笔试推断 · 待技能树闯关" },
+        { name: "Linux Shell 与内存网络排障", score: Math.max(30, baseScore - 15), badge: "笔试推断 · 待技能树闯关" },
+        { name: "系统可观测性与定位", score: Math.max(40, baseScore - 5), badge: "笔试推断 · 待技能树闯关" }
+      ];
+      AppState.planGenerated = true;
+      document.getElementById("plan-status-tag").textContent = `已完成 ${AppState.quizMode} 题诊断`;
+      document.getElementById("proficiency-area").innerHTML = AppState.proficiency.map((p) => `
+        <div class="bar-row">
+          <div class="bar-head"><strong>${escapeHtml(p.name)}</strong><span style="font-size:11px;color:var(--muted);">${p.score}% · ${escapeHtml(p.badge)}</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${p.score}%"></div></div>
+        </div>
+      `).join("") + `<div style="margin-top:12px;display:flex;justify-content:flex-end;"><button type="button" class="btn-green btn-sm btn-pill" id="btn-jump-roadmap">进入岗位技能树闯关打怪 →</button></div>`;
+      document.getElementById("btn-jump-roadmap").addEventListener("click", () => switchTab("roadmap"));
+      document.getElementById("planning-stream-log").textContent = [
+        `[Planning Agent] 目标岗位: ${document.getElementById("plan-goal").value}`,
+        `[Planning Agent] 测评完成 (${correct}/${activeList.length} 题匹配)，同步第一幕状态: ${AppState.honestyStatus}`,
+        `[Knowledge Cards] 已拆解 4 阶段 8 关卡技能树（含 2 阶段 Boss + 1 终面 Boss）`,
+        `[Roadmap Ready] 点击上方按钮进入「4. 岗位技能树与榜单」开始点亮路线！`
+      ].join("\n");
+      renderRoadmapView();
+      showToast("个人能力诊断与岗位技能树已生成");
+    });
+
+    // Tab 4 Roadmap
+    document.querySelectorAll("[data-view-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-view-mode]").forEach((b) => b.classList.remove("active-preset"));
+        btn.classList.add("active-preset");
+        AppState.roadmapView = btn.dataset.viewMode;
+        renderRoadmapView();
+      });
+    });
+    document.getElementById("roadmap-nodes-container").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-node]");
+      if (!card) return;
+      AppState.selectedNodeId = card.dataset.node;
+      renderRoadmapView();
+      renderNodeInspector(AppState.selectedNodeId);
+    });
+
+    // Reset Demo
+    document.getElementById("btn-reset-demo").addEventListener("click", () => {
+      AppState.activeBaseline = "naiveCache";
+      AppState.runs = [];
+      AppState.failedRuns = 0;
+      AppState.hintLevel = 0;
+      AppState.usedReferenceSolution = false;
+      AppState.honestyStatus = "unverified";
+      AppState.articleBlocks = [];
+      AppState.quizAnswers = {};
+      AppState.planGenerated = false;
+      AppState.mockClearedNodes = new Set();
+      AppState.selectedNodeId = "N1";
+
+      codeEditor.value = STARTER_CODE.naiveCache;
+      syncLineNumbers();
+      document.querySelectorAll("[data-baseline]").forEach((b) => b.classList.toggle("active-preset", b.dataset.baseline === "naiveCache"));
+      document.getElementById("hint-level-label").textContent = "L0 就绪";
+      document.getElementById("l3-ref-drawer").classList.remove("visible");
+      document.getElementById("completion-banner").classList.remove("visible");
+      document.getElementById("stuck-bubble").classList.remove("visible");
+      document.getElementById("editor-status-text").textContent = "就绪 · 可直接手写修改代码并运行 100 并发压测";
+      document.getElementById("terminal-log").textContent = "$ reset — 已重置为普通 TTL 缓存故障代码。";
+      renderTelemetryPanel(document.getElementById("telemetry-panel"), null);
+      updateHonestyAndTasks();
+      renderEvidenceDrawer();
+      renderQuiz();
+      renderRoadmapView();
+      renderNodeInspector("N1");
+      showToast("已重置全部演示状态");
+    });
+
+    // ==================== 11. BOOTSTRAP ====================
+    codeEditor.value = STARTER_CODE.naiveCache;
+    syncLineNumbers();
+    renderZhihuSources();
+    renderTelemetryPanel(document.getElementById("telemetry-panel"), null);
+    updateHonestyAndTasks();
+    renderEvidenceDrawer();
+    renderQuiz();
+    renderRoadmapView();
+    renderNodeInspector("N1");
+  </script>
+</body>
+</html>
