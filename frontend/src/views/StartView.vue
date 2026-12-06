@@ -110,7 +110,7 @@ async function handleQuickResumeImport(event: Event) {
   if (isMd) {
     try {
       const raw = (await selected.text()).replace(/^---[\s\S]*?---\s*/, '').replace(/[#*`>-]/g, ' ').replace(/\s+/g, ' ').trim()
-      resumeKeywords.value = raw.slice(0, 180)
+      resumeKeywords.value = raw.slice(0, 2000)
       resumeImportHint.value = `✓ 已读取 Markdown 简历《${selected.name}》（${raw.length} 字），开启深度规划时将自动附带上传`
     } catch {
       resumeImportHint.value = `✓ 已选中《${selected.name}》，开启深度规划时将自动上传`

@@ -323,6 +323,72 @@ const SEED_BOOKS: SeedBook[] = [
         sourceAnchor: 'Embedded RTOS Ch.10',
         tags: ['embedded', 'ota', 'reliability'],
       },
+      {
+        id: 'card-embedded-dma-cache',
+        chapterPath: '第 3 章 · DMA 与内存一致性',
+        title: 'DMA 零拷贝传输与 CPU Cache 一致性维护',
+        summary: '带 D-Cache 的 MCU/SoC 上，DMA 直接读写 SRAM 会绕过 CPU 缓存。DMA 发送前须执行 Cache Clean，接收后须执行 Cache Invalidate，否则 CPU 会读到陈旧脏数据。',
+        keyConcepts: ['DMA', 'D-Cache', 'Cache Coherency', 'Clean/Invalidate'],
+        prerequisites: ['CPU 缓存行', '物理地址映射'],
+        typicalProblems: [{ title: '开启 D-Cache 后串口 DMA 收到旧数据', symptom: '接收缓冲区内容偶尔错乱', rootCause: '读取 DMA 接收缓冲区前未失效对应 Cache Line' }],
+        sourceAnchor: 'Embedded RTOS Ch.3',
+        tags: ['embedded', 'dma', 'cache'],
+      },
+      {
+        id: 'card-embedded-stack-overflow',
+        chapterPath: '第 5 章 · RTOS 任务栈治理',
+        title: 'FreeRTOS 任务栈高水位监控与 MPU 栈溢出硬件保护',
+        summary: '嵌入式任务栈空间常仅有数 KB，在函数中定义大局部数组或深递归会静默踩坏相邻任务控制块。应通过 uxTaskGetStackHighWaterMark 定期巡检并启用 MPU 硬件越界异常。',
+        keyConcepts: ['Stack High Water Mark', 'MPU', '栈溢出', 'TCB 内存破坏'],
+        prerequisites: ['C 语言栈帧布局'],
+        typicalProblems: [{ title: '设备偶发 HardFault 且调用栈乱码', symptom: '日志打印后随机重启', rootCause: '任务栈分配过小叠加 printf 栈开销导致越界写' }],
+        sourceAnchor: 'Embedded RTOS Ch.5',
+        tags: ['embedded', 'rtos', 'stack'],
+      },
+      {
+        id: 'card-embedded-jitter',
+        chapterPath: '第 7 章 · 硬实时定时器与抖动治理',
+        title: '高精度硬件定时器与硬实时周期抖动 (Jitter) 压缩',
+        summary: '软件 tick 延时受同优先级任务抢占影响会产生毫秒级抖动。工业伺服与电机控制应采用硬件定时器中断配合最高实时优先级，将周期抖动压缩至 15us 以内。',
+        keyConcepts: ['Jitter 抖动', '硬件定时器', 'cyclictest', '实时截止期'],
+        prerequisites: ['中断优先级分组'],
+        typicalProblems: [{ title: '控制环路周期抖动导致电机异响', symptom: 'cyclictest 最大延迟超过 500us', rootCause: '关闭全局中断时间过长或使用普通软件延时' }],
+        sourceAnchor: 'Embedded RTOS Ch.7',
+        tags: ['embedded', 'realtime', 'jitter'],
+      },
+      {
+        id: 'card-embedded-ebpf-leak',
+        chapterPath: '第 8 章 · 边缘嵌入式 Linux 排障',
+        title: 'eBPF / tracepoint 无侵入追踪 72 小时慢内存泄漏',
+        summary: '边缘网关设备常在连续运行数天后 OOM 重启。使用 eBPF 挂载 kmem:kmalloc / uprobe malloc 聚合未释放调用栈，可在 < 2% CPU 开销下精准定位慢泄漏源头。',
+        keyConcepts: ['eBPF', 'bpftrace', 'kmem tracepoint', '慢内存泄漏'],
+        prerequisites: ['Linux 内核符号表'],
+        typicalProblems: [{ title: '边缘设备每 3 天触发 OOM 重启', symptom: 'RSS 每日缓慢增长 15MB', rootCause: '协议解析异常分支漏调用 free() 释放缓冲区' }],
+        sourceAnchor: 'Embedded RTOS Ch.8',
+        tags: ['embedded', 'ebpf', 'memory-leak'],
+      },
+      {
+        id: 'card-embedded-mempool',
+        chapterPath: '第 8 章 · 确定性内存分配',
+        title: '固定块静态内存池 (Memory Pool) 消除长期运行堆碎片',
+        summary: '长期运行的固件若高频调用变长 malloc/free，会导致堆内存外部碎片化，最终明明有空闲总量却分配失败。采用固定块大小的静态内存池可保证 O(1) 分配且零碎片。',
+        keyConcepts: ['Memory Pool', '静态内存池', '堆碎片', 'O(1) 确定性分配'],
+        prerequisites: ['空闲链表'],
+        typicalProblems: [{ title: '运行一周后 malloc 返回 NULL', symptom: '总剩余内存充足但大包申请失败', rootCause: '变长小包高频分配释放产生严重外部碎片' }],
+        sourceAnchor: 'Embedded RTOS Ch.8',
+        tags: ['embedded', 'memory-pool', 'reliability'],
+      },
+      {
+        id: 'card-embedded-watchdog',
+        chapterPath: '第 10 章 · 工业级看门狗自愈架构',
+        title: '硬件看门狗 (Watchdog) 分级健康监测与防活锁',
+        summary: '若单独开一个高优定时器盲目喂狗，即使业务主线程早已死锁，看门狗也无法复位。应由各关键任务定期上报心跳位图，仅当全链路任务健康时才统一喂狗。',
+        keyConcepts: ['Watchdog', '心跳位图', '活锁检测', '故障自愈'],
+        prerequisites: ['多任务同步'],
+        typicalProblems: [{ title: '业务线程卡死但设备不自动重启', symptom: '网络无响应但硬件看门狗未触发', rootCause: '中断里无条件喂狗掩盖了任务死锁' }],
+        sourceAnchor: 'Embedded RTOS Ch.10',
+        tags: ['embedded', 'watchdog', 'reliability'],
+      },
     ],
   },
 ]
@@ -399,42 +465,48 @@ export function ensureSeededKnowledgeCards(db: Database.Database): { seeded: boo
   `)
 
   let seededAny = false
-  const countRow = db.prepare('SELECT COUNT(*) as total FROM knowledge_cards').get() as { total: number } | undefined
+  const existingBookCounts = new Map<string, number>(
+    (db.prepare('SELECT id, card_count FROM knowledge_books').all() as Array<{ id: string; card_count: number }>).map((r) => [
+      r.id,
+      r.card_count,
+    ]),
+  )
 
-  if ((countRow?.total ?? 0) === 0) {
+  for (const book of SEED_BOOKS) {
+    const existingCount = existingBookCounts.get(book.id)
+    if (existingCount !== undefined && existingCount >= book.cards.length) continue
     db.transaction(() => {
-      for (const book of SEED_BOOKS) {
-        upsertBookStmt.run(book.id, book.title, book.domain, book.author, 'book', 'builtin://s3-seeds', '1.0', book.cards.length, now, now)
-        for (const c of book.cards) {
-          const fullCard: KnowledgeCard = {
-            ...c,
-            bookId: book.id,
-            bookTitle: book.title,
-            domain: book.domain,
-          }
-          const searchText = buildKnowledgeCardSearchText(fullCard)
-          const contentHash = createHash('sha256').update(`${fullCard.id}|${searchText}`).digest('hex')
-          upsertCardStmt.run(
-            fullCard.id,
-            book.id,
-            book.title,
-            book.domain,
-            fullCard.chapterPath,
-            fullCard.title,
-            fullCard.summary,
-            JSON.stringify(fullCard.keyConcepts),
-            JSON.stringify(fullCard.prerequisites),
-            JSON.stringify(fullCard.typicalProblems),
-            fullCard.sourceAnchor,
-            JSON.stringify(fullCard.tags),
-            searchText,
-            contentHash,
-            now,
-            now,
-          )
+      upsertBookStmt.run(book.id, book.title, book.domain, book.author, 'book', 'builtin://s3-seeds', '1.0', book.cards.length, now, now)
+      for (const c of book.cards) {
+        const fullCard: KnowledgeCard = {
+          ...c,
+          bookId: book.id,
+          bookTitle: book.title,
+          domain: book.domain,
         }
+        const searchText = buildKnowledgeCardSearchText(fullCard)
+        const contentHash = createHash('sha256').update(`${fullCard.id}|${searchText}`).digest('hex')
+        upsertCardStmt.run(
+          fullCard.id,
+          book.id,
+          book.title,
+          book.domain,
+          fullCard.chapterPath,
+          fullCard.title,
+          fullCard.summary,
+          JSON.stringify(fullCard.keyConcepts),
+          JSON.stringify(fullCard.prerequisites),
+          JSON.stringify(fullCard.typicalProblems),
+          fullCard.sourceAnchor,
+          JSON.stringify(fullCard.tags),
+          searchText,
+          contentHash,
+          now,
+          now,
+        )
       }
     })()
+    existingBookCounts.set(book.id, book.cards.length)
     seededAny = true
   }
 

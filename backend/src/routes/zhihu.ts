@@ -335,9 +335,9 @@ export function registerZhihuProductRoutes(
         .filter((item) => item.kind === 'terminal_command')
         .map((item) => ({
           id: item.id,
-          command: typeof item.metadata.command === 'string' ? item.metadata.command : item.content.slice(0, 120),
+          command: typeof item.metadata.command === 'string' ? item.metadata.command : item.content.slice(0, 500),
           exitCode: Number(item.metadata.exitCode ?? 0),
-          outputTail: (typeof item.metadata.stdoutTail === 'string' ? item.metadata.stdoutTail : item.content).slice(0, 600),
+          outputTail: (typeof item.metadata.stdoutTail === 'string' ? item.metadata.stdoutTail : item.content).slice(0, 4000),
           createdAt: item.createdAt,
         }))
       const verifications = artifacts
@@ -365,7 +365,7 @@ export function registerZhihuProductRoutes(
       const searchHint = query.scenarioTitle?.trim() || run.caseId || '缓存 索引 并发'
       let knowledgeCards: Array<{ id: string; bookTitle: string; chapterPath: string; title: string; summary: string }> = []
       try {
-        knowledgeCards = knowledgeCardsRepo.search(searchHint, { limit: 3 }).map((hit) => ({
+        knowledgeCards = knowledgeCardsRepo.search(searchHint, { limit: 6 }).map((hit) => ({
           id: hit.card.id,
           bookTitle: hit.card.bookTitle,
           chapterPath: hit.card.chapterPath,
@@ -378,11 +378,11 @@ export function registerZhihuProductRoutes(
       const tutorTurnsCount = repository.listTutorTurns(runId).length
       reply.send({
         practiceRunId: runId,
-        fileDiffs: fileDiffs.slice(-5),
-        terminalCommands: terminalCommands.slice(-8),
-        verifications: verifications.slice(-10),
-        reflections: reflections.slice(-10),
-        judgmentShifts: judgmentShifts.slice(-6),
+        fileDiffs: fileDiffs.slice(-20),
+        terminalCommands: terminalCommands.slice(-30),
+        verifications: verifications.slice(-25),
+        reflections: reflections.slice(-25),
+        judgmentShifts: judgmentShifts.slice(-20),
         knowledgeCards,
         tutorTurnsCount,
       })
@@ -393,7 +393,7 @@ export function registerZhihuProductRoutes(
       const id = learnerId(request)
       assertPracticeOwner(runId, id)
       const body = productBody(request)
-      const content = stringField(body, 'content').slice(0, 2000)
+      const content = stringField(body, 'content').slice(0, 8000)
       const honestyStatus = optionalString(body, 'honestyStatus') ?? 'unverified'
       const artifact = repository.createArtifact({
         learnerId: id,
@@ -436,11 +436,11 @@ export function registerZhihuProductRoutes(
       )
       const judgmentShifts = filterSelected(artifacts.filter((item) => item.kind === 'judgment_shift')).map((item) => item.content)
       const terminalCommands = filterSelected(artifacts.filter((item) => item.kind === 'terminal_command'))
-        .slice(-5)
+        .slice(-15)
         .map((item) => `${String(item.metadata.command ?? '')} (exit=${Number(item.metadata.exitCode ?? 0)})`)
       let matchedBooks: Array<{ bookTitle: string; title: string; summary: string }> = []
       try {
-        matchedBooks = knowledgeCardsRepo.search(scenarioTitle, { limit: 2 }).map((hit) => ({
+        matchedBooks = knowledgeCardsRepo.search(scenarioTitle, { limit: 5 }).map((hit) => ({
           bookTitle: hit.card.bookTitle,
           title: hit.card.title,
           summary: hit.card.summary,
@@ -494,7 +494,7 @@ export function registerZhihuProductRoutes(
             body: JSON.stringify({
               model: modelConfig.modelName,
               temperature: 0.25,
-              max_tokens: 1400,
+              max_tokens: 2800,
               stream: true,
               thinking: { type: 'disabled' },
               messages: [
@@ -514,10 +514,11 @@ export function registerZhihuProductRoutes(
                     honestyStatus,
                     runsSummary,
                     zhihuSource: { title: zhihuSourceTitle, url: zhihuSourceUrl },
-                    realCodeDiff: latestDiff ? latestDiff.content.slice(0, 1800) : null,
+                    realCodeDiff: latestDiff ? latestDiff.content.slice(0, 24_000) : null,
+                    allCodeDiffs: filteredDiffs.slice(-10).map((d) => ({ path: d.metadata.path, diff: d.content.slice(0, 24_000) })),
                     terminalCommands,
-                    judgmentShifts: judgmentShifts.slice(-3),
-                    learnerReflections: reflections.slice(-3),
+                    judgmentShifts: judgmentShifts.slice(-15),
+                    learnerReflections: reflections.slice(-15),
                     authoritativeKnowledgeCards: matchedBooks,
                   }),
                 },
@@ -580,7 +581,7 @@ export function registerZhihuProductRoutes(
       const id = learnerId(request)
       assertPracticeOwner(runId, id)
       const body = productBody(request)
-      const content = stringField(body, 'content').slice(0, 3000)
+      const content = stringField(body, 'content').slice(0, 12_000)
       const rawMode = optionalString(body, 'mode') ?? 'block'
       const mode = ['humanize', 'deepen_principle', 'add_evidence', 'concise', 'block'].includes(rawMode) ? rawMode : 'block'
       const scenarioTitle = optionalString(body, 'scenarioTitle') ?? ''
@@ -632,7 +633,7 @@ export function registerZhihuProductRoutes(
           body: JSON.stringify({
             model: modelConfig.modelName,
             temperature: 0.2,
-            max_tokens: 900,
+            max_tokens: 1800,
             stream: false,
             thinking: { type: 'disabled' },
             messages: [
@@ -642,7 +643,7 @@ export function registerZhihuProductRoutes(
                 content: JSON.stringify({
                   paragraph: content,
                   ...(bookRef ? { authoritativeBookCards: bookRef } : {}),
-                  ...(mode === 'add_evidence' && latestDiff ? { realCodeDiff: latestDiff.content.slice(0, 1200) } : {}),
+                  ...(mode === 'add_evidence' && latestDiff ? { realCodeDiff: latestDiff.content.slice(0, 16_000) } : {}),
                   ...(mode === 'add_evidence' && recentCmds.length ? { recentTerminalCommands: recentCmds } : {}),
                 }),
               },

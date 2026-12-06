@@ -792,7 +792,7 @@ export function json<T>(value: unknown, fallback: T): T {
   }
 }
 
-export function resumeSnippet(resume: LearnerResumeContext | null, focus: string, limit = 3): string | null {
+export function resumeSnippet(resume: LearnerResumeContext | null, focus: string, limit = 20): string | null {
   if (!resume) return null
   const terms = [...new Set((focus.toLowerCase().match(/[a-z0-9+#.]{2,}|[\u4e00-\u9fff]{2,}/g) ?? []).slice(0, 24))]
   const chunks = [...resume.chunks]
@@ -802,7 +802,7 @@ export function resumeSnippet(resume: LearnerResumeContext | null, focus: string
     }))
     .sort((left, right) => right.score - left.score || left.chunk.position - right.chunk.position)
     .slice(0, limit)
-  return chunks.map(({ chunk }) => `[简历片段 ${chunk.position}] ${chunk.content}`).join('\n\n').slice(0, 6000) || null
+  return chunks.map(({ chunk }) => `[简历片段 ${chunk.position}] ${chunk.content}`).join('\n\n').slice(0, 60_000) || null
 }
 
 export function resumeEvidence(resume: LearnerResumeContext | null, focus: string): ProfileDelta['evidence'] {

@@ -69,12 +69,12 @@ export class PlanningContextCompiler {
 
     if (input.messageId) {
       const message = this.db.prepare("SELECT content FROM planning_messages WHERE id = ? AND session_id = ? AND role = 'user'").get(input.messageId, input.sessionId) as Row | undefined
-      if (message) merged.set(`conversation:${input.messageId}`, { id: randomUUID(), key: `conversation:${input.messageId}`, kind: 'conversation', content: text(message, 'content').slice(0, 2000), status: 'explicit', confidence: 1, importance: 3, sourceRefs: [`planning_message:${input.messageId}`] })
+      if (message) merged.set(`conversation:${input.messageId}`, { id: randomUUID(), key: `conversation:${input.messageId}`, kind: 'conversation', content: text(message, 'content').slice(0, 16_000), status: 'explicit', confidence: 1, importance: 3, sourceRefs: [`planning_message:${input.messageId}`] })
     }
 
     for (const evidence of input.delta.evidence ?? []) {
       const isResume = evidence.sourceType === 'resume'
-      const content = evidence.excerpt.trim().slice(0, isResume ? 6000 : 2000); if (!content) continue
+      const content = evidence.excerpt.trim().slice(0, isResume ? 60_000 : 16_000); if (!content) continue
       const sourceKey = isResume ? `resume:${evidence.sourceId || hash(content)}` : `${evidence.sourceType}:${evidence.sourceId || hash(content)}`
       const existing = merged.get(sourceKey)
       merged.set(sourceKey, {
@@ -130,7 +130,7 @@ export class PlanningContextCompiler {
   private focus(topic: string | null, items: ContextItem[]): string { const open = topic ? items.find((item) => item.key === `question:${topic}`) : items.find((item) => item.kind === 'open_question'); return open?.content ?? items.find((item) => item.kind === 'goal')?.content ?? '继续澄清学习目标和当前基础' }
   private questionFor(topic: string): string { const questions: Record<string, string> = { goal_deadline: '目标与期限还需要更具体的结果或时间边界。', projects: '需要一个真实项目例子来判断实践经验。', responsibility: '需要了解你在项目中的独立决策范围。', strengths_gaps: '需要进一步确认当前优势和卡点。', time_constraints: '需要确认每周投入和现实约束。', outcome: '需要确认希望留下的可展示产出。' }; return questions[topic] ?? '还有一项信息需要进一步确认。' }
   private packet(snapshotId: string, version: number, goal: string, currentFocus: string, items: ContextItem[], sessionId: string, resumeText: string | null): PlanningContextPacket {
-    const recentMessages = (this.db.prepare('SELECT role, content FROM planning_messages WHERE session_id = ? ORDER BY sequence DESC LIMIT 8').all(sessionId) as Row[]).reverse().map((row) => ({ role: text(row, 'role') as 'user' | 'assistant' | 'system', content: text(row, 'content') }))
-    return { snapshotId, version, goal, currentFocus, explicitFacts: items.filter((item) => item.status === 'explicit' || item.status === 'confirmed'), hypotheses: items.filter((item) => item.status === 'inferred'), constraints: items.filter((item) => item.kind === 'constraint'), openQuestions: items.filter((item) => item.status === 'open'), recentMessages, resumeExcerpt: resumeText?.slice(0, 6000) ?? null }
+    const recentMessages = (this.db.prepare('SELECT role, content FROM planning_messages WHERE session_id = ? ORDER BY sequence DESC LIMIT 60').all(sessionId) as Row[]).reverse().map((row) => ({ role: text(row, 'role') as 'user' | 'assistant' | 'system', content: text(row, 'content') }))
+    return { snapshotId, version, goal, currentFocus, explicitFacts: items.filter((item) => item.status === 'explicit' || item.status === 'confirmed'), hypotheses: items.filter((item) => item.status === 'inferred'), constraints: items.filter((item) => item.kind === 'constraint'), openQuestions: items.filter((item) => item.status === 'open'), recentMessages, resumeExcerpt: resumeText?.slice(0, 60_000) ?? null }
   }
 }

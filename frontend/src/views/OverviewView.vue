@@ -183,7 +183,7 @@ const activeScenario = computed<ZhihuShowcaseScenario>(
 const visibleArticles = computed(() => activeScenario.value.articles.slice(0, 3))
 
 const scenarioContextForZhida = computed(() =>
-  visibleArticles.value.map((a) => `《${a.title}》(${a.author}): ${a.excerpt.slice(0, 180)}`).join('\n'),
+  visibleArticles.value.map((a) => `《${a.title}》(${a.author}): ${a.excerpt.slice(0, 1500)}`).join('\n'),
 )
 
 const customWorkspaceTitle = ref<string | null>(null)

@@ -267,10 +267,10 @@ async function synthesizeWithDeepSeek(
 
     const userPayload: Record<string, unknown> = {
       query,
-      zhihuArticles: articles.slice(0, 2).map((a) => ({
+      zhihuArticles: articles.slice(0, 4).map((a) => ({
         title: a.title,
         author: a.author,
-        excerpt: a.excerpt.slice(0, 350),
+        excerpt: a.excerpt.slice(0, 4000),
       })),
     }
     if (repairFeedback) {

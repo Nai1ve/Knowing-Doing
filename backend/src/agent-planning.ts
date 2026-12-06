@@ -158,7 +158,7 @@ export class DeepSeekPlanningAgent implements PlanningProvider {
     },
     onDelta: (delta: string) => Promise<void> | void,
   ): Promise<string> {
-    const conversation = input.messages.slice(-8).map((message) => ({ role: message.role, content: message.content }))
+    const conversation = input.messages.slice(-60).map((message) => ({ role: message.role, content: message.content }))
     const systemMessages: Array<{ role: 'system'; content: string }> = [
       {
         role: 'system',
@@ -196,7 +196,7 @@ export class DeepSeekPlanningAgent implements PlanningProvider {
                 goal: input.goal,
                 requiredTopics: input.requiredTopics.map((topic) => ({ key: topic.key, label: topic.label, status: topic.status })),
                 practiceEnvironments: input.practiceEnvironments ?? [],
-                resume: (input.resumeText ?? input.context?.resumeExcerpt)?.slice(0, 12000) ?? null,
+                resume: (input.resumeText ?? input.context?.resumeExcerpt)?.slice(0, 60_000) ?? null,
               }),
             },
           ],
@@ -466,19 +466,19 @@ export class DeepSeekPlanningAgent implements PlanningProvider {
   }
 
   async generateRoadmap(input: RoadmapGenerationProviderInput): Promise<RoadmapPlan> {
-    const compactKnowledgeCards = (input.knowledgeCards ?? []).slice(0, 12).map((card) => ({
+    const compactKnowledgeCards = (input.knowledgeCards ?? []).slice(0, 30).map((card) => ({
       id: card.id,
       domain: card.domain,
       title: card.title,
-      summary: card.summary.slice(0, 220),
-      keyConcepts: card.keyConcepts.slice(0, 5),
+      summary: card.summary.slice(0, 2000),
+      keyConcepts: card.keyConcepts.slice(0, 12),
       prerequisites: card.prerequisites,
-      typicalProblem: card.typicalProblems[0] ?? null,
+      typicalProblems: card.typicalProblems,
     }))
     const context = JSON.stringify({
       goal: input.goal,
       context: input.context,
-      messages: input.messages.slice(-10),
+      messages: input.messages.slice(-60),
       assessment: input.planningEvidence?.assessment ?? null,
       confirmedRequirementBrief: input.planningEvidence?.requirementBrief ?? null,
       knowledgeCards: compactKnowledgeCards,

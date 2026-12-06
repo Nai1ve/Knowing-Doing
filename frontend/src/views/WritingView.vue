@@ -375,7 +375,7 @@ const cleanZhihuMarkdown = computed(() => {
     }
   }
   if (latestDiff.value) {
-    appendix.push(`\n\`\`\`diff\n${latestDiff.value.diff.slice(0, 1200)}\n\`\`\``)
+    appendix.push(`\n\`\`\`diff\n${latestDiff.value.diff.slice(0, 8000)}\n\`\`\``)
   }
   return `${mainBody}\n\n${appendix.join('\n')}`
 })
@@ -594,7 +594,7 @@ onBeforeUnmount(() => streamController?.abort())
             <strong>[真实代码 Diff] {{ latestDiff.path }}</strong>
             <span class="diff-stat">+{{ latestDiff.linesAdded }} / -{{ latestDiff.linesRemoved }}</span>
           </div>
-          <pre class="diff-pre">{{ latestDiff.diff.slice(0, 700) }}</pre>
+          <pre class="diff-pre">{{ latestDiff.diff.slice(0, 8000) }}</pre>
         </div>
 
         <div v-if="terminalCommands.length" id="ev-card-terminal" class="evidence-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-terminal' }">

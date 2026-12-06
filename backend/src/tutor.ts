@@ -81,7 +81,7 @@ function extractSourceRefs(value: string, sources: SourceItem[]): TutorGenerated
   let judgmentShift: string | undefined
   const withoutShift = value.replace(/\[\[shift:([^\]]+)\]\]/g, (_match, shiftText: string) => {
     const trimmed = shiftText.trim()
-    if (trimmed) judgmentShift = trimmed.slice(0, 300)
+    if (trimmed) judgmentShift = trimmed.slice(0, 1200)
     return ''
   })
   const response = preserveCodeWhitespace(withoutShift.replace(/\[\[source:([^\]]+)\]\]/g, (_match, sourceId: string) => {
@@ -107,7 +107,7 @@ function streamVisible(value: string): string {
 }
 
 function sourcesForPrompt(sources: SourceItem[]): Array<Pick<SourceItem, 'id' | 'title' | 'author' | 'url' | 'excerpt' | 'retrievedAt'>> {
-  return sources.slice(0, 3).map(({ id, title, author, url, excerpt, retrievedAt }) => ({ id, title, author, url, excerpt: excerpt.slice(0, 1800), retrievedAt }))
+  return sources.slice(0, 8).map(({ id, title, author, url, excerpt, retrievedAt }) => ({ id, title, author, url, excerpt: excerpt.slice(0, 16_000), retrievedAt }))
 }
 
 export function tutorResponseFromGenerated(run: PracticeRun, context: TutorContext, generated: TutorGenerated, sources: SourceItem[], retrievalStatus: 'retrieved' | 'empty' | 'unavailable' = sources.length > 0 ? 'retrieved' : 'empty'): TutorResponse {
