@@ -269,19 +269,18 @@ onBeforeUnmount(() => {
             <strong class="altar-role-title">当前转职：{{ activeJobConfig.name }}</strong>
           </div>
           <div class="altar-honest">
-            实测点亮：{{ hudStats.realLit }} 项 · 跨职共鸣：{{ hudStats.synergyLit }} 项 · 演示加点：{{ hudStats.mockLit }} 项 · 5 颗「计算机通识基石」三大流派 100% 共享，转职后各自专精且含 3 组跨职共鸣！
+            实测点亮 {{ hudStats.realLit }} · 跨职共鸣 {{ hudStats.synergyLit }} · 演示加点 {{ hudStats.mockLit }}
           </div>
         </div>
 
         <div>
           <div class="xp-head">
             <span>当前流派觉醒进度 / EXP</span>
-            <span>{{ hudStats.earnedXp }} / {{ hudStats.totalXp }} EXP (觉醒度 {{ hudStats.pct }}%)</span>
+            <span>{{ hudStats.earnedXp }} / {{ hudStats.totalXp }} EXP ({{ hudStats.pct }}%)</span>
           </div>
           <div class="hud-xp-track">
             <div class="hud-xp-fill" :style="{ width: `${hudStats.pct}%` }" />
           </div>
-          <div class="xp-tip">基础阶段修习 CS 五大件 → 转职后按专业树纵深突破，直达「★ 二次觉醒终极奥义」</div>
         </div>
 
         <div class="altar-badge-col">
@@ -343,7 +342,6 @@ onBeforeUnmount(() => {
         <div class="dnf-canvas-head">
           <div>
             <strong class="canvas-title">{{ activeJobConfig.name }} · 职业觉醒星轨树</strong>
-            <span class="canvas-hint">点击任意技能符文查看教材本质、沙箱入口与跨职共鸣</span>
           </div>
           <div class="canvas-legend">
             <span>🟢 实测通关</span>
@@ -519,10 +517,9 @@ onBeforeUnmount(() => {
       <section class="panorama-base-card">
         <div class="panorama-section-head">
           <div>
-            <strong>🎓 阶段 0 · 计算机初心者（五大通识底盘 · 100% 共享）</strong>
-            <span class="panorama-sub">转职前全员统一夯实数据结构、体系结构、语言工程、OS/Linux 与网络基础，不掺杂单一岗位专精私货</span>
+            <strong>🎓 阶段 0 · 计算机初心者（五大通识底盘 · 共享）</strong>
           </div>
-          <span class="shared-pill">共 5 项通识基石 · 全部支持 ⚡ 动态沙箱</span>
+          <span class="shared-pill">5 项通识基石 · 支持动态沙箱</span>
         </div>
         <div class="panorama-base-grid">
           <button

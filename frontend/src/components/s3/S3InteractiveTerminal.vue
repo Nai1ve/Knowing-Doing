@@ -282,6 +282,7 @@ onBeforeUnmount(() => disconnect())
   border-radius: 10px;
   font-family: var(--mono);
   font-size: 12px;
-  background: #fff;
+  background: var(--card-tint);
+  color: var(--ink);
 }
 </style>

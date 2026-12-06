@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { streamProductTutor } from '@/api/productService'
 import { createClientId } from '@/utils/client-id'
+import MarkdownContent from '@/components/learning/MarkdownContent.vue'
 
 export interface TutorChip {
   label: string
@@ -378,8 +379,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
           </svg>
         </div>
         <div>
-          <h2 class="coach-title">Tutor Agent</h2>
-          <p class="coach-sub">实时感知编码与压测 · DeepSeek 主动引导</p>
+          <h2 class="coach-title">实验助教</h2>
         </div>
       </div>
       <span class="stage-pill">{{ stageBadge }}</span>
@@ -390,9 +390,6 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
         <span class="sensor-dot" :class="sensorMode" aria-hidden="true" />
         <span class="sensor-text">{{ sensorText }}</span>
       </div>
-      <button type="button" class="sensor-sim-btn" @click="nudgedIdle = false; triggerStallNudge()">
-        模拟卡点提醒
-      </button>
     </div>
 
     <div ref="messagesRef" class="tutor-messages">
@@ -404,7 +401,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
             <span>🔔 {{ item.title }}</span>
             <span>实时感知</span>
           </div>
-          <div class="nudge-body">{{ item.text }}</div>
+          <div class="nudge-body"><MarkdownContent :content="item.text" /></div>
           <div v-if="item.chips?.length" class="msg-chips">
             <button
               v-for="chip in item.chips"
@@ -422,7 +419,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
         <div v-else-if="item.kind === 'user'" class="msg user">{{ item.text }}</div>
 
         <div v-else class="msg tutor">
-          <div class="msg-text">{{ item.text || 'Tutor 正在结合你的代码与日志分析…' }}</div>
+          <div class="msg-text"><MarkdownContent :content="item.text || 'Tutor 正在结合你的代码与日志分析…'" /></div>
           <pre v-if="item.codeBlock" class="l3-code-pre">{{ item.codeBlock }}</pre>
           <div v-if="item.chips?.length" class="msg-chips">
             <button
@@ -502,11 +499,11 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 }
 
 .coach-avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #eef1ff 0%, #dbe2ff 100%);
-  border: 1px solid #c9d4ff;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--indigo-soft);
+  border: 1px solid var(--border-strong);
   display: grid;
   place-items: center;
   flex: none;
@@ -543,10 +540,10 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 11px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #f3f6ff 0%, #eefaf5 100%);
-  border: 1px solid #d7e2fb;
+  padding: 7px 11px;
+  border-radius: 11px;
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
   font-size: 11.8px;
   color: var(--ink-soft);
 }
@@ -610,8 +607,8 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #f1f4fc;
-  border: 1px solid #dde3f6;
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
   color: var(--muted);
   font-family: var(--mono);
   font-size: 10.8px;
@@ -620,24 +617,24 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 
 .trace-event.fail {
   background: var(--coral-soft);
-  border-color: #fecaca;
-  color: #b91c1c;
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--coral);
 }
 
 .trace-event.pass {
   background: var(--emerald-soft);
-  border-color: #a7f3d0;
-  color: #047857;
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--emerald-deep);
 }
 
 .nudge-card {
-  background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%);
-  border: 1px solid #fcd34d;
+  background: var(--amber-soft);
+  border: 1px solid rgba(245, 158, 11, 0.38);
   border-left: 3.5px solid var(--amber);
   border-radius: 13px;
   padding: 10px 12px;
   font-size: 12.3px;
-  color: #78350f;
+  color: var(--ink);
 }
 
 .nudge-head {
@@ -646,7 +643,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
   justify-content: space-between;
   font-size: 11px;
   font-weight: 700;
-  color: #b45309;
+  color: var(--amber);
   margin-bottom: 4px;
 }
 
@@ -658,15 +655,15 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 }
 
 .msg.tutor {
-  background: #fff;
+  background: var(--card-solid);
   border: 1px solid var(--border-soft);
   color: var(--ink-soft);
-  box-shadow: 0 3px 10px rgba(34, 43, 104, 0.04);
+  box-shadow: var(--shadow-card);
   border-top-left-radius: 5px;
 }
 
 .msg.user {
-  background: linear-gradient(135deg, #5a6dff 0%, #4453e8 100%);
+  background: linear-gradient(135deg, #0066ff 0%, #0052d4 100%);
   color: #fff;
   align-self: flex-end;
   max-width: 86%;
@@ -674,7 +671,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
 }
 
 .msg-text {
-  white-space: pre-wrap;
+  min-width: 0;
 }
 
 .msg-chips {
@@ -753,7 +750,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #fff;
+  background: var(--card-solid);
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   padding: 5px 6px 5px 12px;

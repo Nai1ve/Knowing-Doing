@@ -343,7 +343,7 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
   border: 1px solid var(--border-soft);
   border-radius: 10px;
   padding: 7px 10px;
-  background: #fff;
+  background: var(--card-solid);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -353,21 +353,21 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 
 .assertion-pill.pass {
   background: var(--emerald-soft);
-  border-color: #a7f3d0;
-  color: #065f46;
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--emerald-deep);
   font-weight: 500;
 }
 
 .assertion-pill.fail {
   background: var(--coral-soft);
-  border-color: #fecaca;
-  color: #991b1b;
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--coral);
 }
 
 .deep-telemetry-details {
   border: 1px solid var(--border-soft);
   border-radius: 12px;
-  background: #fff;
+  background: var(--card-solid);
   padding: 8px 12px;
   margin-bottom: 10px;
 }
@@ -529,8 +529,8 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 }
 
 .reflection-box {
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid #bbf7d0;
+  background: var(--card-solid);
+  border: 1px solid rgba(16, 185, 129, 0.35);
   border-radius: 12px;
   padding: 10px 12px;
 }
@@ -543,7 +543,7 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: #065f46;
+  color: var(--emerald-deep);
   margin-bottom: 7px;
 }
 
@@ -566,13 +566,13 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
   font-size: 11px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: #f0fdf4;
-  border: 1px solid #a7f3d0;
-  color: #047857;
+  background: var(--emerald-soft);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--emerald-deep);
 }
 
 .reflection-chip:hover {
-  background: #dcfce7;
+  border-color: var(--emerald);
 }
 
 .reflection-form {
@@ -583,20 +583,21 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 .reflection-form input {
   flex: 1;
   padding: 7px 10px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--border-strong);
   border-radius: 9px;
-  background: #fff;
+  background: var(--card-tint);
+  color: var(--ink);
   font-size: 12.5px;
 }
 
 .completion-title {
-  color: #065f46;
+  color: var(--emerald-deep);
   font-size: 14px;
 }
 
 .completion-desc {
   font-size: 12.5px;
-  color: #047857;
+  color: var(--ink-soft);
   margin-top: 2px;
 }
 

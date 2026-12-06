@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { streamZhidaAnswer } from '@/api/zhihuService'
+import MarkdownContent from '@/components/learning/MarkdownContent.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -133,10 +134,7 @@ defineExpose({ open, close, askZhida })
     <div class="zhida-head">
       <div class="zhida-head-left">
         <span class="zhida-badge" aria-hidden="true">知</span>
-        <div>
-          <h3 id="zhida-modal-title">知乎直答 (zhida) · 工程原理查证台</h3>
-          <p class="zhida-sub">检索知乎社区高赞原理共识 · 自动屏蔽本题直接代码答案 · 点击外部或按 Esc 即可收起</p>
-        </div>
+        <h3 id="zhida-modal-title">知乎直答 · 原理查证</h3>
       </div>
       <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="close">收起 ✕</button>
     </div>
@@ -167,14 +165,16 @@ defineExpose({ open, close, askZhida })
 
     <div class="zhida-stream" role="status" aria-live="polite">
       <div v-if="statusNote" class="zhida-status">{{ statusNote }}</div>
-      <div class="zhida-body">{{ answerText || '正在生成知乎直答内容…' }}</div>
+      <div class="zhida-body">
+        <MarkdownContent :content="answerText || '正在生成知乎直答内容…'" />
+      </div>
     </div>
   </dialog>
 </template>
 
 <style scoped>
 .zhida-modal {
-  background: linear-gradient(180deg, #f1f6ff 0%, #ffffff 100%);
+  background: var(--card-solid);
   max-width: 660px;
 }
 
@@ -195,7 +195,7 @@ defineExpose({ open, close, askZhida })
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: #e8f1ff;
+  background: var(--zhihu-soft);
   color: var(--zhihu);
   display: grid;
   place-items: center;
@@ -225,9 +225,9 @@ defineExpose({ open, close, askZhida })
 .zhida-search-row input {
   flex: 1;
   padding: 9px 12px;
-  border: 1px solid #bfd4ff;
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
-  background: #fff;
+  background: var(--card-tint);
   font-size: 13px;
   color: var(--ink);
 }
@@ -250,8 +250,8 @@ defineExpose({ open, close, askZhida })
   font-size: 12px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: #fff;
-  border: 1px solid #c9dcff;
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
   color: var(--zhihu);
 }
 
@@ -260,12 +260,12 @@ defineExpose({ open, close, askZhida })
 }
 
 .zhida-stream {
-  background: #fff;
-  border: 1px solid #d7e5ff;
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
   border-radius: 14px;
   padding: 14px 16px;
   min-height: 120px;
-  max-height: 320px;
+  max-height: 340px;
   overflow-y: auto;
 }
 

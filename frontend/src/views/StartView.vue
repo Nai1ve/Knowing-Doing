@@ -316,8 +316,8 @@ onMounted(() => {
   <div class="s3-main-wrap">
     <div class="s3-section-banner">
       <div>
-        <span class="s3-preset-chip active eyebrow-chip">🧭 第二幕 · 水平测评与转职推荐</span>
-        <h1 class="banner-h1">测出你的底层能力分布，推荐最适合的职业觉醒路线</h1>
+        <span class="s3-preset-chip active eyebrow-chip">STAGE 02 · 水平测评与路线规划</span>
+        <h1 class="banner-h1">工程能力测评与职业路线规划</h1>
       </div>
       <div class="banner-controls">
         <input
@@ -457,8 +457,7 @@ onMounted(() => {
 
           <div v-if="s3.recommendedRuneId" class="recommend-rune-card">
             <div>
-              <strong>🎯 测评推荐优先攻克符文：{{ RUNE_NAME_MAP[s3.recommendedRuneId] ?? s3.recommendedRuneId }}</strong>
-              <p>前往技能树后该节点将自动点亮金色脉冲引导环，并支持一键进入对应实战沙箱。</p>
+              <strong>🎯 推荐优先攻克：{{ RUNE_NAME_MAP[s3.recommendedRuneId] ?? s3.recommendedRuneId }}</strong>
               <p v-if="profileSavedNotice" class="saved-profile-note">{{ profileSavedNotice }}</p>
             </div>
           </div>
@@ -565,12 +564,12 @@ onMounted(() => {
   padding: 8px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-  background: #fff;
+  background: var(--card-solid);
   color: var(--ink);
 }
 
 .quiz-item {
-  background: #fff;
+  background: var(--card-solid);
   border: 1px solid var(--border-soft);
   border-radius: 13px;
   padding: 12px 14px;
@@ -680,16 +679,16 @@ onMounted(() => {
 .recommend-rune-card {
   padding: 12px 14px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border: 1px solid #fbbf24;
-  color: #92400e;
+  background: var(--amber-soft);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: var(--ink);
   margin-bottom: 12px;
   font-size: 12.5px;
 }
 .recommend-rune-card p {
   margin: 4px 0 0;
   font-size: 11.5px;
-  color: #b45309;
+  color: var(--ink-soft);
 }
 .sr-only-input {
   position: absolute;

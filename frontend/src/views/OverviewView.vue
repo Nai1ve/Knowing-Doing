@@ -26,6 +26,7 @@ import BentoTelemetryPanel, { type BentoTelemetryPayload } from '@/components/s3
 import LiveSensingTutor from '@/components/s3/LiveSensingTutor.vue'
 import S3InteractiveTerminal from '@/components/s3/S3InteractiveTerminal.vue'
 import CodeHighlightEditor from '@/components/s3/CodeHighlightEditor.vue'
+import MarkdownContent from '@/components/learning/MarkdownContent.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -887,7 +888,7 @@ onMounted(async () => {
       <div v-if="!authStore.session?.auth.authenticated && !oauthBannerDismissed" class="oauth-invite-strip">
         <div class="oauth-invite-text">
           <span class="oauth-invite-tag">知乎账号同步</span>
-          <span>绑定知乎账号，云端保存你的专属技能树进度与未完成沙箱（免登录也可直接完整体验）</span>
+          <span>绑定知乎账号，云端同步技能树进度与未完成沙箱</span>
         </div>
         <div class="oauth-invite-actions">
           <button
@@ -899,7 +900,7 @@ onMounted(async () => {
             {{ oauthStarting ? '正在跳转授权…' : '🔗 知乎一键授权' }}
           </button>
           <button type="button" class="oauth-dismiss-btn" @click="oauthBannerDismissed = true">
-            先免登体验 ✕
+            暂不绑定 ✕
           </button>
         </div>
       </div>
@@ -934,13 +935,10 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- Step 1: Intro Hero Header -->
+      <!-- Step 1: Intro Hero Header (concise, zero preachy filler) -->
       <div class="intro-hero-head">
-        <div class="intro-eyebrow">🏆 第一幕 · 从知乎真实线上事故凝练出的 2 分钟实战挑战</div>
-        <h1>先看 {{ visibleArticles.length }} 篇知乎高赞血泪帖，我们为你提炼出一道真题</h1>
-        <p>
-          八股的本质不是死记硬背，而是前人在线上踩坑后总结的工程优化。先看原帖共识，再用知乎直答吃透原理并进入真实沙箱改码验证。
-        </p>
+        <div class="intro-eyebrow">STAGE 01 · 真实工程故障实测</div>
+        <h1>从 {{ visibleArticles.length }} 篇知乎一线事故实录，提炼一道可运行真题</h1>
       </div>
 
       <!-- Step 2: Curated Zhihu Source Articles FIRST -->
@@ -1001,28 +999,19 @@ onMounted(async () => {
         </dl>
       </section>
 
-      <!-- Step 5: 3-Step Learning Flow Bar -->
+      <!-- Step 5: Compact 3-Step Flow Bar -->
       <div class="learning-steps" aria-label="三步实战闭环">
         <div class="lstep">
           <span class="lstep-num">01</span>
-          <div>
-            <strong>知乎直答吃透原理</strong>
-            <span>接受挑战后先用知乎直答拆解本质，支持自由追问并沉淀为写作证据</span>
-          </div>
+          <strong>知乎直答吃透原理</strong>
         </div>
         <div class="lstep">
           <span class="lstep-num">02</span>
-          <div>
-            <strong>真实沙箱改码实测</strong>
-            <span>CodeMirror IDE 自动保存，先跑压测复现故障，再手写修复达标通关</span>
-          </div>
+          <strong>真实沙箱改码压测</strong>
         </div>
         <div class="lstep">
           <span class="lstep-num">03</span>
-          <div>
-            <strong>沉淀高赞技术专栏</strong>
-            <span>自动汇集代码 Diff、直答笔记与压测数据，一键生成知乎复盘长文</span>
-          </div>
+          <strong>一键生成技术复盘</strong>
         </div>
       </div>
     </div>
@@ -1032,16 +1021,13 @@ onMounted(async () => {
       <div class="s3-glass-card warmup-card">
         <div class="warmup-head">
           <div>
-            <span class="s3-preset-chip active">Step 1 / 3 · 💡 知乎直答原理预热</span>
+            <span class="s3-preset-chip active">STEP 01 · 知乎直答原理预热</span>
             <h2>{{ activeScenario.labTitle }}</h2>
-            <p class="warmup-sub">
-              先花 30 秒看清底层原理与线上踩坑点，你可以继续自由追问。所有问答将自动记录，作为后续技术专栏写作的一手素材。
-            </p>
           </div>
           <div class="warmup-head-actions">
             <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="backToIntro">↩ 返回简介</button>
             <button type="button" class="s3-btn s3-btn-primary s3-btn-pill" @click="enterWorkbench">
-              ▶ 原理已清晰，进入代码工作台 →
+              ▶ 进入代码工作台 →
             </button>
           </div>
         </div>
@@ -1051,9 +1037,11 @@ onMounted(async () => {
             <div class="warmup-q">
               <span class="warmup-q-tag">Q{{ idx + 1 }}</span>
               <span>{{ turn.question }}</span>
-              <span v-if="turn.saved" class="warmup-saved-pill">✓ 已记为写作证据</span>
+              <span v-if="turn.saved" class="warmup-saved-pill">✓ 已记为写作素材</span>
             </div>
-            <div class="warmup-a">{{ turn.answer }}</div>
+            <div class="warmup-a">
+              <MarkdownContent :content="turn.answer" />
+            </div>
           </div>
 
           <div v-if="zhidaStreaming" class="warmup-turn streaming">
@@ -1061,7 +1049,9 @@ onMounted(async () => {
               <span class="warmup-q-tag">直答</span>
               <span>{{ zhidaStreamingQuestion }}</span>
             </div>
-            <div class="warmup-a">{{ zhidaStreamingText || '知乎直答正在结合知乎高赞实录推演原理…' }}</div>
+            <div class="warmup-a">
+              <MarkdownContent :content="zhidaStreamingText || '知乎直答正在推演原理…'" />
+            </div>
           </div>
 
           <div v-if="zhidaError" class="error-banner">{{ zhidaError }}</div>
@@ -1322,11 +1312,11 @@ onMounted(async () => {
             </div>
             <div v-for="(turn, idx) in s3.zhidaWarmupTurns" :key="idx" class="zhida-dock-turn">
               <div class="zhida-dock-q">Q：{{ turn.question }}</div>
-              <div class="zhida-dock-a">{{ turn.answer }}</div>
+              <div class="zhida-dock-a"><MarkdownContent :content="turn.answer" /></div>
             </div>
             <div v-if="zhidaStreaming" class="zhida-dock-turn streaming">
               <div class="zhida-dock-q">Q：{{ zhidaStreamingQuestion }}</div>
-              <div class="zhida-dock-a">{{ zhidaStreamingText || '知乎直答正在思考…' }}</div>
+              <div class="zhida-dock-a"><MarkdownContent :content="zhidaStreamingText || '知乎直答正在思考…'" /></div>
             </div>
             <div v-if="zhidaError" class="error-banner">{{ zhidaError }}</div>
           </div>
@@ -1390,15 +1380,15 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 14px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #d7dfff;
+  background: var(--indigo-soft);
+  border: 1px solid var(--border-strong);
   color: var(--indigo-deep);
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(75, 93, 255, 0.1);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .intro-hero-head h1 {
@@ -1430,7 +1420,7 @@ onMounted(async () => {
 }
 
 .intro-zhihu-card {
-  background: #fff;
+  background: var(--card-solid);
   border: 1px solid var(--border-soft);
   border-radius: 16px;
   padding: 14px 16px;
@@ -1573,8 +1563,8 @@ onMounted(async () => {
 }
 
 .cb-item {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid #dde3fa;
+  background: var(--card-tint);
+  border: 1px solid var(--border-soft);
   border-radius: 12px;
   padding: 10px 12px;
   font-size: 12.2px;
@@ -1688,8 +1678,8 @@ onMounted(async () => {
   max-height: calc(100vh - 96px);
   overflow-y: auto;
   z-index: 45;
-  background: #fff;
-  border: 1px solid #cfd8ff;
+  background: var(--card-solid);
+  border: 1px solid var(--border-strong);
   border-radius: 18px;
   padding: 16px;
   box-shadow: var(--shadow-modal);
@@ -2161,11 +2151,11 @@ onMounted(async () => {
 .lstep {
   background: var(--card-solid);
   border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  padding: 13px 15px;
+  border-radius: 12px;
+  padding: 10px 14px;
   display: flex;
-  gap: 11px;
-  align-items: flex-start;
+  gap: 10px;
+  align-items: center;
   box-shadow: var(--shadow-card);
 }
 .lstep-num {
@@ -2231,7 +2221,7 @@ onMounted(async () => {
   padding: 2px 8px;
   border-radius: 999px;
 }
-.warmup-a { font-size: 13.2px; color: var(--ink-soft); line-height: 1.72; white-space: pre-wrap; }
+.warmup-a { font-size: 13.2px; color: var(--ink-soft); line-height: 1.72; }
 .warmup-chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .warmup-form { display: flex; gap: 8px; }
 .warmup-input {
@@ -2368,7 +2358,7 @@ onMounted(async () => {
   padding: 10px 12px;
 }
 .zhida-dock-q { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
-.zhida-dock-a { font-size: 12.3px; color: var(--ink-soft); line-height: 1.62; white-space: pre-wrap; }
+.zhida-dock-a { font-size: 12.5px; color: var(--ink-soft); line-height: 1.65; }
 .zhida-dock-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .zhida-dock-form { display: flex; gap: 6px; }
 </style>

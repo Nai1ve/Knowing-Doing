@@ -10,6 +10,8 @@ import {
   type S3WritingRewriteMode,
 } from '@/api/zhihuService'
 import { useS3JourneyStore } from '@/stores/s3Journey'
+import MarkdownContent from '@/components/learning/MarkdownContent.vue'
+import { renderSafeMarkdown } from '@/components/learning/markdownRenderer'
 
 interface S3ArticleBlock {
   id: string
@@ -409,16 +411,49 @@ const cleanZhihuMarkdown = computed(() => {
   return `${mainBody}\n\n${appendix.join('\n')}`
 })
 
+function stripMarkdownSyntaxToPlain(md: string): string {
+  return md
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/```[a-zA-Z0-9_+-]*\n([\s\S]*?)```/g, (_, code: string) => `\n${code.trimEnd()}\n`)
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1（$2）')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/^---$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 async function copyZhihuMarkdown() {
   if (!blocks.value.length) return
+  const plainText = stripMarkdownSyntaxToPlain(cleanZhihuMarkdown.value)
+  const htmlContent = renderSafeMarkdown(cleanZhihuMarkdown.value)
   try {
-    await navigator.clipboard.writeText(cleanZhihuMarkdown.value)
-    copyFeedback.value = '✓ 已复制知乎纯净 Markdown！'
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([htmlContent], { type: 'text/html' }),
+          'text/plain': new Blob([plainText], { type: 'text/plain' }),
+        }),
+      ])
+    } else {
+      await navigator.clipboard.writeText(plainText)
+    }
+    copyFeedback.value = '✓ 已复制成品富文本（无 #*- 符号）'
     setTimeout(() => {
       copyFeedback.value = null
     }, 2200)
   } catch {
-    copyFeedback.value = '请手动复制正文'
+    try {
+      await navigator.clipboard.writeText(plainText)
+      copyFeedback.value = '✓ 已复制纯净正文'
+      setTimeout(() => {
+        copyFeedback.value = null
+      }, 2200)
+    } catch {
+      copyFeedback.value = '请手动复制正文'
+    }
   }
 }
 
@@ -486,12 +521,11 @@ onBeforeUnmount(() => streamController?.abort())
   <div id="writing-title" class="s3-main-wrap">
     <div class="s3-section-banner">
       <div>
-        <strong class="banner-title">✍ 实测复盘写作台（勾选证据 → 4 模式精修 → 知乎纯净排版导出）</strong>
-        <div class="banner-sub">直接融合真实代码 Diff、终端命令、Tutor 认知转折、破局感悟与权威书卡，杜绝 AI 编造指标。</div>
+        <strong class="banner-title">✍ 实测技术复盘工作台</strong>
       </div>
       <div class="banner-actions">
         <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" :disabled="generating" @click="generateReviewArticle">
-          {{ generating ? '⏳ DeepSeek 流式撰写中…' : '✍ 流式生成实测复盘' }}
+          {{ generating ? '⏳ 流式撰写中…' : '✍ 流式生成实测复盘' }}
         </button>
         <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" :disabled="!blocks.length || humanizing" @click="humanizeAll">
           {{ humanizing ? '润色中…' : '✨ 全篇去 AI 味' }}
@@ -503,10 +537,10 @@ onBeforeUnmount(() => streamController?.abort())
           :disabled="!blocks.length"
           @click="cleanPreviewMode = !cleanPreviewMode"
         >
-          {{ cleanPreviewMode ? '← 返回编辑模式' : '👁 知乎纯净预览' }}
+          {{ cleanPreviewMode ? '← 返回分块精修' : '👁 成品排版预览' }}
         </button>
         <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" :disabled="!blocks.length" @click="copyZhihuMarkdown">
-          {{ copyFeedback || '📋 复制纯净 Markdown' }}
+          {{ copyFeedback || '📋 复制成品文稿' }}
         </button>
         <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" :disabled="!blocks.length" @click="downloadMarkdownFile">
           ⬇ 导出 .md
@@ -567,16 +601,18 @@ onBeforeUnmount(() => streamController?.abort())
       <section class="s3-glass-card">
         <template v-if="cleanPreviewMode && blocks.length">
           <div class="drawer-head">
-            <h3 class="panel-title">👁 知乎纯净发布预览（已剥离内部 [1] / [diff] 锚点并附实测复现块）</h3>
+            <h3 class="panel-title">👁 成品排版预览</h3>
             <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" @click="copyZhihuMarkdown">
-              {{ copyFeedback || '📋 一键复制发知乎' }}
+              {{ copyFeedback || '📋 复制成品文稿发知乎' }}
             </button>
           </div>
-          <pre class="clean-md-preview">{{ cleanZhihuMarkdown }}</pre>
+          <div class="clean-article-preview">
+            <MarkdownContent :content="cleanZhihuMarkdown" />
+          </div>
         </template>
 
         <template v-else>
-          <h3 class="panel-title">结构化正文（支持 4 模式局部精修 · 点击 <code>[1]</code> <code>[代码Diff]</code> 核查右侧原始证据）</h3>
+          <h3 class="panel-title">正文画布</h3>
           <div v-if="!blocks.length" class="empty-writing">
             <p>请先在第一幕跑至少一次沙箱实测，再点击上方「流式生成实测复盘」。</p>
             <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="router.push({ name: 'overview' })">
@@ -603,26 +639,13 @@ onBeforeUnmount(() => streamController?.abort())
               </div>
             </div>
             <div class="doc-body">
-              <template v-for="(seg, sIdx) in splitBodySegments(blk.body)" :key="sIdx">
-                <pre v-if="seg.kind === 'code'" class="doc-code-block"><code>{{ seg.content }}</code></pre>
-                <p v-else class="doc-prose">
-                  <template v-for="(tok, idx) in renderTokens(seg.content)" :key="idx">
-                    <button
-                      v-if="tok.type === 'cite'"
-                      type="button"
-                      class="cite-btn"
-                      @click="tok.target && focusEvidence(tok.target)"
-                    >
-                      {{ tok.value }}
-                    </button>
-                    <span v-else>{{ tok.value }}</span>
-                  </template>
-                </p>
-              </template>
+              <MarkdownContent :content="stripInternalMarkers(blk.body)" />
             </div>
             <div v-if="blk.showRewrite" class="rewrite-preview">
               <div class="rewrite-mode-tag">{{ blk.rewriteModeLabel }} 候选改写</div>
-              <div class="rewrite-text">{{ blk.rewriting ? 'DeepSeek 正在按所选模式精修这段表达…' : blk.rewritten }}</div>
+              <div class="rewrite-text">
+                <MarkdownContent :content="blk.rewriting ? '正在按所选模式精修…' : stripInternalMarkers(blk.rewritten)" />
+              </div>
               <div v-if="!blk.rewriting && blk.rewritten" class="rewrite-actions">
                 <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="acceptRewrite(blk.id)">
                   采纳改写
@@ -636,16 +659,13 @@ onBeforeUnmount(() => streamController?.abort())
         </template>
 
         <div v-if="blocks.length" class="chain-next-banner">
-          <div>
-            <strong>🔗 复盘闭环已就绪 · 继续推进你的成长链路</strong>
-            <div class="chain-sub">接下来可以通过水平测评锁定转职流派，或在 DNF 技能树中选择推荐符文继续点亮！</div>
-          </div>
+          <strong>🔗 继续推进成长链路</strong>
           <div class="chain-actions">
             <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="router.push({ name: 'start' })">
-              🧭 前往水平测评 →
+              🧭 水平测评 →
             </button>
             <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="router.push({ name: 'roadmap' })">
-              ⚔️ 查看职业觉醒技能树 →
+              ⚔️ 职业觉醒技能树 →
             </button>
           </div>
         </div>
@@ -762,13 +782,13 @@ onBeforeUnmount(() => streamController?.abort())
 
 .panel-title { margin: 0 0 10px; font-size: 14px; color: var(--ink); }
 .checklist-wrap { display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto; }
-.check-row { display: flex; align-items: flex-start; gap: 7px; padding: 6px 8px; border-radius: 8px; background: #fff; border: 1px solid var(--border-soft); cursor: pointer; font-size: 11.5px; }
+.check-row { display: flex; align-items: flex-start; gap: 7px; padding: 6px 8px; border-radius: 8px; background: var(--card-solid); border: 1px solid var(--border-soft); cursor: pointer; font-size: 11.5px; color: var(--ink); }
 .check-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .check-badge { font-size: 10px; font-weight: 700; color: var(--indigo-deep); }
 .check-label { color: var(--ink-soft); word-break: break-word; line-height: 1.35; }
 
 .toc-list { display: flex; flex-direction: column; gap: 6px; }
-.toc-link { font-size: 12.5px; padding: 6px 9px; border-radius: 8px; background: #fff; border: 1px solid var(--border-soft); color: var(--ink); text-decoration: none; }
+.toc-link { font-size: 12.5px; padding: 6px 9px; border-radius: 8px; background: var(--card-solid); border: 1px solid var(--border-soft); color: var(--ink); text-decoration: none; }
 .toc-link:hover { border-color: var(--indigo); color: var(--indigo-deep); }
 .muted-note { font-size: 12px; color: var(--muted); margin: 0; }
 .divider { border: none; border-top: 1px solid var(--border-soft); margin: 14px 0; }
@@ -776,29 +796,25 @@ onBeforeUnmount(() => streamController?.abort())
 .honesty-val { color: var(--indigo-deep); font-weight: 600; margin-top: 4px; }
 .empty-writing { padding: 28px 12px; text-align: center; color: var(--muted); }
 
-.clean-md-preview {
-  background: #fff;
+.clean-article-preview {
+  background: var(--card-solid);
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
-  padding: 16px;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--ink);
-  white-space: pre-wrap;
-  max-height: 620px;
+  border-radius: 14px;
+  padding: 20px 22px;
+  color: var(--ink-soft);
+  max-height: 640px;
   overflow: auto;
 }
 
-.doc-block { background: #fff; border: 1px solid var(--border-soft); border-radius: 14px; padding: 15px 17px; margin-bottom: 12px; }
+.doc-block { background: var(--card-solid); border: 1px solid var(--border-soft); border-radius: 14px; padding: 15px 17px; margin-bottom: 12px; }
 .doc-block-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 7px; }
 .doc-block-head h4 { margin: 0; font-size: 15.5px; color: var(--ink); }
 .rewrite-mode-bar { display: flex; flex-wrap: wrap; gap: 5px; }
 .mini-mode-btn {
   padding: 3px 8px;
   border-radius: 999px;
-  border: 1px solid #d7dfff;
-  background: #f8faff;
+  border: 1px solid var(--border-strong);
+  background: var(--card-tint);
   color: var(--indigo-deep);
   font-size: 11px;
   font-weight: 600;
@@ -830,17 +846,17 @@ onBeforeUnmount(() => streamController?.abort())
 
 .drawer-head { display: flex; justify-content: space-between; align-items: center; }
 .mono-count { font-family: var(--mono); font-size: 11px; color: var(--indigo); }
-.evidence-card { background: #fff; border: 1px solid var(--border-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 9px; font-size: 12px; transition: border-color 0.16s, box-shadow 0.16s; }
+.evidence-card { background: var(--card-solid); border: 1px solid var(--border-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 9px; font-size: 12px; color: var(--ink); transition: border-color 0.16s, box-shadow 0.16s; }
 .evidence-card.highlight { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo-soft); }
 .diff-card { border-left: 3px solid var(--indigo); }
 .diff-stat { font-family: var(--mono); font-size: 11px; color: var(--emerald-deep); font-weight: 700; }
 .diff-pre { margin: 6px 0 0; background: var(--ide-bg); color: #dbe4ff; font-family: var(--mono); font-size: 10.5px; padding: 8px 10px; border-radius: 8px; max-height: 150px; overflow: auto; white-space: pre; }
 .cmd-ev-line { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font-family: var(--mono); font-size: 11px; }
-.shift-ev { border-left: 3px solid #f59e0b; background: #fffbeb; }
-.shift-line { margin: 5px 0 0; color: #92400e; font-size: 12px; }
-.reflection-ev { border-left: 3px solid var(--emerald); background: #f4fdf8; }
-.ref-line { margin: 5px 0 0; color: #065f46; font-size: 12px; }
-.book-ev { border-left: 3px solid #6366f1; background: #f5f3ff; }
+.shift-ev { border-left: 3px solid var(--amber); background: var(--amber-soft); }
+.shift-line { margin: 5px 0 0; color: var(--ink-soft); font-size: 12px; }
+.reflection-ev { border-left: 3px solid var(--emerald); background: var(--emerald-soft); }
+.ref-line { margin: 5px 0 0; color: var(--ink-soft); font-size: 12px; }
+.book-ev { border-left: 3px solid var(--indigo); background: var(--indigo-soft); }
 .book-line { margin-top: 6px; font-size: 11.5px; color: var(--ink-soft); }
 .book-line p { margin: 2px 0 0; color: var(--muted); }
 .ev-top { display: flex; justify-content: space-between; margin-bottom: 4px; gap: 6px; }
