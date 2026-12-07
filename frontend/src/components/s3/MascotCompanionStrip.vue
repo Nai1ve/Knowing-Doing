@@ -12,6 +12,7 @@ const props = withDefaults(
     stageBadge?: string
     sensorText?: string
     typingPulse?: number
+    active?: boolean
   }>(),
   {
     mood: 'ok',
@@ -19,6 +20,7 @@ const props = withDefaults(
     stageBadge: '就绪',
     sensorText: '等待运行验证或提问',
     typingPulse: 0,
+    active: true,
   },
 )
 
@@ -134,7 +136,7 @@ function drawRoundedRect(
 
 function renderFrame(ts: number) {
   const canvas = canvasRef.value
-  if (!canvas || collapsed.value) {
+  if (!canvas || collapsed.value || !props.active) {
     rafId = null
     return
   }
@@ -358,7 +360,7 @@ function renderFrame(ts: number) {
 
 function startLoop() {
   stopLoop()
-  if (collapsed.value) return
+  if (collapsed.value || !props.active) return
   if (typeof requestAnimationFrame !== 'undefined') {
     rafId = requestAnimationFrame(renderFrame)
   }
@@ -391,8 +393,8 @@ watch(
   },
 )
 
-watch(collapsed, (isCollapsed) => {
-  if (isCollapsed) {
+watch([collapsed, () => props.active], ([isCollapsed, isActive]) => {
+  if (isCollapsed || !isActive) {
     stopLoop()
   } else {
     void nextTick(() => startLoop())

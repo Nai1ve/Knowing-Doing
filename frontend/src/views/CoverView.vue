@@ -2,9 +2,11 @@
 import { useRouter } from 'vue-router'
 import { Moon, Sun } from 'lucide-vue-next'
 import { useTheme } from '@/composables/useTheme'
+import { useAuthStore } from '@/stores/auth'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 
 const router = useRouter()
+const authStore = useAuthStore()
 const s3 = useS3JourneyStore()
 const { theme, logoSrc, toggleTheme } = useTheme()
 
@@ -16,6 +18,9 @@ const STEPS = [
 ]
 
 function startDemo() {
+  if (authStore.session?.learnerId && typeof s3.switchLearner === 'function') {
+    s3.switchLearner(authStore.session.learnerId)
+  }
   // Every cover entry starts the case from step 1 so the full loop is visible.
   s3.setLabStage('intro')
   void router.push({ name: 'overview' })

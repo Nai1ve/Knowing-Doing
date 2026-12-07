@@ -182,14 +182,25 @@ let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const rightDockTab = ref<'tutor' | 'zhida'>('tutor')
 const TUTOR_COLLAPSED_KEY = 'zhixing.tutor.collapsed'
-const dockCollapsed = ref(typeof localStorage !== 'undefined' && localStorage.getItem(TUTOR_COLLAPSED_KEY) === '1')
+function readDockCollapsed(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(TUTOR_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+const dockCollapsed = ref(readDockCollapsed())
 /** Run results the learner has not seen because the tutor tab was hidden. */
 const tutorUnread = ref(false)
 const tutorPendingHints = ref(0)
 const tutorHasNews = computed(() => tutorUnread.value || tutorPendingHints.value > 0)
 
 watch(dockCollapsed, (collapsed) => {
-  if (typeof localStorage !== 'undefined') localStorage.setItem(TUTOR_COLLAPSED_KEY, collapsed ? '1' : '0')
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(TUTOR_COLLAPSED_KEY, collapsed ? '1' : '0')
+  } catch {
+    // Ignore storage failures in restricted browsing modes.
+  }
 })
 
 function openDock(tab: 'tutor' | 'zhida') {
@@ -203,6 +214,19 @@ function handleTutorAttention() {
   if (dockCollapsed.value || rightDockTab.value !== 'tutor') tutorUnread.value = true
 }
 const bottomSheetTab = ref<'result' | 'trace' | 'term'>('result')
+const terminalOpened = ref(false)
+watch(bottomSheetTab, (tab) => {
+  if (tab === 'term') terminalOpened.value = true
+})
+watch(() => workspace.value?.workspace.id, () => {
+  terminalOpened.value = bottomSheetTab.value === 'term'
+})
+watch(() => s3.activeScenarioId, () => {
+  tutorUnread.value = false
+  tutorPendingHints.value = 0
+  specOpen.value = false
+  drawerOpen.value = false
+})
 const zhidaInput = ref('')
 const zhidaStreaming = ref(false)
 const zhidaStreamingQuestion = ref('')
@@ -1182,13 +1206,13 @@ onMounted(async () => {
                 />
               </template>
 
-              <!-- Tab 3: Interactive Terminal -->
-              <template v-else>
+              <!-- Tab 3: Interactive Terminal (kept mounted via v-show once opened so switching tabs does not drop WebSocket) -->
+              <div v-if="terminalOpened" v-show="bottomSheetTab === 'term'" class="terminal-pane">
                 <S3InteractiveTerminal
                   :workspace-run-id="workspace?.workspace.id ?? null"
                   :default-command="verificationCommand"
                 />
-              </template>
+              </div>
             </div>
           </section>
         </div>
@@ -1241,6 +1265,7 @@ onMounted(async () => {
               :skeleton-code="activeSkeletonCode"
               :reference-code="activeReferenceCode"
               :code-sense-hint="activeScenario.codeSenseHint"
+              :active="!dockCollapsed && rightDockTab === 'tutor'"
               @run-now="runVerification"
               @open-zhida="openZhidaDock"
               @apply-code="handleTutorApplyCode"
@@ -1749,23 +1774,6 @@ onMounted(async () => {
   gap: 12px;
 }
 
-@media (max-width: 1080px) {
-  .wb-grid {
-    grid-template-columns: 1fr;
-  }
-  .assist-card {
-    width: auto;
-  }
-  .assist-rail {
-    width: auto;
-    height: auto;
-    flex-direction: row;
-  }
-  .rail-label {
-    writing-mode: horizontal-tb;
-  }
-}
-
 .wb-left {
   min-width: 0;
   min-height: 0;
@@ -1959,6 +1967,40 @@ onMounted(async () => {
 
 .assist-seg .apple-seg-item {
   flex: 1;
+}
+
+.terminal-pane {
+  height: 100%;
+  min-height: 0;
+}
+
+@media (max-width: 1080px) {
+  .wb-grid {
+    grid-template-columns: 1fr;
+  }
+  .assist-card {
+    width: auto;
+  }
+  .assist-rail {
+    width: auto;
+    height: auto;
+    padding: 6px 10px;
+    flex-direction: row;
+  }
+  .rail-btn {
+    width: auto;
+    padding: 6px 12px;
+    flex-direction: row;
+  }
+  .rail-label {
+    writing-mode: horizontal-tb;
+    letter-spacing: 0;
+  }
+  .source-popover {
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
 }
 
 .dock-count {

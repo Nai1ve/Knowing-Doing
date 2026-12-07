@@ -17,4 +17,7 @@ const app = createApp(App).use(pinia).use(router)
 // Bootstrap failure is non-fatal while the legacy rollout flag remains enabled.
 const authStore = useAuthStore(pinia)
 onApiAuthRedirect(createAuthRedirectHandler(router, authStore))
-void authStore.bootstrapSession().finally(() => app.mount('#app'))
+// Warm the session in background; protected routes still await bootstrapSession() in router.beforeEach,
+// while the public cover can render immediately without being blocked by auth latency.
+void authStore.bootstrapSession()
+app.mount('#app')

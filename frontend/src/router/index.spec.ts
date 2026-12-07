@@ -92,20 +92,43 @@ describe('application auth route guard', () => {
     expect(router.currentRoute.value.name).toBe('overview')
   })
 
-  it('shows the public cover to first-time visitors even when login is required', async () => {
-    request.mockResolvedValue(authSession(false))
+  it('shows the public cover immediately even while auth bootstrap is still pending', async () => {
+    request.mockReturnValue(new Promise(() => {}))
 
     await router.push('/')
 
     expect(router.currentRoute.value.name).toBe('cover')
   })
 
-  it('sends returning learners past the cover, unless the brand link asks to stay', async () => {
+  it('sends returning learners past the cover with replace so back navigation does not trap them', async () => {
     request.mockResolvedValue(authSession(true))
+
+    // Visit an earlier page, land on the cover as a first-time user, then start the lab and make progress.
+    await router.push('/settings')
+    await router.push('/')
+    expect(router.currentRoute.value.name).toBe('cover')
+
+    await router.push('/overview')
     useS3JourneyStore().setLabStage('workbench')
 
-    await router.push('/')
+    // First Back hits `/`, which redirects with replace: true to `/overview` (replacing `/` in history).
+    const waitNav = () =>
+      new Promise<void>((resolve) => {
+        const off = router.afterEach(() => {
+          off()
+          resolve()
+        })
+      })
+    const firstBack = waitNav()
+    router.back()
+    await firstBack
     expect(router.currentRoute.value.name).toBe('overview')
+
+    // Second Back leaves `/overview` to `/settings` instead of looping forever.
+    const secondBack = waitNav()
+    router.back()
+    await secondBack
+    expect(router.currentRoute.value.name).toBe('settings')
 
     await router.push('/?stay=1')
     expect(router.currentRoute.value.name).toBe('cover')

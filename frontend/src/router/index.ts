@@ -14,7 +14,14 @@ export function createAppRouter(history = createWebHistory(import.meta.env.BASE_
       component: () => import('@/views/CoverView.vue'),
       meta: { public: true },
       // Returning learners skip the cover; `?stay=1` (brand link) always shows it.
-      beforeEnter: (to) => (!to.query.stay && hasLearningProgress(useS3JourneyStore()) ? { name: 'overview' } : true),
+      beforeEnter: (to) => {
+        const auth = useAuthStore()
+        const s3 = useS3JourneyStore()
+        if (auth.session?.learnerId && typeof s3.switchLearner === 'function') {
+          s3.switchLearner(auth.session.learnerId)
+        }
+        return !to.query.stay && hasLearningProgress(s3) ? { name: 'overview', replace: true } : true
+      },
     },
     { path: '/auth', name: 'auth', component: () => import('@/views/AuthView.vue'), meta: { public: true } },
     { path: '/start', name: 'start', component: () => import('@/views/StartView.vue') },
@@ -43,7 +50,16 @@ export function createAppRouter(history = createWebHistory(import.meta.env.BASE_
   })
   router.beforeEach(async (to) => {
     const auth = useAuthStore()
+    if (to.name === 'cover') {
+      // Do not block the public cover on auth latency; warm the session in background.
+      void auth.bootstrapSession()
+      return true
+    }
     const session = await auth.bootstrapSession()
+    if (session?.learnerId) {
+      const s3 = useS3JourneyStore()
+      if (typeof s3.switchLearner === 'function') s3.switchLearner(session.learnerId)
+    }
     if (to.meta.public) {
       // An authenticated session (or a gray rollout where login is optional and
       // there is no active auth redirect) should not sit on the auth entry. A

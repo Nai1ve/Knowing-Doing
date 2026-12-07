@@ -30,6 +30,7 @@ const props = defineProps<{
   referenceCode?: string
   skeletonCode?: string
   codeSenseHint?: ZhihuShowcaseCodeSenseHint
+  active?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -296,6 +297,7 @@ async function askRealTutor(question: string) {
     )
     sensorMode.value = 'ok'
     sensorText.value = '已返回引导'
+    emit('attention')
   } catch (err) {
     const target = items.value.find((m) => m.id === streamId)
     if (target && !target.text) {
@@ -303,6 +305,7 @@ async function askRealTutor(question: string) {
     }
     sensorMode.value = 'warn'
     sensorText.value = '已切换本地引导'
+    emit('attention')
   } finally {
     streaming.value = false
   }
@@ -382,6 +385,7 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome, openPendingHints })
       :stage-badge="stageBadge"
       :sensor-text="sensorText"
       :typing-pulse="typingPulse"
+      :active="active !== false"
     />
 
     <div ref="messagesRef" class="tutor-messages">
