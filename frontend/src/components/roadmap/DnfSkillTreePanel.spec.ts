@@ -102,7 +102,7 @@ describe('DnfSkillTreePanel', () => {
 
     const matrix = host.querySelector('[data-testid="panorama-matrix"]')
     expect(matrix).not.toBeNull()
-    expect(matrix?.textContent).toContain('计算机初心者（五大通识底盘 · 100% 共享）')
+    expect(matrix?.textContent).toContain('计算机通识底盘（五大通识底盘 · 100% 共享）')
     expect(matrix?.textContent).toContain('Agent 算法工程师')
 
     app.unmount()

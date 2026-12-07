@@ -19,7 +19,7 @@ const viewMode = ref<'tree' | 'panorama'>('tree')
 const selectedRuneId = ref<string>('CS1')
 const previewTermRun = ref<Record<string, boolean>>({})
 const stageRef = ref<HTMLElement | null>(null)
-const svgViewBox = ref('0 0 800 520')
+const svgViewBox = ref('0 0 800 560')
 const svgEdges = ref<Array<{ d: string; lit: boolean; stroke: string }>>([])
 let resizeObserver: ResizeObserver | null = null
 
@@ -27,11 +27,13 @@ const jobList = computed<JobTreeConfig[]>(() => [JOB_TREES.software, JOB_TREES.a
 const activeJobConfig = computed(() => JOB_TREES[s3.activeJob])
 const allNodes = computed(() => [...BASE_CLASS_RUNES, ...activeJobConfig.value.nodes])
 
+const COL_HEADS = ['通识底盘', '核心进阶', '架构突破', '深水攻坚', '终极试炼'] as const
+
 const PANORAMA_STAGES: Array<{ col: 2 | 3 | 4 | 5; label: string }> = [
-  { col: 2, label: '⚡ 一转专精 Lv.20' },
-  { col: 3, label: '🔥 一次觉醒 Lv.35' },
-  { col: 4, label: '🌌 深水攻坚 Lv.50' },
-  { col: 5, label: '👑 二次觉醒 Lv.70' },
+  { col: 2, label: '核心进阶' },
+  { col: 3, label: '架构突破' },
+  { col: 4, label: '深水攻坚' },
+  { col: 5, label: '终极试炼' },
 ]
 
 function getRuneStateInPool(node: DnfRuneNode, pool: DnfRuneNode[]): RuneVisualState {
@@ -69,32 +71,19 @@ function getPanoramaRuneState(node: DnfRuneNode, jobKey?: S3JobKey): RuneVisualS
 }
 
 const hudStats = computed(() => {
-  let realLit = 0
-  let synergyLit = 0
-  let mockLit = 0
+  let litCount = 0
   let earnedXp = 0
   let totalXp = 0
   for (const n of allNodes.value) {
     totalXp += n.xp
     const st = getRuneState(n)
-    if (st === 'verified' || st === 'guided') {
-      realLit += 1
-      earnedXp += n.xp
-    } else if (st === 'synergy') {
-      synergyLit += 1
-      earnedXp += n.xp
-    } else if (st === 'mock-lit') {
-      mockLit += 1
+    if (st === 'verified' || st === 'guided' || st === 'synergy' || st === 'mock-lit') {
+      litCount += 1
       earnedXp += n.xp
     }
   }
   const pct = totalXp ? Math.round((earnedXp / totalXp) * 100) : 0
-  let rank = 'Lv.1 计算机初心者'
-  if (pct >= 100) rank = 'Lv.70 二次觉醒·传奇宗师 🏆'
-  else if (pct >= 65) rank = 'Lv.50 深水区觉醒者'
-  else if (pct >= 30) rank = 'Lv.35 一次觉醒突破'
-  else if (earnedXp > 0) rank = 'Lv.18 基石初成'
-  return { realLit, synergyLit, mockLit, earnedXp, totalXp, pct, rank }
+  return { litCount, earnedXp, totalXp, pct }
 })
 
 const selectedNode = computed(
@@ -103,37 +92,39 @@ const selectedNode = computed(
 const selectedState = computed(() => getRuneState(selectedNode.value))
 const mappedScenarioId = computed(() => selectedNode.value.scenarioId ?? RUNE_TO_SCENARIO_ID[selectedNode.value.id] ?? null)
 
-const selectedStatusText = computed(() => {
+const selectedStatusPill = computed(() => {
   const st = selectedState.value
-  if (st === 'verified') return '🟢 已实测点亮（独立验证 · 永久生效）'
-  if (st === 'guided') return '🟡 已实测点亮（引导完成 · 永久生效）'
-  if (st === 'synergy') return '💠 跨职共鸣已激活（由关联职业实测点亮 · 已解锁下游）'
-  if (st === 'mock-lit') return '🟣 演示加点已点亮（已解锁下游流光导管）'
-  if (st === 'unlocked') return '🔵 前置已满足 · 随时可进入试炼点亮'
-  return `🔒 尚未解锁 · 需先点亮前置：${selectedNode.value.deps.join(', ')}`
+  if (st === 'verified') return { cls: 'green', text: `已独立验证 · +${selectedNode.value.xp} XP` }
+  if (st === 'guided') return { cls: 'amber', text: `引导完成 · +${selectedNode.value.xp} XP` }
+  if (st === 'synergy') return { cls: 'teal', text: '跨职共鸣已激活' }
+  if (st === 'mock-lit') return { cls: 'blue', text: '演示已点亮' }
+  if (st === 'unlocked') return { cls: 'blue', text: '可进入实测' }
+  return { cls: '', text: `需先点亮 ${selectedNode.value.deps.join(', ')}` }
 })
 
-function sandboxModeBadge(mode: DnfRuneNode['sandboxMode']) {
-  if (mode === 'showcase') return '🟢 预置秒开沙箱'
-  if (mode === 'dynamic') return '⚡ 支持 AI 动态沙箱'
-  return '🔮 二觉终极蓝图'
+function dotClass(st: RuneVisualState) {
+  if (st === 'verified') return 'green'
+  if (st === 'synergy') return 'teal'
+  if (st === 'guided') return 'amber'
+  if (st === 'mock-lit' || st === 'unlocked') return 'blue'
+  return 'muted'
+}
+
+function stateLabel(st: RuneVisualState) {
+  if (st === 'verified') return '已通关'
+  if (st === 'guided') return '已通关'
+  if (st === 'synergy') return '共鸣'
+  if (st === 'mock-lit') return '演示'
+  if (st === 'unlocked') return '可挑战'
+  return '未解锁'
 }
 
 function columnsForJob() {
   return ([1, 2, 3, 4, 5] as const).map((colIdx) => ({
     colIdx,
-    title: activeJobConfig.value.colHeaders[colIdx - 1],
+    title: COL_HEADS[colIdx - 1],
     nodes: allNodes.value.filter((n) => n.col === colIdx),
   }))
-}
-
-function lvBadgeText(st: RuneVisualState) {
-  if (st === 'verified') return 'MAX ✓'
-  if (st === 'guided') return 'MAX'
-  if (st === 'synergy') return '✦ 共鸣'
-  if (st === 'mock-lit') return 'LV.1 ⚡'
-  if (st === 'unlocked') return 'LV.0'
-  return '🔒'
 }
 
 function redrawEdges() {
@@ -165,13 +156,13 @@ function redrawEdges() {
       const lit = depSt === 'verified' || depSt === 'guided' || depSt === 'synergy' || depSt === 'mock-lit'
       const stroke =
         depSt === 'verified'
-          ? '#34d399'
+          ? '#30d158'
           : depSt === 'synergy'
-            ? '#22d3ee'
+            ? '#00c7be'
             : depSt === 'guided'
-              ? '#fbbf24'
+              ? '#ff9f0a'
               : lit
-                ? '#818cf8'
+                ? '#0a84ff'
                 : 'var(--st-edge-unlit)'
       nextEdges.push({ d: `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`, lit, stroke })
     }
@@ -258,304 +249,233 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="dnf-skill-tree-panel" aria-label="职业觉醒技能树">
-    <!-- Top Class Awakening Altar HUD -->
-    <div class="dnf-altar-hud">
-      <div class="dnf-top-row">
-        <div>
-          <div class="altar-eyebrow">CLASS AWAKENING ALTAR · 计算机通识初心者 → 职业分化觉醒圣殿</div>
-          <div class="altar-title-row">
-            <span class="hud-rank-pill">{{ hudStats.rank }}</span>
-            <strong class="altar-role-title">当前转职：{{ activeJobConfig.name }}</strong>
-          </div>
-          <div class="altar-honest">
-            实测点亮 {{ hudStats.realLit }} · 跨职共鸣 {{ hudStats.synergyLit }} · 演示加点 {{ hudStats.mockLit }}
-          </div>
+  <section class="tree-panel" aria-label="技能树">
+    <!-- Single-Row Clean Top Bar -->
+    <div class="s3-glass-card tree-bar">
+      <div class="tree-bar-left">
+        <div class="apple-seg" role="tablist" aria-label="职业方向">
+          <button
+            v-for="job in jobList"
+            :key="job.key"
+            type="button"
+            role="tab"
+            class="apple-seg-item"
+            :class="{ active: s3.activeJob === job.key }"
+            :data-job="job.key"
+            @click="switchJob(job.key)"
+          >
+            {{ job.shortName }}
+          </button>
         </div>
 
-        <div>
-          <div class="xp-head">
-            <span>当前流派觉醒进度 / EXP</span>
-            <span>{{ hudStats.earnedXp }} / {{ hudStats.totalXp }} EXP ({{ hudStats.pct }}%)</span>
+        <div class="xp-inline">
+          <span class="mono xp-nums">{{ hudStats.earnedXp }} / {{ hudStats.totalXp }} XP</span>
+          <div class="xp-track">
+            <div class="xp-fill" :style="{ width: `${hudStats.pct}%` }" />
           </div>
-          <div class="hud-xp-track">
-            <div class="hud-xp-fill" :style="{ width: `${hudStats.pct}%` }" />
-          </div>
-        </div>
-
-        <div class="altar-badge-col">
-          <div class="view-mode-switch" role="tablist" aria-label="路线图视图切换">
-            <button
-              type="button"
-              role="tab"
-              class="mode-btn"
-              :class="{ active: viewMode === 'tree' }"
-              :aria-selected="viewMode === 'tree'"
-              data-view-mode="tree"
-              @click="viewMode = 'tree'"
-            >
-              🌟 星轨觉醒树
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="mode-btn"
-              :class="{ active: viewMode === 'panorama' }"
-              :aria-selected="viewMode === 'panorama'"
-              data-view-mode="panorama"
-              @click="viewMode = 'panorama'"
-            >
-              🗺 全景能力大纲
-            </button>
-          </div>
+          <span class="xp-count">已点亮 {{ hudStats.litCount }} / {{ allNodes.length }}</span>
         </div>
       </div>
 
-      <!-- 3 Selectable Job Awakening Cards -->
-      <div class="job-switcher-grid">
+      <div class="apple-seg" role="tablist" aria-label="视图切换">
         <button
-          v-for="job in jobList"
-          :key="job.key"
           type="button"
-          class="job-card"
-          :class="{ active: s3.activeJob === job.key }"
-          :data-job="job.key"
-          @click="switchJob(job.key)"
+          role="tab"
+          class="apple-seg-item"
+          :class="{ active: viewMode === 'tree' }"
+          :aria-selected="viewMode === 'tree'"
+          data-view-mode="tree"
+          @click="viewMode = 'tree'"
         >
-          <span class="job-emblem" aria-hidden="true">{{ job.emblem }}</span>
-          <div>
-            <div class="job-name">
-              <span>{{ job.shortName }}</span>
-              <span class="job-tag" :class="{ current: s3.activeJob === job.key }">
-                {{ s3.activeJob === job.key ? '当前主修' : '可转职预览' }}
-              </span>
-            </div>
-            <div class="job-sub">{{ job.awakeningTitle }}</div>
-          </div>
+          星轨图
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="apple-seg-item"
+          :class="{ active: viewMode === 'panorama' }"
+          :aria-selected="viewMode === 'panorama'"
+          data-view-mode="panorama"
+          @click="viewMode = 'panorama'"
+        >
+          全景大纲
         </button>
       </div>
     </div>
 
-    <!-- MODE 1: Interactive DNF Starlight Tree + Right Skill Tome Inspector -->
-    <div v-if="viewMode === 'tree'" class="dnf-layout">
-      <div class="dnf-canvas-wrap">
-        <div class="dnf-canvas-head">
-          <div>
-            <strong class="canvas-title">{{ activeJobConfig.name }} · 职业觉醒星轨树</strong>
-          </div>
-          <div class="canvas-legend">
-            <span>🟢 实测通关</span>
-            <span>💠 跨职共鸣</span>
-            <span>🟣 演示加点</span>
-            <span>🔵 可挑战</span>
-            <span>🔒 未解锁</span>
+    <!-- MODE 1: 5-Column Node Graph + Clean Inspector -->
+    <div v-if="viewMode === 'tree'" class="tree-layout">
+      <div class="s3-glass-card graph-card">
+        <div class="graph-head">
+          <strong>{{ activeJobConfig.shortName }} · 能力星轨</strong>
+          <div class="graph-legend">
+            <span><i class="apple-dot green" />已通关</span>
+            <span><i class="apple-dot teal" />跨职共鸣</span>
+            <span><i class="apple-dot blue" />可挑战</span>
+            <span><i class="apple-dot muted" />未解锁</span>
           </div>
         </div>
 
-        <div ref="stageRef" class="dnf-tree-stage">
-          <svg class="dnf-svg-edges" :viewBox="svgViewBox" aria-hidden="true">
-            <template v-for="(edge, i) in svgEdges" :key="i">
-              <path v-if="edge.lit" :d="edge.d" fill="none" :stroke="edge.stroke" stroke-opacity="0.28" stroke-width="6" />
-              <path
-                v-if="edge.lit"
-                class="edge-lit"
-                :d="edge.d"
-                fill="none"
-                :stroke="edge.stroke"
-                stroke-width="2.5"
-              />
-              <path
-                v-else
-                :d="edge.d"
-                fill="none"
-                :stroke="edge.stroke"
-                stroke-width="1.6"
-                stroke-dasharray="4 4"
-              />
-            </template>
+        <div ref="stageRef" class="graph-stage">
+          <svg class="graph-svg" :viewBox="svgViewBox" aria-hidden="true">
+            <path
+              v-for="(edge, i) in svgEdges"
+              :key="i"
+              :d="edge.d"
+              fill="none"
+              :stroke="edge.stroke"
+              :stroke-width="edge.lit ? 2 : 1.3"
+              :stroke-dasharray="edge.lit ? undefined : '4 4'"
+              :opacity="edge.lit ? 0.85 : 1"
+            />
           </svg>
 
-          <div class="dnf-columns">
-            <div
-              v-for="col in columnsForJob()"
-              :key="col.colIdx"
-              class="dnf-col"
-              :class="{ 'dnf-col-base': col.colIdx === 1 }"
-            >
-              <div class="dnf-col-title" :class="{ gold: col.colIdx === 5 }">{{ col.title }}</div>
+          <div class="graph-cols">
+            <div v-for="col in columnsForJob()" :key="col.colIdx" class="g-col">
+              <div class="g-col-head">{{ col.title }}</div>
               <button
                 v-for="node in col.nodes"
                 :key="node.id"
                 type="button"
-                class="rune-node"
+                class="g-node"
                 :class="[
-                  `tier-${node.tier}`,
                   `state-${getRuneState(node)}`,
-                  {
-                    selected: selectedRuneId === node.id,
-                    recommended: s3.recommendedRuneId === node.id,
-                    'has-synergy': Boolean(node.synergyWith),
-                  },
+                  { selected: selectedRuneId === node.id },
                 ]"
                 :data-rune-id="node.id"
+                :data-rune-slot="node.id"
                 @click="selectedRuneId = node.id"
               >
-                <div class="rune-slot" :data-rune-slot="node.id">
-                  <span v-if="s3.recommendedRuneId === node.id" class="rune-recommend-tag">🎯 测评推荐</span>
-                  <span v-else-if="node.tier === 'boss'" class="rune-tier-tag">一觉 BOSS</span>
-                  <span v-else-if="node.tier === 'ultimate'" class="rune-tier-tag">★ 二觉终极</span>
-                  <span v-else-if="node.synergyWith" class="rune-synergy-tag">✦ 共鸣</span>
-                  <span aria-hidden="true">{{ node.icon }}</span>
-                  <span class="rune-lv-badge">{{ lvBadgeText(getRuneState(node)) }}</span>
+                <div class="g-node-top mono">
+                  <span class="g-node-id">
+                    <span class="apple-dot" :class="dotClass(getRuneState(node))" />
+                    {{ node.id }}
+                  </span>
+                  <span>+{{ node.xp }} XP</span>
                 </div>
-                <div class="rune-label">{{ node.label }}</div>
-                <div class="rune-sp">
-                  <span>+{{ node.xp }} EXP</span>
-                  <span v-if="node.sandboxMode === 'showcase'" class="rune-mode-dot showcase" title="预置秒开沙箱">🟢</span>
-                  <span v-else-if="node.sandboxMode === 'dynamic'" class="rune-mode-dot dynamic" title="支持 AI 动态沙箱">⚡</span>
-                  <span v-else class="rune-mode-dot preview" title="二觉终极蓝图">🔮</span>
-                </div>
+                <div class="g-node-title">{{ node.label }}</div>
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Right DNF Skill Tome Inspector -->
-      <aside class="skill-tome-card" aria-label="技能书详情检视器">
-        <div class="tome-head">
-          <div
-            class="rune-slot tome-slot"
-            :class="{ verified: selectedState === 'verified', synergy: selectedState === 'synergy' }"
-          >
-            {{ selectedNode.icon }}
-          </div>
-          <div>
-            <div class="tome-meta">{{ selectedNode.id }} · {{ selectedNode.tech }} · +{{ selectedNode.xp }} EXP</div>
-            <h3 class="tome-title">{{ selectedNode.label }}</h3>
-            <div class="tome-pill-row">
-              <span class="tome-mode-pill" :class="`mode-${selectedNode.sandboxMode}`">
-                {{ sandboxModeBadge(selectedNode.sandboxMode) }}
-              </span>
-              <span v-if="selectedNode.synergyWith" class="tome-synergy-pill">
-                {{ selectedNode.synergyWith.badge }}
-              </span>
-            </div>
+      <!-- Right Inspector Sheet -->
+      <aside class="s3-glass-card insp-card" aria-label="技能详情">
+        <div>
+          <div class="insp-meta mono">{{ selectedNode.id }} · {{ selectedNode.bookSource }}</div>
+          <h3 class="insp-title">{{ selectedNode.label }}</h3>
+          <div class="insp-pills">
+            <span class="apple-pill" :class="selectedStatusPill.cls">{{ selectedStatusPill.text }}</span>
+            <span v-if="selectedNode.synergyWith" class="apple-pill teal">{{ selectedNode.synergyWith.badge.replace(/^✦\s*/, '') }}</span>
           </div>
         </div>
 
-        <div class="tome-block tome-status">{{ selectedStatusText }}</div>
-
-        <div v-if="selectedNode.synergyWith" class="tome-block tome-synergy-box">
-          <div class="tome-label cyan">✦ 跨职共鸣桥梁（转职后局部交叉）</div>
+        <div v-if="selectedNode.synergyWith" class="insp-section synergy-box">
+          <strong>跨职共鸣</strong>
           <div>{{ selectedNode.synergyWith.description }}</div>
         </div>
 
-        <div class="tome-block">
-          <div class="tome-label blue">📚 权威教材与工程本质</div>
-          <div class="tome-source">出处：{{ selectedNode.bookSource }}</div>
+        <div class="insp-section">
+          <strong>核心原理</strong>
           <div>{{ selectedNode.cardConcept }}</div>
         </div>
 
-        <div class="tome-block tome-pitfall">
-          <strong>⚠ 常见八股误区：</strong>{{ selectedNode.pitfall }}
+        <div class="insp-section pitfall-box">
+          <strong>常见误区</strong>
+          <div>{{ selectedNode.pitfall }}</div>
         </div>
 
-        <div class="tome-block">
-          <div class="tome-label green">✓ Verifier 试炼通关指标</div>
-          <ul class="tome-list">
+        <div class="insp-section">
+          <strong>通关指标</strong>
+          <ul class="insp-list">
             <li v-for="goal in selectedNode.verifierGoals" :key="goal">{{ goal }}</li>
           </ul>
         </div>
 
-        <pre class="tome-terminal">$ {{ selectedNode.terminalCmd }}<template v-if="previewTermRun[selectedNode.id]">
-{{ selectedNode.terminalOutput }}
-[verifier] 试炼指标通过！</template></pre>
+        <pre class="insp-term">$ {{ selectedNode.terminalCmd }}<template v-if="previewTermRun[selectedNode.id]">
+{{ selectedNode.terminalOutput }}</template></pre>
 
-        <div class="tome-actions">
+        <div class="insp-actions">
           <button
             v-if="selectedNode.sandboxMode === 'showcase' && mappedScenarioId"
             type="button"
-            class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill"
+            class="s3-btn s3-btn-primary"
+            style="width: 100%;"
             @click="launchMappedSandbox"
           >
-            🟢 进入秒开真实沙箱实测 →
+            进入沙箱实测
           </button>
           <button
             v-else-if="selectedNode.sandboxMode === 'dynamic' && selectedNode.dynamicQuery"
             type="button"
-            class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill"
+            class="s3-btn s3-btn-primary"
+            style="width: 100%;"
             @click="launchDynamicSandbox"
           >
-            ⚡ AI 动态铸造实战沙箱 →
+            生成动态沙箱
           </button>
-
           <button
-            v-if="selectedNode.sandboxMode !== 'showcase'"
+            v-else
             type="button"
-            class="s3-btn s3-btn-sm s3-btn-pill"
+            class="s3-btn"
+            style="width: 100%;"
             @click="previewTermRun = { ...previewTermRun, [selectedNode.id]: true }"
           >
-            ▶ 预览验收终端
+            预览验收输出
           </button>
 
           <button
             type="button"
-            class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill"
+            class="s3-btn s3-btn-ghost s3-btn-sm"
+            style="width: 100%;"
             :disabled="selectedState === 'locked'"
             @click="s3.toggleMockRune(selectedNode.id)"
           >
-            {{ s3.mockLitRunes.includes(selectedNode.id) ? '取消演示加点' : '✦ 演示注入 SP 点亮技能' }}
+            {{ s3.mockLitRunes.includes(selectedNode.id) ? '取消演示点亮' : '演示点亮此节点' }}
           </button>
         </div>
       </aside>
     </div>
 
-    <!-- MODE 2: Full Cross-Track Panorama Matrix -->
+    <!-- MODE 2: Panorama Matrix -->
     <div v-else class="panorama-wrap" data-testid="panorama-matrix">
-      <!-- Shared Stage 0 CS Foundation -->
-      <section class="panorama-base-card">
-        <div class="panorama-section-head">
-          <div>
-            <strong>🎓 阶段 0 · 计算机初心者（五大通识底盘 · 共享）</strong>
-          </div>
-          <span class="shared-pill">5 项通识基石 · 支持动态沙箱</span>
+      <section class="s3-glass-card pano-base-card">
+        <div class="pano-head">
+          <strong>计算机通识底盘（五大通识底盘 · 100% 共享）</strong>
+          <span class="apple-pill blue">5 项基础 · 支持动态沙箱</span>
         </div>
-        <div class="panorama-base-grid">
+        <div class="pano-base-grid">
           <button
             v-for="node in BASE_CLASS_RUNES"
             :key="node.id"
             type="button"
-            class="pano-node-card"
+            class="g-node"
             :class="`state-${getPanoramaRuneState(node)}`"
             @click="inspectFromPanorama(node.id)"
           >
-            <div class="pano-node-top">
-              <span class="pano-icon">{{ node.icon }}</span>
-              <span class="pano-id">{{ node.id }}</span>
-              <span class="pano-badge">{{ lvBadgeText(getPanoramaRuneState(node)) }}</span>
+            <div class="g-node-top mono">
+              <span class="g-node-id">
+                <span class="apple-dot" :class="dotClass(getPanoramaRuneState(node))" />
+                {{ node.id }}
+              </span>
+              <span>{{ stateLabel(getPanoramaRuneState(node)) }}</span>
             </div>
-            <div class="pano-title">{{ node.label }}</div>
-            <div class="pano-meta">{{ sandboxModeBadge(node.sandboxMode) }}</div>
+            <div class="g-node-title">{{ node.label }}</div>
           </button>
         </div>
       </section>
 
-      <!-- 3 Divergent Class Tracks Side-by-Side -->
-      <div class="panorama-tracks-grid">
+      <div class="pano-tracks-grid">
         <section
           v-for="job in jobList"
           :key="job.key"
-          class="panorama-track-col"
+          class="s3-glass-card pano-track-col"
           :class="{ active: s3.activeJob === job.key }"
         >
           <header class="pano-track-head">
-            <div class="pano-track-title">
-              <span>{{ job.emblem }}</span>
-              <strong>{{ job.shortName }}</strong>
-              <span class="pano-track-count">{{ job.nodes.length }} 项专精</span>
-            </div>
-            <p class="pano-track-sub">{{ job.awakeningTitle }}</p>
+            <strong>{{ job.shortName }}</strong>
+            <span class="apple-pill">{{ job.nodes.length }} 项</span>
           </header>
 
           <div v-for="stage in PANORAMA_STAGES" :key="stage.col" class="pano-stage-group">
@@ -565,19 +485,15 @@ onBeforeUnmount(() => {
               :key="node.id"
               type="button"
               class="pano-item"
-              :class="[`state-${getPanoramaRuneState(node, job.key)}`, { 'is-synergy': Boolean(node.synergyWith) }]"
+              :class="`state-${getPanoramaRuneState(node, job.key)}`"
               @click="inspectFromPanorama(node.id, job.key)"
             >
-              <div class="pano-item-row">
-                <span class="pano-item-name">{{ node.icon }} [{{ node.id }}] {{ node.label }}</span>
-                <span class="pano-badge">{{ lvBadgeText(getPanoramaRuneState(node, job.key)) }}</span>
-              </div>
-              <div class="pano-item-tags">
-                <span class="pano-tag" :class="`mode-${node.sandboxMode}`">{{ sandboxModeBadge(node.sandboxMode) }}</span>
-                <span v-if="node.synergyWith" class="pano-tag synergy">{{ node.synergyWith.badge }}</span>
-                <span v-if="node.tier === 'boss'" class="pano-tag boss">一觉 BOSS</span>
-                <span v-else-if="node.tier === 'ultimate'" class="pano-tag ultimate">★ 二觉终极</span>
-              </div>
+              <span class="pano-item-left">
+                <span class="apple-dot" :class="dotClass(getPanoramaRuneState(node, job.key))" />
+                <span class="mono pano-item-id">{{ node.id }}</span>
+                <span>{{ node.label }}</span>
+              </span>
+              <span class="pano-item-state">{{ stateLabel(getPanoramaRuneState(node, job.key)) }}</span>
             </button>
           </div>
         </section>
@@ -587,209 +503,113 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.dnf-altar-hud {
-  background: var(--st-hud-bg);
-  color: var(--st-ink);
-  border: 1px solid var(--st-hud-border);
-  border-radius: 22px;
-  padding: 18px 22px;
-  margin-bottom: 18px;
-  box-shadow: var(--st-hud-shadow);
-}
-
-.dnf-top-row {
-  display: grid;
-  grid-template-columns: 1.2fr 1.1fr auto;
-  gap: 18px;
-  align-items: center;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--st-divider);
-}
-
-@media (max-width: 960px) {
-  .dnf-top-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.altar-eyebrow { font-size: 11px; color: var(--st-accent); font-weight: 700; letter-spacing: 0.6px; margin-bottom: 4px; }
-.altar-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.altar-role-title { font-size: 18px; color: var(--st-ink); }
-.altar-honest { font-size: 12px; color: var(--st-ink-soft); margin-top: 5px; line-height: 1.45; }
-
-.hud-rank-pill {
-  display: inline-block;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #161b33;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 800;
-  padding: 3px 11px;
-  border-radius: 999px;
-}
-
-.xp-head { display: flex; justify-content: space-between; font-size: 12px; font-family: var(--mono); color: var(--st-ink); }
-.hud-xp-track {
-  height: 12px;
-  background: var(--st-xp-track-bg);
-  border-radius: 999px;
-  overflow: hidden;
-  margin: 6px 0 5px;
-  border: 1px solid var(--st-border);
-}
-.hud-xp-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #10b981, #06b6d4, #0060e5);
-  transition: width 0.45s ease;
-}
-.xp-tip { font-size: 11px; color: var(--st-muted); }
-.altar-badge-col { display: flex; justify-content: flex-end; }
-
-.view-mode-switch {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--st-switch-bg);
-  border: 1px solid var(--st-border);
-}
-
-.mode-btn {
-  border: none;
-  background: transparent;
-  color: var(--st-ink-soft);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 6px 12px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.mode-btn.active {
-  background: var(--indigo);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 96, 229, 0.3);
-}
-
-.shared-pill {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--emerald-deep);
-  background: var(--emerald-soft);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-
-.job-switcher-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-@media (max-width: 860px) {
-  .job-switcher-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.job-card {
-  text-align: left;
-  background: var(--st-job-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 14px;
-  padding: 11px 14px;
-  color: var(--st-ink);
+.tree-panel {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: transform 0.14s, background 0.15s, border-color 0.15s, box-shadow 0.15s;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.job-card:hover {
-  background: var(--st-job-hover-bg);
-  border-color: var(--indigo);
-  transform: translateY(-1px);
-}
-
-.job-card.active {
-  background: var(--st-job-active-bg);
-  border-color: var(--indigo);
-  box-shadow: 0 4px 16px rgba(0, 96, 229, 0.16);
-  color: var(--st-ink);
-}
-
-.job-emblem {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  font-size: 20px;
-  background: var(--st-job-emblem-bg);
-  border: 1px solid var(--st-border);
-}
-
-.job-card.active .job-emblem {
-  background: var(--indigo);
-  border-color: var(--indigo);
-  color: #fff;
-}
-
-.job-name { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: var(--st-ink); }
-.job-tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--st-badge-bg); color: var(--st-badge-ink); }
-.job-tag.current { background: var(--emerald-soft); color: var(--emerald-deep); }
-.job-sub { font-size: 11.2px; color: var(--st-muted); margin-top: 2px; }
-
-.dnf-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.38fr) 365px;
-  gap: 18px;
-  align-items: start;
-}
-
-@media (max-width: 1120px) {
-  .dnf-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-.dnf-canvas-wrap {
-  background: var(--st-canvas-bg);
-  background-size: auto, 26px 26px, 26px 26px, auto;
-  border: 1px solid var(--st-border);
-  border-radius: 22px;
-  padding: 18px;
-  box-shadow: var(--st-hud-shadow);
-  color: var(--st-ink);
-  overflow-x: auto;
-}
-
-.dnf-canvas-head {
+.tree-bar {
+  padding: 12px 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--st-divider);
+  gap: 14px;
 }
 
-.canvas-title { font-size: 14.5px; color: var(--st-ink); }
-.canvas-hint { font-size: 11.5px; color: var(--st-muted); margin-left: 10px; }
-.canvas-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--st-ink-soft); }
+.tree-bar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
 
-.dnf-tree-stage {
+.xp-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.xp-nums {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.xp-track {
+  width: 140px;
+  height: 6px;
+  border-radius: 980px;
+  background: var(--st-xp-track-bg);
+  overflow: hidden;
+}
+
+.xp-fill {
+  height: 100%;
+  border-radius: 980px;
+  background: var(--indigo);
+  transition: width 0.3s ease;
+}
+
+.xp-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tree-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 14px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .tree-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.graph-card {
+  padding: 16px 18px;
+  overflow-x: auto;
+}
+
+.graph-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.graph-head strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.graph-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.graph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.graph-stage {
   position: relative;
   min-width: 780px;
-  padding: 6px 4px 10px;
+  min-height: 540px;
 }
 
-.dnf-svg-edges {
+.graph-svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -798,335 +618,187 @@ onBeforeUnmount(() => {
   z-index: 1;
 }
 
-.dnf-svg-edges .edge-lit {
-  stroke-dasharray: 9 5;
-  animation: energyFlow 1.2s linear infinite;
-}
-
-.dnf-columns {
+.graph-cols {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 1.05fr 1fr 1fr 1fr 1.02fr;
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
   align-items: center;
+  min-height: 530px;
 }
 
-.dnf-col {
+.g-col {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.g-col-head {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  margin-bottom: 2px;
+}
+
+.g-node {
+  width: 100%;
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1.5px solid var(--st-border);
+  background: var(--st-subcard-bg);
+  color: var(--ink);
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.g-node:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.g-node.state-verified {
+  border-color: var(--st-node-verified-border);
+  background: var(--emerald-soft);
+}
+
+.g-node.state-synergy {
+  border-color: var(--st-node-synergy-border);
+  background: var(--teal-soft);
+}
+
+.g-node.state-mock-lit,
+.g-node.state-guided {
+  border-color: var(--st-node-mock-border);
+  background: var(--indigo-soft);
+}
+
+.g-node.state-locked {
+  opacity: 0.56;
+}
+
+.g-node.selected {
+  opacity: 1;
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 3px var(--indigo-soft);
+}
+
+.g-node-top {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.g-node-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.g-node-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+/* Inspector */
+.insp-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.insp-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.insp-title {
+  margin: 0 0 8px;
+  font-size: 17.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.insp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.insp-section {
+  background: var(--card-tint);
+  border-radius: 11px;
+  padding: 11px 13px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+
+.insp-section strong {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.synergy-box {
+  background: var(--teal-soft);
+}
+
+.synergy-box strong {
+  color: var(--teal);
+}
+
+.pitfall-box {
+  background: var(--amber-soft);
+  color: var(--ink);
+}
+
+.pitfall-box strong {
+  color: var(--amber-deep);
+}
+
+.insp-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.insp-term {
+  margin: 0;
+  background: var(--ide-bg);
+  color: #30d158;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.insp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+/* Panorama */
+.panorama-wrap {
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 
-.dnf-col-base {
-  background: rgba(56, 189, 248, 0.06);
-  border: 1px dashed rgba(56, 189, 248, 0.32);
-  border-radius: 16px;
-  padding: 10px 6px 14px;
-}
-
-.dnf-col-title {
-  font-size: 10.8px;
-  font-family: var(--mono);
-  font-weight: 700;
-  text-align: center;
-  color: var(--st-col-title-color);
-  background: var(--st-col-title-bg);
-  border: 1px solid var(--st-border);
-  padding: 4px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.dnf-col-title.gold {
-  color: var(--st-col-gold-color);
-  border-color: rgba(245, 158, 11, 0.5);
-  background: var(--st-col-gold-bg);
-}
-
-.rune-node {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  width: 126px;
-  text-align: center;
-  background: transparent;
-  border: none;
-  padding: 3px;
-  color: var(--st-ink);
-  cursor: pointer;
-}
-
-.rune-slot {
-  position: relative;
-  width: 58px;
-  height: 58px;
-  border-radius: 15px;
-  background: var(--st-slot-bg);
-  border: 2px solid var(--st-slot-border);
-  display: grid;
-  place-items: center;
-  font-size: 24px;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-}
-
-.rune-node:hover .rune-slot {
-  transform: translateY(-3px) scale(1.04);
-  border-color: var(--indigo);
-}
-
-.rune-node.selected .rune-slot {
-  box-shadow: 0 0 0 3px rgba(0, 96, 229, 0.35), 0 6px 18px rgba(0, 96, 229, 0.28);
-  border-color: var(--indigo);
-}
-
-.rune-node.tier-boss .rune-slot {
-  border-radius: 17px;
-  border-color: #8b5cf6;
-  background: var(--st-slot-boss-bg);
-}
-
-.rune-node.tier-ultimate .rune-slot {
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
-  font-size: 29px;
-  border: 2.5px solid #f59e0b;
-  background: var(--st-slot-ult-bg);
-  animation: ultAura 2.4s ease-in-out infinite;
-}
-
-.rune-node.state-locked .rune-slot {
-  opacity: 0.56;
-  filter: grayscale(0.6);
-  border-style: dashed;
-}
-
-.rune-node.state-unlocked .rune-slot {
-  border-color: var(--indigo);
-  box-shadow: 0 4px 14px rgba(0, 96, 229, 0.18);
-}
-
-.rune-node.state-verified .rune-slot {
-  border-color: #10b981;
-  background: var(--st-slot-verified-bg);
-  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.32);
-}
-
-.rune-node.state-synergy .rune-slot {
-  border-color: #06b6d4;
-  background: var(--st-slot-synergy-bg);
-  box-shadow: 0 4px 18px rgba(6, 182, 212, 0.32);
-}
-
-.rune-node.state-guided .rune-slot {
-  border-color: #f59e0b;
-  box-shadow: 0 4px 18px rgba(245, 158, 11, 0.32);
-}
-
-.rune-node.state-mock-lit .rune-slot {
-  border-color: #6366f1;
-  background: var(--st-slot-mock-bg);
-  box-shadow: 0 4px 18px rgba(99, 102, 241, 0.32);
-}
-
-.rune-lv-badge {
-  position: absolute;
-  bottom: -7px;
-  right: -7px;
-  font-family: var(--mono);
-  font-size: 9px;
-  font-weight: 800;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: var(--st-lv-bg);
-  border: 1px solid var(--st-lv-border);
-  color: var(--st-lv-ink);
-}
-
-.rune-node.state-verified .rune-lv-badge { background: #059669; border-color: #6ee7b7; color: #fff; }
-.rune-node.state-synergy .rune-lv-badge { background: #0891b2; border-color: #67e8f9; color: #fff; }
-.rune-node.state-mock-lit .rune-lv-badge { background: #4f46e5; border-color: #a5b4fc; color: #fff; }
-.rune-node.state-guided .rune-lv-badge { background: #d97706; border-color: #fde68a; color: #fff; }
-
-.rune-tier-tag,
-.rune-synergy-tag {
-  position: absolute;
-  top: -9px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 8.8px;
-  font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 999px;
-  white-space: nowrap;
-  color: #fff;
-}
-
-.rune-tier-tag {
-  background: #7c3aed;
-  border: 1px solid #c4b5fd;
-}
-
-.rune-synergy-tag {
-  background: linear-gradient(90deg, #0891b2, #6366f1);
-  border: 1px solid #67e8f9;
-}
-
-.rune-node.tier-ultimate .rune-tier-tag {
-  background: linear-gradient(90deg, #f59e0b, #ef4444);
-  border-color: #fef08a;
-}
-
-.rune-label { font-size: 11.4px; font-weight: 700; line-height: 1.28; color: var(--st-ink); }
-.rune-node.state-locked .rune-label { color: var(--st-muted); }
-.rune-sp {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--mono);
-  font-size: 9.8px;
-  font-weight: 600;
-  color: var(--st-accent);
-}
-
-.skill-tome-card {
-  background: var(--st-card-bg);
-  color: var(--st-ink);
-  border: 1px solid var(--st-border);
-  border-radius: 22px;
-  padding: 18px;
-  box-shadow: var(--st-hud-shadow);
-}
-
-.tome-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--st-divider);
-}
-
-.tome-slot {
-  width: 54px;
-  height: 54px;
-  font-size: 24px;
-  flex: none;
-  border-color: var(--indigo);
-}
-
-.tome-slot.verified { border-color: #10b981; }
-.tome-slot.synergy { border-color: #06b6d4; }
-.tome-meta { font-size: 11px; font-family: var(--mono); font-weight: 600; color: var(--st-accent); }
-.tome-title { margin: 3px 0 0; font-size: 16.5px; color: var(--st-ink); }
-.tome-pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.tome-mode-pill,
-.tome-synergy-pill {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.tome-mode-pill.mode-showcase { background: var(--emerald-soft); color: var(--emerald-deep); border: 1px solid rgba(16, 185, 129, 0.35); }
-.tome-mode-pill.mode-dynamic { background: var(--indigo-soft); color: var(--indigo-deep); border: 1px solid rgba(0, 96, 229, 0.3); }
-.tome-mode-pill.mode-preview { background: var(--amber-soft); color: var(--st-tome-pitfall-ink); border: 1px solid rgba(245, 158, 11, 0.35); }
-.tome-synergy-pill { background: var(--st-tome-synergy-bg); color: var(--st-tome-synergy-ink); border: 1px solid rgba(6, 182, 212, 0.35); }
-
-.tome-block {
-  background: var(--st-subcard-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 13px;
-  padding: 11px 13px;
-  margin-bottom: 10px;
-  font-size: 12.4px;
-  color: var(--st-ink-soft);
-}
-
-.tome-status {
-  background: var(--st-tome-status-bg);
-  border-color: rgba(0, 96, 229, 0.28);
-  color: var(--st-tome-status-ink);
-  font-weight: 600;
-}
-
-.tome-synergy-box {
-  background: var(--st-tome-synergy-bg);
-  border-color: rgba(6, 182, 212, 0.35);
-  color: var(--st-tome-synergy-ink);
-}
-
-.tome-pitfall {
-  background: var(--st-tome-pitfall-bg);
-  border-color: rgba(245, 158, 11, 0.35);
-  color: var(--st-tome-pitfall-ink);
-}
-
-.tome-label { font-weight: 700; margin-bottom: 4px; }
-.tome-label.blue { color: var(--st-accent); }
-.tome-label.green { color: var(--emerald-deep); }
-.tome-label.cyan { color: var(--st-tome-synergy-ink); }
-.tome-source { color: var(--st-ink-soft); font-size: 12px; margin-bottom: 4px; }
-.tome-list { margin: 0; padding-left: 18px; color: var(--st-ink-soft); }
-
-.tome-terminal {
-  margin: 0 0 12px;
-  background: #0d1126;
-  color: #dbe4ff;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.55;
-  border-radius: 10px;
-  padding: 10px 12px;
-  border: 1px solid #283366;
-  white-space: pre-wrap;
-  overflow-x: auto;
-}
-
-.tome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.rune-node.recommended .rune-slot {
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 0 22px rgba(245, 158, 11, 0.72);
-  border-color: #fbbf24;
-  animation: recommendedPulse 1.8s infinite ease-in-out;
-}
-.rune-recommend-tag {
-  position: absolute;
-  top: -11px;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #fff;
-  font-size: 9.5px;
-  font-weight: 800;
-  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.45);
-}
-
-/* Panorama Comparison View */
-.panorama-wrap {
-  display: grid;
-  gap: 16px;
-}
-
-.panorama-base-card {
-  background: var(--st-card-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 20px;
-  padding: 16px 18px;
-  color: var(--st-ink);
-  box-shadow: var(--st-hud-shadow);
-}
-
-.panorama-section-head {
+.pano-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1135,180 +807,92 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
-.panorama-sub {
-  display: block;
-  font-size: 12px;
-  color: var(--st-accent);
-  margin-top: 3px;
-}
-
-.panorama-base-grid {
+.pano-base-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 
-@media (max-width: 1020px) {
-  .panorama-base-grid {
+@media (max-width: 960px) {
+  .pano-base-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.pano-node-card {
-  text-align: left;
-  background: var(--st-subcard-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 14px;
-  padding: 10px 12px;
-  color: var(--st-ink);
-  cursor: pointer;
-  transition: transform 0.14s, border-color 0.15s, background 0.15s;
-}
-
-.pano-node-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--indigo);
-  background: var(--indigo-soft);
-}
-
-.pano-node-card.state-verified { border-color: #10b981; background: var(--emerald-soft); }
-.pano-node-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.pano-icon { font-size: 17px; }
-.pano-id { font-family: var(--mono); font-size: 11px; color: var(--st-accent); font-weight: 700; }
-.pano-badge {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 9.5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--st-badge-bg);
-  color: var(--st-badge-ink);
-}
-.pano-title { font-size: 12.6px; font-weight: 700; margin-bottom: 4px; color: var(--st-ink); }
-.pano-meta { font-size: 10.5px; color: var(--st-muted); }
-
-.panorama-tracks-grid {
+.pano-tracks-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
-@media (max-width: 1080px) {
-  .panorama-tracks-grid {
+@media (max-width: 960px) {
+  .pano-tracks-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.panorama-track-col {
-  background: var(--st-card-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 20px;
-  padding: 15px;
-  color: var(--st-ink);
-  box-shadow: var(--st-hud-shadow);
+.pano-track-col {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.panorama-track-col.active {
-  border-color: var(--indigo);
-  box-shadow: 0 8px 24px rgba(0, 96, 229, 0.14);
+.pano-track-col.active {
+  box-shadow: 0 0 0 1.5px var(--indigo), var(--shadow-card);
 }
 
 .pano-track-head {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--st-divider);
-}
-
-.pano-track-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  color: var(--st-ink);
-}
-
-.pano-track-count {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--st-muted);
-}
-
-.pano-track-sub {
-  margin: 4px 0 0;
-  font-size: 11.5px;
-  color: var(--st-muted);
+  justify-content: space-between;
 }
 
 .pano-stage-group {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .pano-stage-label {
-  font-family: var(--mono);
   font-size: 11px;
-  font-weight: 700;
-  color: var(--st-accent);
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .pano-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--card-tint);
+  color: var(--ink);
+  font-size: 12px;
   text-align: left;
-  background: var(--st-subcard-bg);
-  border: 1px solid var(--st-border);
-  border-radius: 12px;
-  padding: 9px 10px;
-  color: var(--st-ink);
-  cursor: pointer;
-  transition: border-color 0.14s, background 0.14s;
 }
 
 .pano-item:hover {
   border-color: var(--indigo);
-  background: var(--indigo-soft);
 }
 
-.pano-item.state-verified { border-color: rgba(16, 185, 129, 0.5); background: var(--emerald-soft); }
-.pano-item.state-synergy { border-color: rgba(6, 182, 212, 0.5); background: var(--st-tome-synergy-bg); }
-
-.pano-item-row {
-  display: flex;
+.pano-item-left {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
-.pano-item-name {
-  font-size: 12.2px;
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--st-ink);
+.pano-item-id {
+  font-size: 10.5px;
+  color: var(--muted);
 }
 
-.pano-item-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.pano-tag {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 999px;
-}
-
-.pano-tag.mode-showcase { background: var(--emerald-soft); color: var(--emerald-deep); }
-.pano-tag.mode-dynamic { background: var(--indigo-soft); color: var(--indigo-deep); }
-.pano-tag.mode-preview { background: var(--amber-soft); color: var(--st-tome-pitfall-ink); }
-.pano-tag.synergy { background: var(--st-tome-synergy-bg); color: var(--st-tome-synergy-ink); }
-.pano-tag.boss { background: rgba(124, 58, 237, 0.15); color: var(--violet); }
-.pano-tag.ultimate { background: var(--amber-soft); color: var(--st-tome-pitfall-ink); }
-
-@keyframes recommendedPulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.48), 0 0 18px rgba(245, 158, 11, 0.65); }
-  50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.25), 0 0 28px rgba(245, 158, 11, 0.92); }
+.pano-item-state {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 </style>

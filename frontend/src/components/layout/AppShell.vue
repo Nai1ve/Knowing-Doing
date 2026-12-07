@@ -13,7 +13,11 @@ const isFullBleedS3Page = computed(() => ['overview', 'writing', 'start', 'roadm
   <div class="app-window" aria-label="知行学习系统">
     <AppTopNav v-if="!isAuthPage" />
     <main class="s3-main-shell" :class="{ 'auth-shell': isAuthPage, 'legacy-padded': !isAuthPage && !isFullBleedS3Page }">
-      <RouterView />
+      <RouterView v-slot="{ Component, route: activeRoute }">
+        <Transition name="page-fade" mode="out-in">
+          <component :is="Component" :key="activeRoute.path" />
+        </Transition>
+      </RouterView>
     </main>
   </div>
 </template>
@@ -26,7 +30,7 @@ const isFullBleedS3Page = computed(() => ['overview', 'writing', 'start', 'roadm
 
 .s3-main-shell {
   min-width: 0;
-  min-height: calc(100dvh - 60px);
+  min-height: calc(100dvh - 52px);
 }
 
 .auth-shell {
@@ -37,6 +41,21 @@ const isFullBleedS3Page = computed(() => ['overview', 'writing', 'start', 'roadm
   max-width: 1320px;
   margin: 0 auto;
   padding: 24px 28px 48px;
+}
+
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(5px);
+}
+
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-3px);
 }
 
 @media (max-width: 720px) {

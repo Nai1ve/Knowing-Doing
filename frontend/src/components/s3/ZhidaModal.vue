@@ -134,19 +134,19 @@ defineExpose({ open, close, askZhida })
     <div class="zhida-head">
       <div class="zhida-head-left">
         <span class="zhida-badge" aria-hidden="true">知</span>
-        <h3 id="zhida-modal-title">知乎直答 · 原理查证</h3>
+        <h3 id="zhida-modal-title">知乎直答</h3>
       </div>
-      <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="close">收起 ✕</button>
+      <button type="button" class="s3-btn s3-btn-ghost s3-btn-sm" @click="close">关闭</button>
     </div>
 
-    <form class="zhida-search-row" @submit.prevent="submitCustom">
+    <form class="apple-input-bar zhida-search-row" @submit.prevent="submitCustom">
       <input
         v-model="customInput"
         type="text"
-        placeholder="输入你想查证的工程原理（如：缓存击穿 vs 雪崩、逻辑过期、分布式锁）…"
+        placeholder="输入你想查证的工程原理…"
       />
-      <button type="submit" class="s3-btn s3-btn-sm zhida-submit" :disabled="streaming || !customInput.trim()">
-        {{ streaming ? '检索中…' : '直答检索' }}
+      <button type="submit" class="s3-btn s3-btn-primary s3-btn-sm" :disabled="streaming || !customInput.trim()">
+        {{ streaming ? '检索中…' : '发送' }}
       </button>
     </form>
 

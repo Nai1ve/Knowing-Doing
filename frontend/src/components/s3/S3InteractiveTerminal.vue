@@ -6,9 +6,8 @@ const props = defineProps<{
   defaultCommand?: string
 }>()
 
-const expanded = ref(false)
 const status = ref<'idle' | 'connecting' | 'connected' | 'closed'>('idle')
-const statusReason = ref<string>('当前使用预构建极速沙箱（<150ms），后续部署高配主机可无缝启用 Docker 容器 PTY 终端')
+const statusReason = ref<string>('支持连接容器 PTY 终端执行自定义命令')
 function stripAnsi(text: string): string {
   return text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
 }
@@ -39,9 +38,8 @@ function scrollOutput() {
 function connect() {
   if (!props.workspaceRunId || typeof window === 'undefined') return
   disconnect()
-  expanded.value = true
   status.value = 'connecting'
-  statusReason.value = '正在建立 WebSocket 容器终端会话…'
+  statusReason.value = '正在建立终端会话…'
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const url = `${protocol}//${window.location.host}/api/product/workspaces/${encodeURIComponent(props.workspaceRunId)}/terminal`
   try {
@@ -63,10 +61,10 @@ function connect() {
         if (msg.type === 'status') {
           if (msg.status === 'connected') {
             status.value = 'connected'
-            statusReason.value = '已连接 Docker 容器 PTY · 所有终端命令将自动采集为学习证据'
+            statusReason.value = '终端已连接'
           } else {
             status.value = 'closed'
-            statusReason.value = msg.reason || '容器交互终端已关闭（本地子进程降级模式启动 Docker Runner 后可用）'
+            statusReason.value = msg.reason || '当前使用极速子进程沙箱，请直接点击上方「运行验证」'
           }
         } else if (msg.type === 'output' && typeof msg.data === 'string') {
           outputLog.value += stripAnsi(msg.data)
@@ -84,12 +82,12 @@ function connect() {
     }
     ws.onerror = () => {
       status.value = 'closed'
-      statusReason.value = '容器终端连接失败（当前如未启动 Docker workspace-runner，可直接用上方「运行实测验证」按钮）'
+      statusReason.value = '容器终端暂不可用，请直接使用「运行验证」'
     }
     ws.onclose = () => {
       if (status.value !== 'closed') {
         status.value = 'closed'
-        statusReason.value = '容器交互终端已断开'
+        statusReason.value = '终端已断开'
       }
     }
   } catch {
@@ -119,64 +117,64 @@ onBeforeUnmount(() => disconnect())
 </script>
 
 <template>
-  <section v-if="workspaceRunId" class="s3-glass-card terminal-card">
+  <section v-if="workspaceRunId" class="terminal-wrap">
     <div class="term-head">
       <div class="term-title-wrap">
-        <span class="term-badge" :class="status">{{ status === 'connected' ? 'Docker PTY 已连接' : '极速预构建沙箱 · 可扩展 Docker' }}</span>
+        <span class="apple-pill" :class="status === 'connected' ? 'green' : 'blue'">
+          <span class="apple-dot" :class="status === 'connected' ? 'green' : 'blue'" />
+          {{ status === 'connected' ? '终端已连接' : '交互终端' }}
+        </span>
         <span class="term-reason">{{ statusReason }}</span>
       </div>
       <div class="term-actions">
         <button
           v-if="status !== 'connected'"
           type="button"
-          class="s3-btn s3-btn-sm s3-btn-pill"
+          class="s3-btn s3-btn-sm"
           @click="connect"
         >
-          💻 连接容器交互终端
+          连接终端
         </button>
         <button
           v-else
           type="button"
-          class="s3-btn s3-btn-sm s3-btn-pill"
+          class="s3-btn s3-btn-sm"
           @click="disconnect"
         >
-          断开终端
-        </button>
-        <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="expanded = !expanded">
-          {{ expanded ? '收起' : '展开' }}
+          断开
         </button>
       </div>
     </div>
 
-    <div v-if="expanded" class="term-body">
-      <pre ref="outputRef" class="term-output">{{ outputLog || '$ 等待容器 PTY 输出…（支持 ls / pytest -q / bash check.sh 等命令）' }}</pre>
+    <div class="term-body">
+      <pre ref="outputRef" class="term-output">{{ outputLog || `$ ${defaultCommand || 'pytest -q'}\n等待连接或点击上方「运行验证」…` }}</pre>
 
       <div v-if="recordedCommands.length" class="recorded-bar">
-        <span class="rec-label">已采集终端证据：</span>
+        <span class="rec-label">已记录命令：</span>
         <span
           v-for="(item, i) in recordedCommands"
           :key="i"
-          class="rec-pill"
-          :class="item.exitCode === 0 ? 'ok' : 'err'"
+          class="apple-pill mono"
+          :class="item.exitCode === 0 ? 'green' : 'red'"
         >
           {{ item.command }} ({{ item.exitCode }})
         </span>
       </div>
 
-      <form class="term-input-row" @submit.prevent="sendCommand()">
+      <form class="apple-input-bar" @submit.prevent="sendCommand()">
         <input
           v-model="commandInput"
           type="text"
           :disabled="status !== 'connected'"
-          :placeholder="defaultCommand ? `输入容器命令（如 ls 或 ${defaultCommand}）…` : '输入容器命令…'"
+          :placeholder="defaultCommand ? `输入命令（如 ls 或 ${defaultCommand}）…` : '输入命令…'"
         />
         <button
           type="button"
-          class="s3-btn s3-btn-sm"
+          class="s3-btn s3-btn-ghost s3-btn-sm"
           :disabled="status !== 'connected'"
           @click="sendCommand(defaultCommand || 'pytest -q')"
         >
-          快捷运行 {{ defaultCommand || 'pytest -q' }}
+          运行 {{ defaultCommand || 'pytest -q' }}
         </button>
         <button type="submit" class="s3-btn s3-btn-primary s3-btn-sm" :disabled="status !== 'connected' || !commandInput.trim()">
           发送
@@ -187,8 +185,10 @@ onBeforeUnmount(() => disconnect())
 </template>
 
 <style scoped>
-.terminal-card {
-  padding: 13px 16px;
+.terminal-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .term-head {
@@ -196,30 +196,14 @@ onBeforeUnmount(() => disconnect())
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .term-title-wrap {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
-}
-
-.term-badge {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--indigo-soft);
-  color: var(--indigo-deep);
-}
-
-.term-badge.connected {
-  background: var(--emerald-soft);
-  color: var(--emerald-deep);
 }
 
 .term-reason {
@@ -233,20 +217,22 @@ onBeforeUnmount(() => disconnect())
 }
 
 .term-body {
-  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .term-output {
-  margin: 0 0 8px;
-  background: #0d1126;
-  color: #dbe4ff;
+  margin: 0;
+  background: var(--ide-bg);
+  color: #d1d5db;
   font-family: var(--mono);
   font-size: 11.5px;
-  line-height: 1.5;
+  line-height: 1.55;
   padding: 10px 12px;
   border-radius: 10px;
-  min-height: 120px;
-  max-height: 220px;
+  min-height: 86px;
+  max-height: 150px;
   overflow-y: auto;
   white-space: pre-wrap;
 }
@@ -256,33 +242,10 @@ onBeforeUnmount(() => disconnect())
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 8px;
   font-size: 11.5px;
 }
 
-.rec-label { color: var(--muted); }
-.rec-pill {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-.rec-pill.ok { background: var(--emerald-soft); color: var(--emerald-deep); }
-.rec-pill.err { background: var(--coral-soft); color: var(--coral); }
-
-.term-input-row {
-  display: flex;
-  gap: 7px;
-}
-
-.term-input-row input {
-  flex: 1;
-  padding: 7px 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  font-family: var(--mono);
-  font-size: 12px;
-  background: var(--card-tint);
-  color: var(--ink);
+.rec-label {
+  color: var(--muted);
 }
 </style>

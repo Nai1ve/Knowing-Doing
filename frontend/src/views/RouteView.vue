@@ -121,7 +121,7 @@ async function loadKnowledge(refresh = false) {
 
     <details v-if="current?.roadmap && selected" class="s3-glass-card custom-roadmap-details">
       <summary class="custom-roadmap-summary">
-        <span>🗺 展开我的 AI 定制路线图（{{ current.roadmap.goal }} · {{ current.roadmap.progress.completed }}/{{ current.roadmap.progress.total }} 已完成）</span>
+        <span>展开我的 AI 定制路线图（{{ current.roadmap.goal }} · {{ current.roadmap.progress.completed }}/{{ current.roadmap.progress.total }} 已完成）</span>
         <span class="mono-caret">▾</span>
       </summary>
       <div class="custom-roadmap-body">

@@ -27,7 +27,7 @@ const route = useRoute()
 const router = useRouter()
 const s3 = useS3JourneyStore()
 
-const broadcastText = ref('[Writing Agent 待命] 请在左侧勾选需要写入的实测证据（Diff / 终端命令 / 感悟 / 权威书卡），点击流式生成知乎复盘…')
+const statusMessage = ref('')
 const blocks = ref<S3ArticleBlock[]>([])
 const streamingMarkdown = ref('')
 const generating = ref(false)
@@ -41,9 +41,9 @@ const articleStyle = ref<S3WritingArticleStyle>('incident_postmortem')
 let streamController: AbortController | null = null
 
 const ARTICLE_STYLES: Array<{ key: S3WritingArticleStyle; label: string; hint: string }> = [
-  { key: 'incident_postmortem', label: '🔥 线上故障复盘体', hint: '事故现场→压测数据→根因→代码Diff' },
-  { key: 'principle_deepdive', label: '🔬 源码硬核深潜体', hint: '底层机制→边界陷阱→工业级权衡' },
-  { key: 'interview_counter', label: '🎯 面试反杀破局体', hint: '跳出背八股→用实测数据反杀面试官' },
+  { key: 'incident_postmortem', label: '故障复盘', hint: '事故现场→压测数据→根因→代码Diff' },
+  { key: 'principle_deepdive', label: '源码深潜', hint: '底层机制→边界陷阱→工程权衡' },
+  { key: 'interview_counter', label: '面试破局', hint: '跳出八股→用实测数据作答' },
 ]
 
 const activeRunId = computed(
@@ -52,13 +52,13 @@ const activeRunId = computed(
 
 const activeScenarioTitle = computed(() => {
   const latestRun = s3.runs[s3.runs.length - 1]
-  return latestRun?.scenarioTitle ?? '高并发缓存击穿防御（Singleflight）'
+  return latestRun?.scenarioTitle ?? '热点缓存并发击穿防御（Singleflight）'
 })
 
-const honestyNote = computed(() => {
-  if (s3.honestyStatus === 'independent_verified') return '独立验证完成 (independent_verified)'
-  if (s3.honestyStatus === 'guided_completed') return '引导完成 (guided_completed)'
-  return s3.runs.length ? '仅复现故障，尚未通关' : '待实验完成后写入'
+const honestyLabel = computed(() => {
+  if (s3.honestyStatus === 'independent_verified') return '独立验证通过'
+  if (s3.honestyStatus === 'guided_completed') return '引导完成'
+  return s3.runs.length ? '尚未通关' : '待验证'
 })
 
 const latestDiff = computed(() => {
@@ -89,9 +89,7 @@ const zhidaNotes = computed(() => {
 interface EvidenceChecklistItem {
   id: string
   group: 'diff' | 'terminal' | 'shift' | 'reflection' | 'zhida' | 'book'
-  badge: string
   label: string
-  detail: string
   targetId: string
 }
 
@@ -101,19 +99,15 @@ const checklistItems = computed<EvidenceChecklistItem[]>(() => {
     items.push({
       id: d.id,
       group: 'diff',
-      badge: '代码 Diff',
-      label: `${d.path} (+${d.linesAdded}/-${d.linesRemoved})`,
-      detail: d.diff.slice(0, 120),
+      label: `代码改动 +${d.linesAdded}/-${d.linesRemoved}`,
       targetId: 'ev-card-diff',
     })
   }
-  for (const cmd of terminalCommands.value.slice(-4)) {
+  for (const cmd of terminalCommands.value.slice(-3)) {
     items.push({
       id: cmd.id,
       group: 'terminal',
-      badge: '终端命令',
-      label: `$ ${cmd.command} (exit=${cmd.exitCode})`,
-      detail: cmd.outputTail.slice(0, 100),
+      label: `${cmd.command} (${cmd.exitCode === 0 ? '通过' : '失败'})`,
       targetId: 'ev-card-terminal',
     })
   }
@@ -121,9 +115,7 @@ const checklistItems = computed<EvidenceChecklistItem[]>(() => {
     items.push({
       id: shift.id,
       group: 'shift',
-      badge: '认知转折',
-      label: shift.content.slice(0, 48),
-      detail: shift.content,
+      label: shift.content.slice(0, 26),
       targetId: 'ev-card-shift',
     })
   }
@@ -131,9 +123,7 @@ const checklistItems = computed<EvidenceChecklistItem[]>(() => {
     items.push({
       id: r.id,
       group: 'reflection',
-      badge: '破局感悟',
-      label: r.content.slice(0, 48),
-      detail: r.content,
+      label: `破局感悟 · ${r.content.slice(0, 18)}`,
       targetId: 'ev-card-reflection',
     })
   }
@@ -141,9 +131,7 @@ const checklistItems = computed<EvidenceChecklistItem[]>(() => {
     items.push({
       id: zn.id,
       group: 'zhida',
-      badge: '直答笔记',
-      label: zn.question.slice(0, 42),
-      detail: zn.answer.slice(0, 110),
+      label: `直答笔记 · ${zn.question.slice(0, 18)}`,
       targetId: 'ev-card-zhida',
     })
   }
@@ -151,9 +139,7 @@ const checklistItems = computed<EvidenceChecklistItem[]>(() => {
     items.push({
       id: c.id,
       group: 'book',
-      badge: '权威书卡',
-      label: `《${c.bookTitle}》· ${c.title}`,
-      detail: c.summary.slice(0, 100),
+      label: `《${c.bookTitle}》`,
       targetId: 'ev-card-books',
     })
   }
@@ -209,27 +195,25 @@ function parseMarkdownToBlocks(markdown: string): S3ArticleBlock[] {
 function buildFallbackBlocks(): S3ArticleBlock[] {
   const failRun = s3.runs.find((r) => !r.passedAll) ?? s3.runs[0]
   const passRun = [...s3.runs].reverse().find((r) => r.passedAll)
-  const fRef = failRun ? `[${failRun.runNumber}]` : '[1]'
-  const pRef = passRun ? `[${passRun.runNumber}]` : fRef
   const failStats = failRun
     ? `实测 ${failRun.metricBeforeLabel} 为 ${failRun.metricAfterValue}（延迟 ${failRun.latencyAfter}）`
-    : '在高并发/边界窗口期触发典型线上故障'
+    : '在高并发窗口期暴露典型穿透故障'
   const passStats = passRun
     ? `实测将 ${passRun.metricBeforeLabel} 收敛至 ${passRun.metricAfterValue}（延迟 ${passRun.latencyAfter}）`
     : '完成了核心代码修复与边界保护'
   const title = activeScenarioTitle.value
   const diffNote = latestDiff.value
-    ? `在 \`${latestDiff.value.path}\` 中完成了 +${latestDiff.value.linesAdded}/-${latestDiff.value.linesRemoved} 行核心修复 [diff]。`
+    ? `在 \`${latestDiff.value.path}\` 中完成了 +${latestDiff.value.linesAdded}/-${latestDiff.value.linesRemoved} 行核心修复。`
     : ''
   const refNote = allReflections.value.length
-    ? `本次实操最深的体感：「${allReflections.value[allReflections.value.length - 1].content}」 [感悟]。`
+    ? `本次实操体会：「${allReflections.value[allReflections.value.length - 1].content}」。`
     : ''
 
   return [
     {
       id: 'blk-1',
-      heading: `1. 为什么背过八股，还是踩了「${title}」的坑？`,
-      body: `在真实沙箱复现中，常规写法直接暴露出脆弱边界：${failStats} ${fRef}。`,
+      heading: `1. ${title}的故障根因`,
+      body: `在真实沙箱复现中，常规写法直接暴露出异步窗口期边界问题：${failStats}。`,
       rewritten: '',
       rewriteModeLabel: '',
       showRewrite: false,
@@ -237,8 +221,8 @@ function buildFallbackBlocks(): S3ArticleBlock[] {
     },
     {
       id: 'blk-2',
-      heading: '2. 核心代码修复与实测验证对比',
-      body: `结合知乎社区一线实践共识 [zhihu]，${diffNote} 重跑真实沙箱后${passStats} ${pRef}。`,
+      heading: '2. 核心修复与压测对比',
+      body: `${diffNote} 重跑真实沙箱后${passStats}。`,
       rewritten: '',
       rewriteModeLabel: '',
       showRewrite: false,
@@ -246,8 +230,8 @@ function buildFallbackBlocks(): S3ArticleBlock[] {
     },
     {
       id: 'blk-3',
-      heading: '3. 工程边界复盘与能力沉淀',
-      body: `八股的本质是线上故障沉淀出的最优工程设计。${refNote} 本次实测证据已自动归档并同步点亮职业觉醒技能树。`,
+      heading: '3. 工程边界复盘',
+      body: `${refNote || '通过沙箱实测验证了并发合并与异常恢复边界。'}相关记录已归档至技能树。`,
       rewritten: '',
       rewriteModeLabel: '',
       showRewrite: false,
@@ -279,13 +263,12 @@ async function generateReviewArticle() {
     .join('；')
 
   if (!activeRunId.value) {
-    broadcastText.value = '✓ 已基于本地实测证据生成结构化复盘文稿。'
     blocks.value = buildFallbackBlocks()
     generating.value = false
     return
   }
 
-  broadcastText.value = `[Writing Agent] 正在基于已勾选的 ${selectedEvidenceIds.value.length} 项实测证据流式撰写知乎复盘…`
+  statusMessage.value = '正在撰写复盘…'
   try {
     const fullMd = await streamS3WritingReview(
       activeRunId.value,
@@ -300,7 +283,7 @@ async function generateReviewArticle() {
       },
       (ev) => {
         if (ev.event === 'phase' && typeof ev.payload.label === 'string') {
-          broadcastText.value = `[Writing Agent] ${ev.payload.label}…`
+          statusMessage.value = ev.payload.label
         } else if (ev.event === 'delta' && typeof ev.payload.text === 'string') {
           streamingMarkdown.value += ev.payload.text
           const liveBlocks = parseMarkdownToBlocks(streamingMarkdown.value)
@@ -309,7 +292,7 @@ async function generateReviewArticle() {
           const md = typeof ev.payload.markdown === 'string' ? ev.payload.markdown : streamingMarkdown.value
           const parsed = parseMarkdownToBlocks(md)
           blocks.value = parsed.length ? parsed : buildFallbackBlocks()
-          broadcastText.value = `✓ [Writing Agent 完成] 已融合勾选的真实代码 Diff、${allReflections.value.length} 条破局感悟与权威书籍知识卡！`
+          statusMessage.value = ''
         }
       },
       streamController.signal,
@@ -319,18 +302,19 @@ async function generateReviewArticle() {
     }
   } catch {
     blocks.value = buildFallbackBlocks()
-    broadcastText.value = '✓ 已基于真实实测记录生成结构化复盘文稿（流式模型暂不可用，已自动兜底）。'
+    statusMessage.value = ''
   } finally {
     generating.value = false
+    statusMessage.value = ''
   }
 }
 
 const REWRITE_LABELS: Record<S3WritingRewriteMode, string> = {
-  deepen_principle: '📚 补底层原理',
-  add_evidence: '📊 塞实测数据',
-  concise: '✂️ 精简干货',
-  humanize: '✨ 去 AI 味',
-  block: '✦ 局部优化',
+  deepen_principle: '补原理建议',
+  add_evidence: '补数据建议',
+  concise: '精简建议',
+  humanize: '润色建议',
+  block: '改写建议',
 }
 
 async function requestBlockRewrite(blk: S3ArticleBlock, mode: S3WritingRewriteMode) {
@@ -358,7 +342,7 @@ async function requestBlockRewrite(blk: S3ArticleBlock, mode: S3WritingRewriteMo
 async function humanizeAll() {
   if (!blocks.value.length || humanizing.value) return
   humanizing.value = true
-  broadcastText.value = '[Writing Agent] 正在调用 DeepSeek 执行全篇去 AI 味工程化润色…'
+  statusMessage.value = '正在全篇润色…'
   try {
     for (const blk of blocks.value) {
       if (activeRunId.value) {
@@ -367,9 +351,9 @@ async function humanizeAll() {
       }
       blk.showRewrite = false
     }
-    broadcastText.value = '✓ 已完成全篇去 AI 味润色，完整保留所有 [1] / [diff] / [感悟] / [zhihu] 真实证据锚点。'
   } finally {
     humanizing.value = false
+    statusMessage.value = ''
   }
 }
 
@@ -395,14 +379,14 @@ const cleanZhihuMarkdown = computed(() => {
     .map((b) => `## ${b.heading}\n\n${stripInternalMarkers(b.body)}`)
     .join('\n\n')
 
-  const appendix: string[] = ['---', '### 附：沙箱实测环境与关键改动复现']
+  const appendix: string[] = ['---', '### 附：实测环境与关键改动']
   appendix.push(`- **实测场景**：${activeScenarioTitle.value}`)
-  appendix.push(`- **验证诚实度**：${honestyNote.value}`)
+  appendix.push(`- **验证方式**：${honestyLabel.value}`)
   if (s3.runs.length) {
     const last = s3.runs[s3.runs.length - 1]
     appendix.push(`- **验证结果**：${last.metricBeforeLabel} → ${last.metricAfterValue}（延迟 ${last.latencyAfter}）`)
     if (last.zhihuSourceUrl) {
-      appendix.push(`- **参考知乎原帖**：[${last.zhihuSourceTitle}](${last.zhihuSourceUrl})`)
+      appendix.push(`- **参考原帖**：[${last.zhihuSourceTitle}](${last.zhihuSourceUrl})`)
     }
   }
   if (latestDiff.value) {
@@ -440,19 +424,15 @@ async function copyZhihuMarkdown() {
     } else {
       await navigator.clipboard.writeText(plainText)
     }
-    copyFeedback.value = '✓ 已复制成品富文本（无 #*- 符号）'
-    setTimeout(() => {
-      copyFeedback.value = null
-    }, 2200)
+    copyFeedback.value = '已复制'
+    setTimeout(() => { copyFeedback.value = null }, 2200)
   } catch {
     try {
       await navigator.clipboard.writeText(plainText)
-      copyFeedback.value = '✓ 已复制纯净正文'
-      setTimeout(() => {
-        copyFeedback.value = null
-      }, 2200)
+      copyFeedback.value = '已复制'
+      setTimeout(() => { copyFeedback.value = null }, 2200)
     } catch {
-      copyFeedback.value = '请手动复制正文'
+      copyFeedback.value = '请手动复制'
     }
   }
 }
@@ -468,49 +448,10 @@ function downloadMarkdownFile() {
   URL.revokeObjectURL(url)
 }
 
-function splitBodySegments(text: string): Array<{ kind: 'text' | 'code'; lang?: string; content: string }> {
-  const segments: Array<{ kind: 'text' | 'code'; lang?: string; content: string }> = []
-  const re = /```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g
-  let last = 0
-  let m: RegExpExecArray | null
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) {
-      const prose = text.slice(last, m.index).trim()
-      if (prose) segments.push({ kind: 'text', content: prose })
-    }
-    segments.push({ kind: 'code', lang: m[1] || 'code', content: m[2].replace(/\n$/, '') })
-    last = m.index + m[0].length
-  }
-  if (last < text.length) {
-    const rest = text.slice(last).trim()
-    if (rest) segments.push({ kind: 'text', content: rest })
-  }
-  return segments.length ? segments : [{ kind: 'text', content: text }]
-}
-
-function renderTokens(text: string): Array<{ type: 'text' | 'cite'; value: string; target?: string }> {
-  const parts: Array<{ type: 'text' | 'cite'; value: string; target?: string }> = []
-  const regex = /(\[\d+\]|\[diff\]|\[感悟\]|\[zhihu\])/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) parts.push({ type: 'text', value: text.slice(lastIndex, match.index) })
-    const token = match[0]
-    if (token === '[zhihu]') parts.push({ type: 'cite', value: '[知乎源]', target: 'ev-card-zhihu' })
-    else if (token === '[diff]') parts.push({ type: 'cite', value: '[代码Diff]', target: 'ev-card-diff' })
-    else if (token === '[感悟]') parts.push({ type: 'cite', value: '[破局感悟]', target: 'ev-card-reflection' })
-    else parts.push({ type: 'cite', value: token, target: `ev-card-${token.slice(1, -1)}` })
-    lastIndex = match.index + token.length
-  }
-  if (lastIndex < text.length) parts.push({ type: 'text', value: text.slice(lastIndex) })
-  return parts
-}
-
 onMounted(async () => {
   await loadJourneyArtifacts()
   if (s3.runs.length && !blocks.value.length) {
     blocks.value = buildFallbackBlocks()
-    broadcastText.value = `✓ 已收集 ${s3.runs.length} 条压测记录${latestDiff.value ? ' + 真实代码 Diff' : ''}${allReflections.value.length ? ` + ${allReflections.value.length} 条破局感悟` : ''}；可在左侧勾选证据后点击「流式生成实测复盘文章」。`
   }
 })
 
@@ -518,356 +459,470 @@ onBeforeUnmount(() => streamController?.abort())
 </script>
 
 <template>
-  <div id="writing-title" class="s3-main-wrap">
-    <div class="s3-section-banner">
-      <div>
-        <strong class="banner-title">✍ 实测技术复盘工作台</strong>
+  <div id="writing-title" class="studio-wrap">
+    <div class="studio-bar">
+      <div class="studio-bar-left">
+        <h1>实测复盘</h1>
+        <div class="apple-seg" role="tablist" aria-label="文风选择">
+          <button
+            v-for="st in ARTICLE_STYLES"
+            :key="st.key"
+            type="button"
+            class="apple-seg-item"
+            :class="{ active: articleStyle === st.key }"
+            :title="st.hint"
+            @click="articleStyle = st.key"
+          >
+            {{ st.label }}
+          </button>
+        </div>
+        <span v-if="statusMessage" class="apple-pill blue">{{ statusMessage }}</span>
       </div>
-      <div class="banner-actions">
-        <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" :disabled="generating" @click="generateReviewArticle">
-          {{ generating ? '⏳ 流式撰写中…' : '✍ 流式生成实测复盘' }}
+
+      <div class="studio-bar-right">
+        <div class="apple-seg" role="tablist" aria-label="编辑模式">
+          <button type="button" class="apple-seg-item" :class="{ active: !cleanPreviewMode }" @click="cleanPreviewMode = false">
+            分块精修
+          </button>
+          <button
+            type="button"
+            class="apple-seg-item"
+            :class="{ active: cleanPreviewMode }"
+            :disabled="!blocks.length"
+            @click="cleanPreviewMode = true"
+          >
+            成品预览
+          </button>
+        </div>
+        <button type="button" class="s3-btn s3-btn-sm" :disabled="generating" @click="generateReviewArticle">
+          {{ generating ? '生成中…' : blocks.length ? '重新生成' : '生成复盘' }}
         </button>
-        <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" :disabled="!blocks.length || humanizing" @click="humanizeAll">
-          {{ humanizing ? '润色中…' : '✨ 全篇去 AI 味' }}
+        <button type="button" class="s3-btn s3-btn-sm" :disabled="!blocks.length || humanizing" @click="humanizeAll">
+          {{ humanizing ? '润色中…' : '全篇润色' }}
         </button>
-        <button
-          type="button"
-          class="s3-btn s3-btn-sm s3-btn-pill"
-          :class="{ 's3-btn-zhihu': cleanPreviewMode }"
-          :disabled="!blocks.length"
-          @click="cleanPreviewMode = !cleanPreviewMode"
-        >
-          {{ cleanPreviewMode ? '← 返回分块精修' : '👁 成品排版预览' }}
+        <button type="button" class="s3-btn s3-btn-sm" :disabled="!blocks.length" @click="downloadMarkdownFile">
+          导出 .md
         </button>
-        <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" :disabled="!blocks.length" @click="copyZhihuMarkdown">
-          {{ copyFeedback || '📋 复制成品文稿' }}
-        </button>
-        <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" :disabled="!blocks.length" @click="downloadMarkdownFile">
-          ⬇ 导出 .md
+        <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" :disabled="!blocks.length" @click="copyZhihuMarkdown">
+          {{ copyFeedback || '复制文稿' }}
         </button>
       </div>
     </div>
 
-    <div class="style-picker-bar">
-      <span class="style-picker-label">知乎专栏文风：</span>
-      <button
-        v-for="st in ARTICLE_STYLES"
-        :key="st.key"
-        type="button"
-        class="s3-preset-chip"
-        :class="{ active: articleStyle === st.key }"
-        :title="st.hint"
-        @click="articleStyle = st.key"
-      >
-        {{ st.label }}
-      </button>
-    </div>
-
-    <div class="tool-broadcast">{{ broadcastText }}</div>
-
-    <div class="writing-grid">
-      <!-- Left: Interactive Evidence Checklist + Outline -->
-      <aside class="s3-glass-card">
-        <div class="drawer-head">
-          <h3 class="panel-title">可勾选实测证据包</h3>
-          <span class="mono-count">{{ selectedEvidenceIds.length }}/{{ checklistItems.length }}</span>
+    <div class="studio-grid">
+      <!-- Left: Evidence Checklist + Outline + Honesty -->
+      <aside class="s3-glass-card side-card">
+        <div class="side-head">
+          <span class="side-label">实测素材</span>
+          <span class="mono side-count">{{ selectedEvidenceIds.length }}/{{ checklistItems.length }}</span>
         </div>
 
         <div v-if="checklistItems.length" class="checklist-wrap">
-          <label v-for="item in checklistItems" :key="item.id" class="check-row">
+          <label v-for="item in checklistItems" :key="item.id" class="ev-toggle">
             <input type="checkbox" :checked="selectedEvidenceIds.includes(item.id)" @change="toggleEvidence(item.id)" />
-            <div class="check-body" @click.prevent="focusEvidence(item.targetId)">
-              <span class="check-badge">{{ item.badge }}</span>
-              <span class="check-label">{{ item.label }}</span>
-            </div>
+            <span class="ev-label" @click.prevent="focusEvidence(item.targetId)">{{ item.label }}</span>
           </label>
         </div>
-        <p v-else class="muted-note">在第一幕完成编辑、运行或提问后，证据会自动出现在此处供勾选。</p>
+        <p v-else class="muted-note">在「真问题实测」运行验证后，素材会自动同步到此处。</p>
 
-        <hr class="divider" />
-        <h3 class="panel-title">文章大纲目录</h3>
+        <div class="side-divider" />
+        <div class="side-label">目录</div>
         <div v-if="blocks.length" class="toc-list">
           <a v-for="b in blocks" :key="b.id" :href="`#${b.id}`" class="toc-link">{{ b.heading }}</a>
         </div>
-        <p v-else class="muted-note">生成复盘文章后自动呈现可跳转目录。</p>
-        <hr class="divider" />
-        <div class="honesty-box">
-          <strong>知乎回流诚实度：</strong>
-          <div class="honesty-val">{{ honestyNote }}</div>
+        <p v-else class="muted-note">生成文稿后自动显示目录。</p>
+
+        <div class="honesty-row">
+          <span class="apple-pill" :class="s3.honestyStatus === 'independent_verified' ? 'green' : 'amber'">
+            <span class="apple-dot" :class="s3.honestyStatus === 'independent_verified' ? 'green' : 'amber'" />
+            {{ honestyLabel }}
+          </span>
         </div>
       </aside>
 
-      <!-- Center: Structured Blocks OR Clean Zhihu Preview -->
-      <section class="s3-glass-card">
+      <!-- Center: Paper Canvas -->
+      <article class="s3-glass-card paper-card">
         <template v-if="cleanPreviewMode && blocks.length">
-          <div class="drawer-head">
-            <h3 class="panel-title">👁 成品排版预览</h3>
-            <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" @click="copyZhihuMarkdown">
-              {{ copyFeedback || '📋 复制成品文稿发知乎' }}
-            </button>
-          </div>
-          <div class="clean-article-preview">
+          <div class="clean-preview">
             <MarkdownContent :content="cleanZhihuMarkdown" />
           </div>
         </template>
 
         <template v-else>
-          <h3 class="panel-title">正文画布</h3>
           <div v-if="!blocks.length" class="empty-writing">
-            <p>请先在第一幕跑至少一次沙箱实测，再点击上方「流式生成实测复盘」。</p>
-            <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="router.push({ name: 'overview' })">
-              前往第一幕运行压测 →
+            <p>先在「真问题实测」运行一次沙箱验证，再点击右上角「生成复盘」。</p>
+            <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" @click="router.push({ name: 'overview' })">
+              前往真问题实测 →
             </button>
           </div>
 
-          <article v-for="blk in blocks" :key="blk.id" :id="blk.id" class="doc-block">
-            <div class="doc-block-head">
-              <h4>{{ blk.heading }}</h4>
-              <div class="rewrite-mode-bar">
-                <button type="button" class="mini-mode-btn" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'deepen_principle')">
-                  📚 补原理
-                </button>
-                <button type="button" class="mini-mode-btn" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'add_evidence')">
-                  📊 塞数据
-                </button>
-                <button type="button" class="mini-mode-btn" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'concise')">
-                  ✂️ 精简
-                </button>
-                <button type="button" class="mini-mode-btn" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'humanize')">
-                  ✨ 去 AI 味
-                </button>
+          <section v-for="blk in blocks" :key="blk.id" :id="blk.id" class="doc-section">
+            <div class="sec-head">
+              <h2>{{ blk.heading }}</h2>
+              <div class="sec-actions">
+                <button type="button" class="s3-btn s3-btn-ghost s3-btn-sm" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'deepen_principle')">补原理</button>
+                <button type="button" class="s3-btn s3-btn-ghost s3-btn-sm" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'add_evidence')">补数据</button>
+                <button type="button" class="s3-btn s3-btn-ghost s3-btn-sm" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'concise')">精简</button>
+                <button type="button" class="s3-btn s3-btn-zhihu s3-btn-sm" :disabled="blk.rewriting" @click="requestBlockRewrite(blk, 'humanize')">润色</button>
               </div>
             </div>
-            <div class="doc-body">
+            <div class="sec-body">
               <MarkdownContent :content="stripInternalMarkers(blk.body)" />
             </div>
-            <div v-if="blk.showRewrite" class="rewrite-preview">
-              <div class="rewrite-mode-tag">{{ blk.rewriteModeLabel }} 候选改写</div>
-              <div class="rewrite-text">
-                <MarkdownContent :content="blk.rewriting ? '正在按所选模式精修…' : stripInternalMarkers(blk.rewritten)" />
+
+            <div v-if="blk.showRewrite" class="suggest-card">
+              <div class="suggest-head">
+                <strong>{{ blk.rewriteModeLabel }}</strong>
+                <div v-if="!blk.rewriting && blk.rewritten" class="suggest-actions">
+                  <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" @click="acceptRewrite(blk.id)">采纳</button>
+                  <button type="button" class="s3-btn s3-btn-ghost s3-btn-sm" @click="blk.showRewrite = false">忽略</button>
+                </div>
               </div>
-              <div v-if="!blk.rewriting && blk.rewritten" class="rewrite-actions">
-                <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="acceptRewrite(blk.id)">
-                  采纳改写
-                </button>
-                <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="blk.showRewrite = false">
-                  保留原文
-                </button>
+              <div class="suggest-body">
+                <MarkdownContent :content="blk.rewriting ? '正在生成建议…' : stripInternalMarkers(blk.rewritten)" />
               </div>
             </div>
-          </article>
+          </section>
         </template>
 
-        <div v-if="blocks.length" class="chain-next-banner">
-          <strong>🔗 继续推进成长链路</strong>
-          <div class="chain-actions">
-            <button type="button" class="s3-btn s3-btn-sm s3-btn-pill" @click="router.push({ name: 'start' })">
-              🧭 水平测评 →
-            </button>
-            <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="router.push({ name: 'roadmap' })">
-              ⚔️ 职业觉醒技能树 →
-            </button>
+        <div v-if="blocks.length" class="paper-footer">
+          <button type="button" class="s3-btn s3-btn-sm" @click="router.push({ name: 'start' })">前往测评规划 →</button>
+          <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" @click="router.push({ name: 'roadmap' })">查看技能树 →</button>
+        </div>
+      </article>
+
+      <!-- Right: Clean Evidence Inspector -->
+      <aside class="s3-glass-card side-card">
+        <div class="side-head">
+          <span class="side-label">实测证据</span>
+          <span class="mono side-count">{{ s3.runs.length }} 次运行</span>
+        </div>
+
+        <div v-if="latestDiff" id="ev-card-diff" class="ev-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-diff' }">
+          <div class="ev-head">
+            <strong>代码改动</strong>
+            <span class="mono ev-stat">+{{ latestDiff.linesAdded }} / -{{ latestDiff.linesRemoved }}</span>
           </div>
-        </div>
-      </section>
-
-      <!-- Right: Raw Evidence Drawer -->
-      <aside class="s3-glass-card">
-        <div class="drawer-head">
-          <h3 class="panel-title">实测证据与体验收集抽屉</h3>
-          <span class="mono-count">{{ s3.runs.length }} 次运行</span>
+          <pre class="diff-block">{{ latestDiff.diff.slice(0, 2000) }}</pre>
         </div>
 
-        <div v-if="latestDiff" id="ev-card-diff" class="evidence-card diff-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-diff' }">
-          <div class="ev-top">
-            <strong>[真实代码 Diff] {{ latestDiff.path }}</strong>
-            <span class="diff-stat">+{{ latestDiff.linesAdded }} / -{{ latestDiff.linesRemoved }}</span>
-          </div>
-          <pre class="diff-pre">{{ latestDiff.diff.slice(0, 8000) }}</pre>
-        </div>
-
-        <div v-if="terminalCommands.length" id="ev-card-terminal" class="evidence-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-terminal' }">
-          <strong>[终端实操命令证据]</strong>
-          <div v-for="cmd in terminalCommands.slice(-4)" :key="cmd.id" class="cmd-ev-line">
-            <code>$ {{ cmd.command }}</code>
-            <span :class="cmd.exitCode === 0 ? 'ev-pass' : 'ev-fail'">exit {{ cmd.exitCode }}</span>
+        <div v-if="terminalCommands.length" id="ev-card-terminal" class="ev-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-terminal' }">
+          <strong>终端记录</strong>
+          <div v-for="cmd in terminalCommands.slice(-4)" :key="cmd.id" class="cmd-row mono">
+            <span>$ {{ cmd.command }}</span>
+            <span :class="cmd.exitCode === 0 ? 'tone-good' : 'tone-bad'">{{ cmd.exitCode === 0 ? '通过' : '失败' }}</span>
           </div>
         </div>
 
-        <div v-if="judgmentShifts.length" id="ev-card-shift" class="evidence-card shift-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-shift' }">
-          <strong>[Tutor 捕获的认知转折]</strong>
-          <p v-for="s in judgmentShifts" :key="s.id" class="shift-line">⚡ {{ s.content }}</p>
+        <div v-if="allReflections.length" id="ev-card-reflection" class="ev-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-reflection' }">
+          <strong>破局感悟</strong>
+          <p v-for="r in allReflections" :key="r.id" class="ev-text">{{ r.content }}</p>
         </div>
 
-        <div v-if="allReflections.length" id="ev-card-reflection" class="evidence-card reflection-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-reflection' }">
-          <strong>[用户破局感悟与反馈]</strong>
-          <p v-for="refItem in allReflections" :key="refItem.id" class="ref-line">“{{ refItem.content }}”</p>
-        </div>
-
-        <div v-if="zhidaNotes.length" id="ev-card-zhida" class="evidence-card zhida-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-zhida' }">
-          <strong>[知乎直答预热与追问笔记]</strong>
-          <div v-for="zn in zhidaNotes" :key="zn.id" class="book-line">
-            <div><strong>Q：{{ zn.question }}</strong></div>
-            <p>{{ zn.answer.slice(0, 120) }}{{ zn.answer.length > 120 ? '…' : '' }}</p>
+        <div v-if="zhidaNotes.length" id="ev-card-zhida" class="ev-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-zhida' }">
+          <strong>直答笔记</strong>
+          <div v-for="zn in zhidaNotes.slice(0, 2)" :key="zn.id" class="ev-sub">
+            <div class="ev-q">{{ zn.question }}</div>
+            <p class="ev-text">{{ zn.answer.slice(0, 90) }}…</p>
           </div>
         </div>
 
-        <div v-if="knowledgeCards.length" id="ev-card-books" class="evidence-card book-ev" :class="{ highlight: highlightedEvidenceId === 'ev-card-books' }">
-          <strong>[关联权威书籍知识卡]</strong>
-          <div v-for="card in knowledgeCards" :key="card.id" class="book-line">
-            <div><strong>《{{ card.bookTitle }}》</strong> · {{ card.title }}</div>
-            <p>{{ card.summary.slice(0, 90) }}…</p>
+        <div v-if="knowledgeCards.length" id="ev-card-books" class="ev-card" :class="{ highlight: highlightedEvidenceId === 'ev-card-books' }">
+          <strong>权威书卡</strong>
+          <div v-for="card in knowledgeCards.slice(0, 2)" :key="card.id" class="ev-sub">
+            <div class="ev-q">《{{ card.bookTitle }}》</div>
+            <p class="ev-text">{{ card.summary.slice(0, 80) }}…</p>
           </div>
         </div>
 
-        <div v-if="!s3.runs.length" class="muted-note">尚无运行记录。请回到第一幕运行压测。</div>
-        <template v-else>
-          <div
-            v-for="run in s3.runs"
-            :key="run.runNumber"
-            :id="`ev-card-${run.runNumber}`"
-            class="evidence-card"
-            :class="{ highlight: highlightedEvidenceId === `ev-card-${run.runNumber}` }"
-          >
-            <div class="ev-top">
-              <strong>[证据 #{{ run.runNumber }}] ({{ run.timestamp }})</strong>
-              <span :class="run.passedAll ? 'ev-pass' : 'ev-fail'">{{ run.passedAll ? 'PASS' : 'FAIL' }}</span>
-            </div>
-            <div class="ev-meta">{{ run.metricBeforeLabel }}: {{ run.metricAfterValue }} | 延迟: {{ run.latencyAfter }}</div>
+        <div v-if="s3.runs.length" class="ev-card">
+          <strong>压测对比</strong>
+          <div v-for="run in s3.runs" :key="run.runNumber" class="cmd-row mono">
+            <span>#{{ run.runNumber }}</span>
+            <span :class="run.passedAll ? 'tone-good' : 'tone-bad'">{{ run.metricAfterValue }} · {{ run.latencyAfter }}</span>
           </div>
-
-          <div
-            id="ev-card-zhihu"
-            class="evidence-card"
-            :class="{ highlight: highlightedEvidenceId === 'ev-card-zhihu' }"
-          >
-            <strong>[知乎真实源]</strong>
-            <a :href="s3.runs[0].zhihuSourceUrl" target="_blank" rel="noopener noreferrer" class="ev-link">
-              {{ s3.runs[0].zhihuSourceTitle }} ↗
-            </a>
-          </div>
-        </template>
+        </div>
+        <p v-else class="muted-note">暂无压测记录。</p>
       </aside>
     </div>
   </div>
 </template>
 
 <style scoped>
-.banner-title { font-size: 18px; color: var(--ink); }
-.banner-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
-.banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-
-.tool-broadcast {
-  background: var(--ide-bg);
-  color: #cbd5e1;
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  margin-bottom: 14px;
+.studio-wrap {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 18px 24px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.writing-grid {
+.studio-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.studio-bar-left,
+.studio-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.studio-bar h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.studio-grid {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 340px;
+  grid-template-columns: 240px minmax(0, 1fr) 280px;
   gap: 16px;
   align-items: start;
 }
 
-@media (max-width: 1120px) {
-  .writing-grid {
+@media (max-width: 1060px) {
+  .studio-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.panel-title { margin: 0 0 10px; font-size: 14px; color: var(--ink); }
-.checklist-wrap { display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto; }
-.check-row { display: flex; align-items: flex-start; gap: 7px; padding: 6px 8px; border-radius: 8px; background: var(--card-solid); border: 1px solid var(--border-soft); cursor: pointer; font-size: 11.5px; color: var(--ink); }
-.check-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.check-badge { font-size: 10px; font-weight: 700; color: var(--indigo-deep); }
-.check-label { color: var(--ink-soft); word-break: break-word; line-height: 1.35; }
-
-.toc-list { display: flex; flex-direction: column; gap: 6px; }
-.toc-link { font-size: 12.5px; padding: 6px 9px; border-radius: 8px; background: var(--card-solid); border: 1px solid var(--border-soft); color: var(--ink); text-decoration: none; }
-.toc-link:hover { border-color: var(--indigo); color: var(--indigo-deep); }
-.muted-note { font-size: 12px; color: var(--muted); margin: 0; }
-.divider { border: none; border-top: 1px solid var(--border-soft); margin: 14px 0; }
-.honesty-box { font-size: 12px; color: var(--ink-soft); }
-.honesty-val { color: var(--indigo-deep); font-weight: 600; margin-top: 4px; }
-.empty-writing { padding: 28px 12px; text-align: center; color: var(--muted); }
-
-.clean-article-preview {
-  background: var(--card-solid);
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  padding: 20px 22px;
-  color: var(--ink-soft);
-  max-height: 640px;
-  overflow: auto;
-}
-
-.doc-block { background: var(--card-solid); border: 1px solid var(--border-soft); border-radius: 14px; padding: 15px 17px; margin-bottom: 12px; }
-.doc-block-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 7px; }
-.doc-block-head h4 { margin: 0; font-size: 15.5px; color: var(--ink); }
-.rewrite-mode-bar { display: flex; flex-wrap: wrap; gap: 5px; }
-.mini-mode-btn {
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--card-tint);
-  color: var(--indigo-deep);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.mini-mode-btn:hover:not(:disabled) { background: var(--indigo-soft); border-color: var(--indigo); }
-.mini-mode-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.doc-body { margin: 0; color: var(--ink-soft); line-height: 1.68; white-space: pre-wrap; }
-.cite-btn { display: inline-block; font-family: var(--mono); font-size: 11px; background: var(--indigo-soft); color: var(--indigo-deep); border: 1px solid #c5ceff; border-radius: 5px; padding: 0 5px; margin: 0 2px; }
-.rewrite-preview { margin-top: 10px; background: var(--card-tint); border: 1px dashed #aeb8ff; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
-.rewrite-mode-tag { font-size: 11px; font-weight: 700; color: var(--indigo-deep); margin-bottom: 5px; }
-.rewrite-text { margin-bottom: 8px; color: var(--ink-soft); white-space: pre-wrap; }
-.rewrite-actions { display: flex; gap: 8px; }
-
-.chain-next-banner {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
-  border: 1px solid #c7d2fe;
+.side-card {
+  padding: 16px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
   gap: 10px;
 }
-.chain-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
-.chain-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.drawer-head { display: flex; justify-content: space-between; align-items: center; }
-.mono-count { font-family: var(--mono); font-size: 11px; color: var(--indigo); }
-.evidence-card { background: var(--card-solid); border: 1px solid var(--border-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 9px; font-size: 12px; color: var(--ink); transition: border-color 0.16s, box-shadow 0.16s; }
-.evidence-card.highlight { border-color: var(--indigo); box-shadow: 0 0 0 3px var(--indigo-soft); }
-.diff-card { border-left: 3px solid var(--indigo); }
-.diff-stat { font-family: var(--mono); font-size: 11px; color: var(--emerald-deep); font-weight: 700; }
-.diff-pre { margin: 6px 0 0; background: var(--ide-bg); color: #dbe4ff; font-family: var(--mono); font-size: 10.5px; padding: 8px 10px; border-radius: 8px; max-height: 150px; overflow: auto; white-space: pre; }
-.cmd-ev-line { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font-family: var(--mono); font-size: 11px; }
-.shift-ev { border-left: 3px solid var(--amber); background: var(--amber-soft); }
-.shift-line { margin: 5px 0 0; color: var(--ink-soft); font-size: 12px; }
-.reflection-ev { border-left: 3px solid var(--emerald); background: var(--emerald-soft); }
-.ref-line { margin: 5px 0 0; color: var(--ink-soft); font-size: 12px; }
-.book-ev { border-left: 3px solid var(--indigo); background: var(--indigo-soft); }
-.book-line { margin-top: 6px; font-size: 11.5px; color: var(--ink-soft); }
-.book-line p { margin: 2px 0 0; color: var(--muted); }
-.ev-top { display: flex; justify-content: space-between; margin-bottom: 4px; gap: 6px; }
-.ev-pass { color: var(--emerald-deep); font-weight: 700; }
-.ev-fail { color: var(--coral); font-weight: 700; }
-.ev-meta { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); }
-.ev-link { display: block; margin-top: 4px; color: var(--zhihu); text-decoration: none; font-weight: 600; }
-.ev-link:hover { text-decoration: underline; }
-.style-picker-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.style-picker-label { font-size: 12px; font-weight: 700; color: var(--muted); }
-.doc-prose { margin: 0 0 10px; white-space: pre-wrap; line-height: 1.72; }
-.doc-code-block { margin: 10px 0; padding: 12px 14px; background: var(--ide-bg, #15192c); color: #e2e8f0; border-radius: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.55; overflow-x: auto; }
-.zhida-ev { border-left: 3px solid var(--zhihu); background: var(--zhihu-soft); }
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.side-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.side-count {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.checklist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ev-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--card-tint);
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ev-toggle input {
+  accent-color: var(--indigo);
+}
+
+.ev-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-divider {
+  height: 1px;
+  background: var(--border-soft);
+  margin: 4px 0;
+}
+
+.toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.toc-link {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.toc-link:hover {
+  color: var(--indigo);
+}
+
+.honesty-row {
+  margin-top: 4px;
+}
+
+.muted-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.paper-card {
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.empty-writing {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.doc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sec-head h2 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.sec-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.sec-body,
+.clean-preview {
+  font-size: 14px;
+  color: var(--ink-soft);
+  line-height: 1.8;
+}
+
+.suggest-card {
+  margin-top: 8px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--indigo-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.suggest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--indigo);
+}
+
+.suggest-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.suggest-body {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.paper-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ev-card {
+  background: var(--card-tint);
+  border-radius: 11px;
+  padding: 11px 12px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ev-card.highlight {
+  box-shadow: 0 0 0 2px var(--indigo);
+}
+
+.ev-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ev-stat {
+  font-size: 11px;
+  color: var(--emerald-deep);
+}
+
+.diff-block {
+  margin: 0;
+  background: var(--ide-bg);
+  color: #d1d5db;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  max-height: 130px;
+  overflow: auto;
+  white-space: pre;
+}
+
+.cmd-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.tone-good { color: var(--emerald-deep); }
+.tone-bad { color: var(--coral); }
+
+.ev-q {
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.ev-text {
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
 </style>

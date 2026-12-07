@@ -21,6 +21,7 @@ const props = withDefaults(
     completionTitle?: string
     completionDesc?: string
     compact?: boolean
+    mode?: 'summary' | 'trace' | 'full'
     savingReflection?: boolean
     reflectionSaved?: boolean
   }>(),
@@ -31,6 +32,7 @@ const props = withDefaults(
     completionTitle: '',
     completionDesc: '',
     compact: false,
+    mode: 'full',
     savingReflection: false,
     reflectionSaved: false,
   },
@@ -44,9 +46,9 @@ const emit = defineEmits<{
 
 const reflectionText = ref('')
 const QUICK_REFLECTIONS = [
-  '原来光背概念没用，亲手看到并发/边界故障复现才真正理解根因',
-  '边界清理与异常恢复逻辑最容易被忽略，必须靠 Verifier 硬断言兜底',
-  '把实测前后数据写进复盘，比死记八股印象深太多',
+  '亲手看到并发窗口期穿透复现，才真正理解根因',
+  '边界清理与异常恢复逻辑最容易遗漏',
+  '把实测前后数据写进复盘更有说服力',
 ]
 
 function submitReflection(andGoWriting = false) {
@@ -63,11 +65,11 @@ const gradientId = useId()
 const sparklinePaths = computed(() => {
   const pts = props.payload.curve.points.length ? props.payload.curve.points : [10, 20, 15]
   const w = 180
-  const h = 54
-  const px = 18
-  const py = 6
+  const h = 42
+  const px = 6
+  const py = 5
   const coords = pts.map((v, idx) => [
-    px + (idx / Math.max(1, pts.length - 1)) * (w - px - 4),
+    px + (idx / Math.max(1, pts.length - 1)) * (w - px * 2),
     h - py - (Math.min(100, Math.max(2, v)) / 100) * (h - py * 2),
   ])
   let line = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`
@@ -78,7 +80,7 @@ const sparklinePaths = computed(() => {
     line += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`
   }
   const area = `${line} L ${coords[coords.length - 1][0].toFixed(1)} ${h - py} L ${coords[0][0].toFixed(1)} ${h - py} Z`
-  return { line, area, w, h, px, py }
+  return { line, area, w, h }
 })
 
 const maxSpanMs = computed(() =>
@@ -88,82 +90,122 @@ const maxSpanMs = computed(() =>
 function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | 'good' | 'orange') {
   const l = Math.min(94, Math.max(0, (startMs / maxSpanMs.value) * 100))
   const w = Math.max(3, Math.min(100 - l, (durationMs / maxSpanMs.value) * 100))
-  const bg = tone === 'bad' ? '#ef4444' : tone === 'blue' ? '#5a6dff' : tone === 'orange' ? '#f59e0b' : '#10b981'
+  const bg = tone === 'bad' ? '#ff3b30' : tone === 'blue' ? '#0071e3' : tone === 'orange' ? '#ff9f0a' : '#28cd41'
   return { left: `${l.toFixed(1)}%`, width: `${w.toFixed(1)}%`, background: bg }
 }
 </script>
 
 <template>
   <div class="bento-telemetry-root">
-    <div class="bento-metrics-row">
-      <div class="metric-bento-card">
-        <div class="metric-label"><span>{{ payload.card1.icon }}</span><span>{{ payload.card1.label }}</span></div>
-        <div class="metric-big">
-          <span>{{ payload.card1.before }}</span>
-          <span class="metric-arrow">→</span>
-          <span :class="payload.card1.good ? 'val-good' : 'val-bad'">{{ payload.card1.after }}</span>
+    <!-- Summary / Full Metrics + Assertions -->
+    <template v-if="mode === 'summary' || mode === 'full'">
+      <div class="bento-metrics-row">
+        <div class="metric-bento-card">
+          <div class="metric-label">{{ payload.card1.label }}</div>
+          <div class="metric-big mono">
+            <span>{{ payload.card1.before }}</span>
+            <span class="metric-arrow">→</span>
+            <span :class="payload.card1.good ? 'val-good' : 'val-bad'">{{ payload.card1.after }}</span>
+          </div>
+          <div class="metric-sub">{{ payload.card1.sub }}</div>
         </div>
-        <div class="metric-sub">{{ payload.card1.sub }}</div>
-      </div>
 
-      <div class="metric-bento-card">
-        <div class="metric-label"><span>{{ payload.card2.icon }}</span><span>{{ payload.card2.label }}</span></div>
-        <div class="metric-big">
-          <span>{{ payload.card2.before }}</span>
-          <span class="metric-arrow">→</span>
-          <span :class="payload.card2.good ? 'val-good' : 'val-bad'">{{ payload.card2.after }}</span>
+        <div class="metric-bento-card">
+          <div class="metric-label">{{ payload.card2.label }}</div>
+          <div class="metric-big mono">
+            <span>{{ payload.card2.before }}</span>
+            <span class="metric-arrow">→</span>
+            <span :class="payload.card2.good ? 'val-good' : 'val-bad'">{{ payload.card2.after }}</span>
+          </div>
+          <div class="metric-sub">{{ payload.card2.sub }}</div>
         </div>
-        <div class="metric-sub">{{ payload.card2.sub }}</div>
+
+        <div class="metric-bento-card">
+          <div class="metric-label">{{ payload.curve.label }}</div>
+          <svg
+            class="sparkline-svg"
+            :viewBox="`0 0 ${sparklinePaths.w} ${sparklinePaths.h}`"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
+                <stop
+                  offset="0%"
+                  :stop-color="payload.curve.tone === 'bad' ? 'rgba(255,59,48,0.22)' : 'rgba(40,205,65,0.22)'"
+                />
+                <stop
+                  offset="100%"
+                  :stop-color="payload.curve.tone === 'bad' ? 'rgba(255,59,48,0.01)' : 'rgba(40,205,65,0.01)'"
+                />
+              </linearGradient>
+            </defs>
+            <path :d="sparklinePaths.area" :fill="`url(#${gradientId})`" />
+            <path
+              :d="sparklinePaths.line"
+              fill="none"
+              :stroke="payload.curve.tone === 'bad' ? '#ff3b30' : '#28cd41'"
+              stroke-width="2.2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
       </div>
 
-      <div class="metric-bento-card">
-        <div class="metric-label"><span>📈</span><span>{{ payload.curve.label }}</span></div>
-        <svg
-          class="sparkline-svg"
-          :viewBox="`0 0 ${sparklinePaths.w} ${sparklinePaths.h + 12}`"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
-              <stop
-                offset="0%"
-                :stop-color="payload.curve.tone === 'bad' ? 'rgba(239,68,68,0.32)' : 'rgba(98,116,255,0.34)'"
-              />
-              <stop
-                offset="100%"
-                :stop-color="payload.curve.tone === 'bad' ? 'rgba(239,68,68,0.02)' : 'rgba(139,92,246,0.03)'"
-              />
-            </linearGradient>
-          </defs>
-          <line :x1="sparklinePaths.px" :y1="sparklinePaths.py" :x2="sparklinePaths.w - 4" :y2="sparklinePaths.py" stroke="#e2e6f5" stroke-dasharray="2 2" />
-          <line :x1="sparklinePaths.px" :y1="sparklinePaths.h / 2" :x2="sparklinePaths.w - 4" :y2="sparklinePaths.h / 2" stroke="#e2e6f5" stroke-dasharray="2 2" />
-          <line :x1="sparklinePaths.px" :y1="sparklinePaths.h - sparklinePaths.py" :x2="sparklinePaths.w - 4" :y2="sparklinePaths.h - sparklinePaths.py" stroke="#d5dcf2" />
-          <path :d="sparklinePaths.area" :fill="`url(#${gradientId})`" />
-          <path
-            :d="sparklinePaths.line"
-            fill="none"
-            :stroke="payload.curve.tone === 'bad' ? '#ef4444' : '#5a6dff'"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-        </svg>
+      <div v-if="assertions.length" class="assertions-list">
+        <div v-for="(item, idx) in assertions" :key="idx" class="assertion-pill" :class="item.pass ? 'pass' : 'fail'">
+          <span>{{ item.pass ? '✓' : '✕' }}</span>
+          <span class="assertion-text">{{ item.label }}</span>
+        </div>
       </div>
-    </div>
 
-    <div v-if="assertions.length" class="assertions-list">
-      <div v-for="(item, idx) in assertions" :key="idx" class="assertion-pill" :class="item.pass ? 'pass' : 'fail'">
-        <span>{{ item.pass ? '✓' : '✕' }}</span>
-        <span>{{ item.label }}</span>
+      <div v-if="!compact && passedAll" class="completion-banner">
+        <div class="completion-top">
+          <div>
+            <strong class="completion-title">{{ completionTitle || '全部断言通过' }}</strong>
+            <div v-if="completionDesc" class="completion-desc">{{ completionDesc }}</div>
+          </div>
+          <div class="completion-actions">
+            <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" @click="submitReflection(true)">
+              生成复盘 →
+            </button>
+            <button type="button" class="s3-btn s3-btn-sm" @click="emit('go-roadmap')">
+              查看技能树
+            </button>
+          </div>
+        </div>
+
+        <div class="reflection-box">
+          <div class="reflection-chips">
+            <button
+              v-for="pill in QUICK_REFLECTIONS"
+              :key="pill"
+              type="button"
+              class="s3-preset-chip"
+              @click="reflectionText = pill"
+            >
+              {{ pill }}
+            </button>
+            <span v-if="reflectionSaved" class="apple-pill green">已收录</span>
+          </div>
+          <form class="apple-input-bar" @submit.prevent="submitReflection(false)">
+            <input
+              v-model="reflectionText"
+              type="text"
+              placeholder="记录一句本次实测的破局感悟（自动带入写作复盘）…"
+              :disabled="savingReflection"
+            />
+            <button type="submit" class="s3-btn s3-btn-sm" :disabled="savingReflection || !reflectionText.trim()">
+              {{ savingReflection ? '保存中…' : '保存感悟' }}
+            </button>
+          </form>
+        </div>
       </div>
-    </div>
+    </template>
 
-    <details v-if="payload.breakdown || (payload.spans && payload.spans.length)" class="deep-telemetry-details">
-      <summary>
-        <span>展开深度遥测（请求构成比例 + OpenTelemetry Span 瀑布图）</span>
-        <span class="mono-caret">▾</span>
-      </summary>
-      <div class="deep-body">
+    <!-- Trace / Full Breakdown + Waterfall + Raw Log -->
+    <template v-if="mode === 'trace' || mode === 'full'">
+      <div v-if="payload.breakdown || (payload.spans && payload.spans.length)" class="trace-panel">
         <template v-if="payload.breakdown?.segments.length">
           <div class="dist-bar">
             <div
@@ -182,9 +224,9 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
         </template>
 
         <div v-if="payload.spans?.length" class="trace-box">
-          <div class="trace-axis">
+          <div class="trace-axis mono">
             <span>0 ms</span>
-            <span>采样执行链路 (OTel Span)</span>
+            <span>请求链路瀑布图</span>
             <span>{{ maxSpanMs }} ms</span>
           </div>
           <div v-for="sp in payload.spans" :key="sp.label" class="trace-row">
@@ -192,77 +234,30 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
             <div class="trace-lane">
               <span class="trace-span" :style="spanStyle(sp.startMs, sp.durationMs, sp.tone)" />
             </div>
-            <span class="trace-time">{{ sp.tag }}</span>
+            <span class="trace-time mono">{{ sp.tag }}</span>
           </div>
         </div>
       </div>
-    </details>
 
-    <details v-if="!compact && terminalLog" class="deep-telemetry-details" :open="!passedAll">
-      <summary>
-        <span>查看真实沙箱终端输出 (pytest)</span>
-        <span class="mono-caret">▾</span>
-      </summary>
-      <pre class="terminal-log">{{ terminalLog }}</pre>
-    </details>
-
-    <div v-if="!compact && passedAll" class="completion-banner">
-      <div class="completion-top">
-        <div>
-          <strong class="completion-title">{{ completionTitle || '🎉 Verifier 断言全部通过！' }}</strong>
-          <div class="completion-desc">{{ completionDesc }}</div>
-        </div>
-        <div class="completion-actions">
-          <button type="button" class="s3-btn s3-btn-green s3-btn-sm s3-btn-pill" @click="submitReflection(true)">
-            ✍ 带着 Diff 与感悟去写知乎复盘 →
-          </button>
-          <button type="button" class="s3-btn s3-btn-primary s3-btn-sm s3-btn-pill" @click="emit('go-roadmap')">
-            ⚔️ 查看已点亮的职业技能树 →
-          </button>
-        </div>
-      </div>
-
-      <div class="reflection-box">
-        <div class="reflection-head">
-          <span>💬 记录一句你的破局感悟 / 体验反馈（将自动收集进右侧证据与写作复盘）</span>
-          <span v-if="reflectionSaved" class="reflection-saved">✓ 已收录到本次实测证据</span>
-        </div>
-        <div class="reflection-chips">
-          <button
-            v-for="pill in QUICK_REFLECTIONS"
-            :key="pill"
-            type="button"
-            class="reflection-chip"
-            @click="reflectionText = pill"
-          >
-            {{ pill }}
-          </button>
-        </div>
-        <form class="reflection-form" @submit.prevent="submitReflection(false)">
-          <input
-            v-model="reflectionText"
-            type="text"
-            placeholder="写下你刚刚踩坑最深的一点、或给本案例的反馈…"
-            :disabled="savingReflection"
-          />
-          <button type="submit" class="s3-btn s3-btn-sm s3-btn-pill" :disabled="savingReflection || !reflectionText.trim()">
-            {{ savingReflection ? '收录中…' : '收录感悟' }}
-          </button>
-        </form>
-      </div>
-    </div>
+      <pre v-if="!compact && terminalLog && mode === 'trace'" class="terminal-log">{{ terminalLog }}</pre>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.bento-telemetry-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .bento-metrics-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 13px;
+  gap: 10px;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 780px) {
   .bento-metrics-row {
     grid-template-columns: 1fr;
   }
@@ -270,29 +265,25 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 
 .metric-bento-card {
   background: var(--card-tint);
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  padding: 13px 14px;
+  border-radius: 12px;
+  padding: 10px 13px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 112px;
+  min-height: 80px;
 }
 
 .metric-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 550;
   color: var(--muted);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .metric-big {
-  font-size: 21px;
-  font-weight: 800;
-  letter-spacing: -0.4px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--ink);
   display: flex;
   align-items: baseline;
@@ -302,8 +293,7 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 
 .metric-arrow {
   color: var(--muted);
-  font-weight: 600;
-  font-size: 16px;
+  font-size: 13px;
 }
 
 .val-good {
@@ -315,22 +305,21 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 }
 
 .metric-sub {
-  margin-top: 4px;
-  font-size: 11.5px;
+  margin-top: 2px;
+  font-size: 11px;
   color: var(--muted);
 }
 
 .sparkline-svg {
   width: 100%;
-  height: 68px;
+  height: 36px;
   display: block;
 }
 
 .assertions-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 11px;
+  gap: 7px;
 }
 
 @media (max-width: 680px) {
@@ -340,90 +329,97 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 }
 
 .assertion-pill {
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  padding: 7px 10px;
-  background: var(--card-solid);
-  font-size: 12px;
+  border-radius: 9px;
+  padding: 6px 10px;
+  background: var(--card-tint);
+  font-size: 11.5px;
+  font-weight: 550;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   color: var(--ink-soft);
+}
+
+.assertion-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .assertion-pill.pass {
   background: var(--emerald-soft);
-  border-color: rgba(16, 185, 129, 0.35);
   color: var(--emerald-deep);
-  font-weight: 500;
 }
 
 .assertion-pill.fail {
   background: var(--coral-soft);
-  border-color: rgba(239, 68, 68, 0.35);
   color: var(--coral);
 }
 
-.deep-telemetry-details {
-  border: 1px solid var(--border-soft);
+.completion-banner {
+  background: var(--emerald-soft);
   border-radius: 12px;
-  background: var(--card-solid);
-  padding: 8px 12px;
-  margin-bottom: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.deep-telemetry-details summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--indigo-deep);
-  list-style: none;
+.completion-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
 }
 
-.deep-telemetry-details summary::-webkit-details-marker {
-  display: none;
+.completion-title {
+  font-size: 13px;
+  color: var(--emerald-deep);
 }
 
-.mono-caret {
-  font-family: var(--mono);
-  font-size: 11px;
+.completion-desc {
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin-top: 2px;
 }
 
-.deep-body {
-  margin-top: 8px;
+.completion-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.reflection-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reflection-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.trace-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .dist-bar {
-  height: 12px;
-  border-radius: 999px;
+  height: 8px;
+  border-radius: 980px;
   overflow: hidden;
   display: flex;
-  background: var(--canvas);
-  margin: 8px 0 6px;
+  background: var(--card-tint);
 }
 
-.dist-seg {
-  height: 100%;
-}
-
-.tone-bad {
-  background: var(--coral);
-}
-
-.tone-blue {
-  background: var(--indigo);
-}
-
-.tone-good {
-  background: var(--emerald);
-}
-
-.tone-orange {
-  background: var(--amber);
-}
+.dist-seg.tone-bad { background: var(--coral); }
+.dist-seg.tone-blue { background: var(--indigo); }
+.dist-seg.tone-good { background: var(--emerald); }
+.dist-seg.tone-orange { background: var(--amber); }
 
 .dist-legend {
   display: flex;
@@ -431,45 +427,46 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
   gap: 12px;
   font-size: 11.5px;
   color: var(--ink-soft);
-  margin-bottom: 10px;
 }
 
 .legend-dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  margin-right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
 }
+.legend-dot.tone-bad { background: var(--coral); }
+.legend-dot.tone-blue { background: var(--indigo); }
+.legend-dot.tone-good { background: var(--emerald); }
+.legend-dot.tone-orange { background: var(--amber); }
 
 .trace-box {
-  background: var(--ide-bg);
-  color: #dce3f5;
+  background: var(--card-tint);
   border-radius: 10px;
   padding: 10px 12px;
-  font-family: var(--mono);
-  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .trace-axis {
   display: flex;
   justify-content: space-between;
-  color: #8a96bd;
-  border-bottom: 1px solid var(--ide-border);
-  padding-bottom: 5px;
-  margin-bottom: 7px;
-  font-size: 10px;
+  font-size: 10.5px;
+  color: var(--muted);
 }
 
 .trace-row {
   display: grid;
-  grid-template-columns: 145px 1fr 82px;
+  grid-template-columns: 150px 1fr 90px;
+  gap: 10px;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 5px;
+  font-size: 11.5px;
 }
 
 .trace-label {
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -477,133 +474,36 @@ function spanStyle(startMs: number, durationMs: number, tone: 'bad' | 'blue' | '
 
 .trace-lane {
   position: relative;
-  height: 12px;
-  background: #232a45;
-  border-radius: 4px;
+  height: 8px;
+  border-radius: 980px;
+  background: var(--card-hover);
   overflow: hidden;
 }
 
 .trace-span {
   position: absolute;
-  top: 2px;
-  height: 8px;
-  border-radius: 3px;
+  top: 0;
+  bottom: 0;
+  border-radius: 980px;
 }
 
 .trace-time {
   text-align: right;
-  color: #9fb0db;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .terminal-log {
-  margin: 8px 0 0;
+  margin: 0;
   background: var(--ide-bg);
-  color: #dbe4ff;
+  color: #d1d5db;
   font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 10px 12px;
   border-radius: 10px;
-  padding: 10px 12px;
-  max-height: 180px;
-  overflow-y: auto;
+  max-height: 120px;
+  overflow: auto;
   white-space: pre-wrap;
-}
-
-.completion-banner {
-  margin-top: 12px;
-  background: linear-gradient(135deg, #ecfdf5 0%, #e6f9ff 100%);
-  border: 1px solid #6ee7b7;
-  border-radius: 14px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.completion-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.reflection-box {
-  background: var(--card-solid);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  border-radius: 12px;
-  padding: 10px 12px;
-}
-
-.reflection-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--emerald-deep);
-  margin-bottom: 7px;
-}
-
-.reflection-saved {
-  font-size: 11px;
-  color: var(--emerald-deep);
-  background: var(--emerald-soft);
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-
-.reflection-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.reflection-chip {
-  font-size: 11px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--emerald-soft);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  color: var(--emerald-deep);
-}
-
-.reflection-chip:hover {
-  border-color: var(--emerald);
-}
-
-.reflection-form {
-  display: flex;
-  gap: 8px;
-}
-
-.reflection-form input {
-  flex: 1;
-  padding: 7px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--card-tint);
-  color: var(--ink);
-  font-size: 12.5px;
-}
-
-.completion-title {
-  color: var(--emerald-deep);
-  font-size: 14px;
-}
-
-.completion-desc {
-  font-size: 12.5px;
-  color: var(--ink-soft);
-  margin-top: 2px;
-}
-
-.completion-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 </style>
