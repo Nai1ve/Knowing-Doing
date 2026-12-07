@@ -523,7 +523,7 @@ onBeforeUnmount(() => streamController?.abort())
             <span class="ev-label" @click.prevent="focusEvidence(item.targetId)">{{ item.label }}</span>
           </label>
         </div>
-        <p v-else class="muted-note">在「真问题实测」运行验证后，素材会自动同步到此处。</p>
+        <p v-else class="muted-note">在「真问题练习」运行验证后，素材会自动同步到此处。</p>
 
         <div class="side-divider" />
         <div class="side-label">目录</div>
@@ -550,9 +550,9 @@ onBeforeUnmount(() => streamController?.abort())
 
         <template v-else>
           <div v-if="!blocks.length" class="empty-writing">
-            <p>先在「真问题实测」运行一次沙箱验证，再点击右上角「生成复盘」。</p>
+            <p>先在「真问题练习」运行一次沙箱验证，再点击右上角「生成复盘」。</p>
             <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" @click="router.push({ name: 'overview' })">
-              前往真问题实测 →
+              前往真问题练习 →
             </button>
           </div>
 
@@ -586,7 +586,7 @@ onBeforeUnmount(() => streamController?.abort())
         </template>
 
         <div v-if="blocks.length" class="paper-footer">
-          <button type="button" class="s3-btn s3-btn-sm" @click="router.push({ name: 'start' })">前往测评规划 →</button>
+          <button type="button" class="s3-btn s3-btn-sm" @click="router.push({ name: 'start' })">前往方向测评 →</button>
           <button type="button" class="s3-btn s3-btn-primary s3-btn-sm" @click="router.push({ name: 'roadmap' })">查看技能树 →</button>
         </div>
       </article>

@@ -90,34 +90,39 @@ function handleNavResize() {
   syncNavPill()
 }
 
+// Ordered along the learning loop: practise → see progress → write it up → pick a new direction.
 const tabs = computed(() => [
   {
     key: 'lab',
     to: { name: 'overview' },
-    label: '真问题实测',
+    label: '真问题练习',
+    hint: '读知乎真实讨论，再写代码验证',
     meta: '',
     active: ['overview', 'code-workspace', 'lesson', 'case-setup', 'gym-build'].includes(routeName.value),
   },
   {
+    key: 'roadmap',
+    to: { name: 'roadmap' },
+    label: '技能树',
+    hint: '通过的题目会点亮对应技能',
+    meta: s3.totalEarnedExp > 0 ? `${s3.totalEarnedExp} XP` : '',
+    active: ['roadmap', 'roadmap-node', 'review', 'profile'].includes(routeName.value),
+  },
+  {
     key: 'writing',
     to: { name: 'writing' },
-    label: '实测写作',
+    label: '复盘写作',
+    hint: '把练习过程整理成一篇复盘文章',
     meta: s3.runs.length > 0 ? String(s3.runs.length) : '',
     active: ['writing', 'notes'].includes(routeName.value),
   },
   {
     key: 'planning',
     to: { name: 'start' },
-    label: '测评规划',
+    label: '方向测评',
+    hint: '选择发展方向，做几道题，推荐适合你的题目',
     meta: '',
     active: ['start', 'planning', 'roadmap-preview'].includes(routeName.value),
-  },
-  {
-    key: 'roadmap',
-    to: { name: 'roadmap' },
-    label: '技能树',
-    meta: s3.totalEarnedExp > 0 ? `${s3.totalEarnedExp} XP` : '',
-    active: ['roadmap', 'roadmap-node', 'review', 'profile'].includes(routeName.value),
   },
 ])
 
@@ -174,6 +179,7 @@ async function handleLogout() {
         :key="tab.key"
         :to="tab.to"
         class="nav-tab"
+        :title="tab.hint"
         :class="{ active: tab.active }"
         :aria-current="tab.active ? 'page' : undefined"
       >
