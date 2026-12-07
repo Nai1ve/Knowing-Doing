@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 import { safeRedirectPath } from '@/utils/auth-flow'
-import { hasLearningProgress } from '@/utils/onboarding'
+import { hasLearningProgress, hasSeenCover } from '@/utils/onboarding'
 
 export function createAppRouter(history = createWebHistory(import.meta.env.BASE_URL)) {
   const router = createRouter({
@@ -54,6 +54,17 @@ export function createAppRouter(history = createWebHistory(import.meta.env.BASE_
       // Do not block the public cover on auth latency; warm the session in background.
       void auth.bootstrapSession()
       return true
+    }
+    if (to.name === 'overview' && !to.query.skipCover && !hasSeenCover()) {
+      const s3 = useS3JourneyStore()
+      if (auth.session?.learnerId && typeof s3.switchLearner === 'function') {
+        s3.switchLearner(auth.session.learnerId)
+      }
+      if (!hasLearningProgress(s3)) {
+        // First-time visitors arriving via the shared /overview link see the public cover once.
+        void auth.bootstrapSession()
+        return { name: 'cover', replace: true }
+      }
     }
     const session = await auth.bootstrapSession()
     if (session?.learnerId) {

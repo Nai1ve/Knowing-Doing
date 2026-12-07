@@ -4,6 +4,7 @@ import { createMemoryHistory, type Router } from 'vue-router'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api/client'
 import { useS3JourneyStore } from '@/stores/s3Journey'
+import { markCoverSeen } from '@/utils/onboarding'
 import { createAppRouter } from './index'
 
 function authSession(authenticated: boolean, required = true) {
@@ -20,6 +21,8 @@ describe('application auth route guard', () => {
   let router: Router
 
   beforeEach(() => {
+    window.localStorage.clear()
+    markCoverSeen()
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -98,6 +101,19 @@ describe('application auth route guard', () => {
     await router.push('/')
 
     expect(router.currentRoute.value.name).toBe('cover')
+  })
+
+  it('guides first-time visitors arriving directly at /overview to the public cover once', async () => {
+    window.localStorage.clear()
+    request.mockResolvedValue(authSession(false, false))
+
+    await router.push('/overview')
+    expect(router.currentRoute.value.name).toBe('cover')
+
+    // Once the cover is dismissed, /overview loads normally.
+    markCoverSeen()
+    await router.push('/overview')
+    expect(router.currentRoute.value.name).toBe('overview')
   })
 
   it('sends returning learners past the cover with replace so back navigation does not trap them', async () => {

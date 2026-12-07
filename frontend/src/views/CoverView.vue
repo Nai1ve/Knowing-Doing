@@ -4,6 +4,7 @@ import { Moon, Sun } from 'lucide-vue-next'
 import { useTheme } from '@/composables/useTheme'
 import { useAuthStore } from '@/stores/auth'
 import { useS3JourneyStore } from '@/stores/s3Journey'
+import { markCoverSeen } from '@/utils/onboarding'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -18,6 +19,7 @@ const STEPS = [
 ]
 
 function startDemo() {
+  markCoverSeen()
   if (authStore.session?.learnerId && typeof s3.switchLearner === 'function') {
     s3.switchLearner(authStore.session.learnerId)
   }
@@ -65,7 +67,7 @@ function startDemo() {
         <button type="button" class="cover-cta" @click="startDemo">
           ▶ 用一个真实案例体验<span class="cta-time">约 3 分钟</span>
         </button>
-        <RouterLink :to="{ name: 'start' }" class="cover-alt">选择其他方向 →</RouterLink>
+        <RouterLink :to="{ name: 'start' }" class="cover-alt" @click="markCoverSeen">选择其他方向 →</RouterLink>
       </div>
     </main>
   </div>
