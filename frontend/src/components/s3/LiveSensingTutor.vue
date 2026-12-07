@@ -39,6 +39,10 @@ const emit = defineEmits<{
   (e: 'focus-editor'): void
   (e: 'go-writing'): void
   (e: 'go-roadmap'): void
+  /** A message the learner should see now (run results); parent surfaces it when the dock is hidden. */
+  (e: 'attention'): void
+  /** Number of quiet hints waiting to be opened. */
+  (e: 'pending-hints', count: number): void
 }>()
 
 const messagesRef = ref<HTMLElement | null>(null)
@@ -51,6 +55,11 @@ const sensorText = ref('等待运行验证或提问')
 const inputText = ref('')
 const streaming = ref(false)
 const failedCount = ref(0)
+/**
+ * Quiet mode: hints derived from typing or idling are parked here instead of
+ * interrupting the timeline. The learner opens them on demand.
+ */
+const pendingHints = ref<Array<Omit<TimelineItem, 'id'>>>([])
 
 const mascotMood = computed<MascotMood>(() => {
   if (passedCelebration.value) return 'pass'
@@ -74,12 +83,25 @@ function pushItem(item: Omit<TimelineItem, 'id'>) {
   scrollToBottom()
 }
 
+function queueHint(item: Omit<TimelineItem, 'id'>) {
+  pendingHints.value = [...pendingHints.value, item]
+}
+
+function openPendingHints() {
+  const queued = pendingHints.value
+  pendingHints.value = []
+  queued.forEach(pushItem)
+}
+
+watch(() => pendingHints.value.length, (count) => emit('pending-hints', count))
+
 function initWelcome() {
   clearTimers()
   failedCount.value = 0
   passedCelebration.value = false
   nudgedInflight = false
   nudgedIdle = false
+  pendingHints.value = []
   stageBadge.value = '就绪'
   sensorMode.value = 'ok'
   sensorText.value = props.filePath || '已就绪'
@@ -124,11 +146,10 @@ function triggerStallNudge() {
   nudgedIdle = true
   sensorMode.value = 'warn'
   sensorText.value = '需要思路提示吗？'
-  stageBadge.value = '结构提示 · L2'
   const chips: TutorChip[] = [{ label: '拆解 3 步修复思路', action: 'ask_llm_guide' }]
   if (props.skeletonCode) chips.unshift({ label: '插入代码骨架', action: 'insert_skeleton' })
   if (props.referenceCode) chips.push({ label: '查看参考解法', action: 'reveal_l3', warn: true })
-  pushItem({
+  queueHint({
     kind: 'nudge',
     title: '停顿提示',
     text: '如果对并发窗口期或边界清理拿不准，可以先插入留空骨架，或让我拆解 3 步修复思路。',
@@ -151,8 +172,8 @@ function onCodeEdited(code: string) {
       nudgedInflight = true
       if (missingBoundary || !missingPattern) {
         sensorMode.value = missingBoundary ? 'warn' : 'ok'
-        sensorText.value = missingBoundary ? '注意检查异常清理边界' : '结构已就绪'
-        pushItem({
+        sensorText.value = missingBoundary ? '有一条思路提示' : '结构已就绪'
+        queueHint({
           kind: 'nudge',
           title: hint?.nudgeTitle || '边界提醒',
           text:
@@ -176,8 +197,10 @@ function onCodeEdited(code: string) {
 }
 
 function notifyRunResult(res: { runNumber: number; passedAll: boolean; summaryText: string; usedReference: boolean }) {
+  emit('attention')
   if (res.passedAll) {
     clearTimers()
+    pendingHints.value = []
     passedCelebration.value = true
     sensorMode.value = 'ok'
     sensorText.value = '验证已通过'
@@ -202,7 +225,7 @@ function notifyRunResult(res: { runNumber: number; passedAll: boolean; summaryTe
   scheduleIdleStallCheck()
 
   if (failedCount.value >= 2) {
-    stageBadge.value = '结构提示 · L2'
+    stageBadge.value = '结构提示'
     const chips: TutorChip[] = [{ label: '分析报错原因', action: 'ask_llm_guide' }]
     if (props.skeletonCode) chips.unshift({ label: '插入代码骨架', action: 'insert_skeleton' })
     if (props.referenceCode) chips.push({ label: '查看参考解法', action: 'reveal_l3', warn: true })
@@ -213,7 +236,7 @@ function notifyRunResult(res: { runNumber: number; passedAll: boolean; summaryTe
       chips,
     })
   } else {
-    stageBadge.value = '观察提示 · L1'
+    stageBadge.value = '观察提示'
     pushItem({
       kind: 'tutor',
       text: `${res.summaryText} 观察一下报错位置：为什么并发请求在同一窗口期都打向了底层？`,
@@ -296,7 +319,7 @@ function handleChipAction(action: string) {
     return
   }
   if (action === 'insert_skeleton' && props.skeletonCode) {
-    stageBadge.value = '骨架引导 · L2'
+    stageBadge.value = '骨架引导'
     sensorMode.value = 'editing'
     sensorText.value = '已插入留空骨架'
     emit('apply-code', { code: props.skeletonCode, isReference: false })
@@ -310,7 +333,7 @@ function handleChipAction(action: string) {
     return
   }
   if (action === 'reveal_l3' && props.referenceCode) {
-    stageBadge.value = '参考解法 · L3'
+    stageBadge.value = '参考解法'
     sensorMode.value = 'warn'
     sensorText.value = '已展开参考解法'
     pushItem({ kind: 'user', text: '展开参考解法对照一下' })
@@ -348,7 +371,7 @@ watch(
 
 onBeforeUnmount(() => clearTimers())
 
-defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
+defineExpose({ onCodeEdited, notifyRunResult, initWelcome, openPendingHints })
 </script>
 
 <template>
@@ -401,6 +424,11 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
           </div>
         </div>
       </template>
+
+      <button v-if="pendingHints.length" type="button" class="hint-pill" @click="openPendingHints">
+        <span class="hint-dot" aria-hidden="true" />
+        有 {{ pendingHints.length }} 条思路提示，需要时点开
+      </button>
 
       <div v-if="streaming" class="typing-row">
         <span>分析中</span>
@@ -525,6 +553,32 @@ defineExpose({ onCodeEdited, notifyRunResult, initWelcome })
   color: var(--amber-deep);
   border-color: transparent;
   background: var(--amber-soft);
+}
+
+.hint-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 980px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hint-pill:hover {
+  border-color: var(--amber);
+  color: var(--amber-deep);
+}
+
+.hint-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
 }
 
 .typing-row {

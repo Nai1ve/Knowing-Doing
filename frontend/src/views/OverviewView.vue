@@ -181,6 +181,27 @@ const autoSaveTime = ref('')
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const rightDockTab = ref<'tutor' | 'zhida'>('tutor')
+const TUTOR_COLLAPSED_KEY = 'zhixing.tutor.collapsed'
+const dockCollapsed = ref(typeof localStorage !== 'undefined' && localStorage.getItem(TUTOR_COLLAPSED_KEY) === '1')
+/** Run results the learner has not seen because the tutor tab was hidden. */
+const tutorUnread = ref(false)
+const tutorPendingHints = ref(0)
+const tutorHasNews = computed(() => tutorUnread.value || tutorPendingHints.value > 0)
+
+watch(dockCollapsed, (collapsed) => {
+  if (typeof localStorage !== 'undefined') localStorage.setItem(TUTOR_COLLAPSED_KEY, collapsed ? '1' : '0')
+})
+
+function openDock(tab: 'tutor' | 'zhida') {
+  dockCollapsed.value = false
+  rightDockTab.value = tab
+  if (tab === 'tutor') tutorUnread.value = false
+}
+
+function handleTutorAttention() {
+  // Respect a collapsed dock: only flag it, never force it open.
+  if (dockCollapsed.value || rightDockTab.value !== 'tutor') tutorUnread.value = true
+}
 const bottomSheetTab = ref<'result' | 'trace' | 'term'>('result')
 const zhidaInput = ref('')
 const zhidaStreaming = ref(false)
@@ -402,7 +423,7 @@ async function enterWorkbench() {
 }
 
 function openZhidaDock() {
-  rightDockTab.value = 'zhida'
+  openDock('zhida')
   if (s3.zhidaWarmupTurns.length === 0 && !zhidaStreaming.value) {
     void askZhidaInline(activeScenario.value.zhidaPrompt)
   }
@@ -1173,16 +1194,28 @@ onMounted(async () => {
         </div>
 
         <!-- Right: Dual-Tab Assistant (实验助教 | 知乎直答) -->
-        <aside class="s3-glass-card assist-card">
+        <aside v-if="dockCollapsed" class="s3-glass-card assist-rail" aria-label="助手已收起">
+          <button type="button" class="rail-btn" title="展开实验助教" @click="openDock('tutor')">
+            <span class="rail-icon" aria-hidden="true">‹</span>
+            <span class="rail-label">实验助教</span>
+            <span v-if="tutorHasNews" class="news-dot" aria-label="有新消息" />
+          </button>
+          <button type="button" class="rail-btn" title="展开知乎直答" @click="openZhidaDock">
+            <span class="rail-label">知乎直答</span>
+          </button>
+        </aside>
+        <aside v-show="!dockCollapsed" class="s3-glass-card assist-card">
+          <div class="assist-head">
           <div class="apple-seg assist-seg" role="tablist">
             <button
               type="button"
               role="tab"
               class="apple-seg-item"
               :class="{ active: rightDockTab === 'tutor' }"
-              @click="rightDockTab = 'tutor'"
+              @click="openDock('tutor')"
             >
               实验助教
+              <span v-if="tutorHasNews && rightDockTab !== 'tutor'" class="news-dot" aria-label="有新消息" />
             </button>
             <button
               type="button"
@@ -1194,6 +1227,8 @@ onMounted(async () => {
               知乎直答
               <span v-if="s3.zhidaWarmupTurns.length" class="dock-count">{{ s3.zhidaWarmupTurns.length }}</span>
             </button>
+          </div>
+          <button type="button" class="collapse-btn" title="收起助手，专心写代码" aria-label="收起助手" @click="dockCollapsed = true">›</button>
           </div>
 
           <div v-show="rightDockTab === 'tutor'" class="assist-pane">
@@ -1212,6 +1247,8 @@ onMounted(async () => {
               @focus-editor="focusEditor"
               @go-writing="router.push({ name: 'writing' })"
               @go-roadmap="router.push({ name: 'roadmap' })"
+              @attention="handleTutorAttention"
+              @pending-hints="tutorPendingHints = $event"
             />
           </div>
 
@@ -1708,13 +1745,24 @@ onMounted(async () => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
 }
 
 @media (max-width: 1080px) {
   .wb-grid {
     grid-template-columns: 1fr;
+  }
+  .assist-card {
+    width: auto;
+  }
+  .assist-rail {
+    width: auto;
+    height: auto;
+    flex-direction: row;
+  }
+  .rail-label {
+    writing-mode: horizontal-tb;
   }
 }
 
@@ -1817,6 +1865,7 @@ onMounted(async () => {
 }
 
 .assist-card {
+  width: 360px;
   height: 100%;
   min-height: 0;
   padding: 12px 14px;
@@ -1825,9 +1874,87 @@ onMounted(async () => {
   gap: 10px;
 }
 
-.assist-seg {
-  width: 100%;
+.assist-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.assist-seg {
+  flex: 1;
+  min-width: 0;
+}
+
+.collapse-btn,
+.rail-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.collapse-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.collapse-btn:hover,
+.rail-btn:hover {
+  background: var(--card-tint);
+  color: var(--ink);
+}
+
+.assist-rail {
+  width: 44px;
+  height: 100%;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-btn {
+  position: relative;
+  width: 36px;
+  padding: 10px 0;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.rail-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.rail-label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.1em;
+}
+
+.news-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--coral);
+  vertical-align: middle;
+}
+
+.rail-btn .news-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  margin: 0;
 }
 
 .assist-seg .apple-seg-item {
