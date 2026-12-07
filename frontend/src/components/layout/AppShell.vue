@@ -5,7 +5,8 @@ import AppTopNav from './AppTopNav.vue'
 
 const route = useRoute()
 const currentPage = computed(() => String(route.name ?? 'overview'))
-const isAuthPage = computed(() => currentPage.value === 'auth')
+// Auth and cover are standalone screens without the top nav.
+const isAuthPage = computed(() => currentPage.value === 'auth' || currentPage.value === 'cover')
 const isFullBleedS3Page = computed(() => ['overview', 'writing', 'start', 'roadmap', 'roadmap-node'].includes(currentPage.value))
 </script>
 

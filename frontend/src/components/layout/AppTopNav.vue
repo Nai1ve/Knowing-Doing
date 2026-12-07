@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Sun, Moon, LogOut } from 'lucide-vue-next'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 import { useAuthStore } from '@/stores/auth'
+import { useTheme } from '@/composables/useTheme'
 
 const route = useRoute()
 const router = useRouter()
@@ -11,14 +12,9 @@ const s3 = useS3JourneyStore()
 const authStore = useAuthStore()
 
 const routeName = computed(() => String(route.name ?? 'overview'))
-const theme = ref<'light' | 'dark'>('light')
+const { theme, logoSrc, toggleTheme } = useTheme()
 const oauthBusy = ref(false)
 const oauthNotice = ref('')
-
-const baseUrl = import.meta.env.BASE_URL || '/'
-const logoSrc = computed(() =>
-  theme.value === 'dark' ? `${baseUrl}logo-codelab-dark.png` : `${baseUrl}logo-codelab-light.png`,
-)
 
 const isZhihuLoggedIn = computed(() => Boolean(authStore.session?.auth.authenticated))
 const zhihuDisplayName = computed(
@@ -26,23 +22,7 @@ const zhihuDisplayName = computed(
 )
 const zhihuAvatarUrl = computed(() => authStore.session?.auth.profile?.avatarUrl || null)
 
-function applyTheme(next: 'light' | 'dark') {
-  theme.value = next
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = next
-  }
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('zhixing-theme', next)
-  }
-}
-
-function toggleTheme() {
-  applyTheme(theme.value === 'dark' ? 'light' : 'dark')
-}
-
 onMounted(async () => {
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('zhixing-theme') : null
-  applyTheme(saved === 'dark' ? 'dark' : 'light')
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', handleNavResize)
   }
@@ -182,7 +162,7 @@ async function handleLogout() {
 
 <template>
   <header class="shell-header">
-    <RouterLink :to="{ name: 'overview' }" class="brand">
+    <RouterLink :to="{ name: 'cover', query: { stay: '1' } }" class="brand" title="回到首页">
       <img :src="logoSrc" alt="知行 CodeLab" class="brand-logo" />
       <span class="brand-name">知行 CodeLab</span>
     </RouterLink>

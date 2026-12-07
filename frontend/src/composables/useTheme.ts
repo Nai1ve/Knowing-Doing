@@ -1,0 +1,31 @@
+import { computed, ref } from 'vue'
+
+export type ThemeName = 'light' | 'dark'
+
+const STORAGE_KEY = 'zhixing-theme'
+const theme = ref<ThemeName>('light')
+
+function readSavedTheme(): ThemeName {
+  if (typeof localStorage === 'undefined') return 'light'
+  return localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+}
+
+export function applyTheme(next: ThemeName) {
+  theme.value = next
+  if (typeof document !== 'undefined') document.documentElement.dataset.theme = next
+  if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, next)
+}
+
+/** Apply the persisted theme once at boot so pages without the top nav (cover, auth) still honor it. */
+export function initTheme() {
+  applyTheme(readSavedTheme())
+}
+
+export function useTheme() {
+  const baseUrl = import.meta.env.BASE_URL || '/'
+  return {
+    theme,
+    logoSrc: computed(() => (theme.value === 'dark' ? `${baseUrl}logo-codelab-dark.png` : `${baseUrl}logo-codelab-light.png`)),
+    toggleTheme: () => applyTheme(theme.value === 'dark' ? 'light' : 'dark'),
+  }
+}

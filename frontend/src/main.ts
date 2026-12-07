@@ -5,10 +5,12 @@ import { router } from './router'
 import { useAuthStore } from './stores/auth'
 import { onApiAuthRedirect } from '@/api/client'
 import { createAuthRedirectHandler } from '@/utils/auth-events'
+import { initTheme } from '@/composables/useTheme'
 import './styles/tokens.css'
 import './styles/base.css'
 import '@vue-flow/core/dist/style.css'
 
+initTheme()
 const pinia = createPinia()
 const app = createApp(App).use(pinia).use(router)
 // Signed identity must exist before route components issue their first API call.

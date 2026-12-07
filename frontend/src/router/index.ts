@@ -1,12 +1,21 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useS3JourneyStore } from '@/stores/s3Journey'
 import { safeRedirectPath } from '@/utils/auth-flow'
+import { hasLearningProgress } from '@/utils/onboarding'
 
 export function createAppRouter(history = createWebHistory(import.meta.env.BASE_URL)) {
   const router = createRouter({
     history,
     routes: [
-    { path: '/', redirect: '/overview' },
+    {
+      path: '/',
+      name: 'cover',
+      component: () => import('@/views/CoverView.vue'),
+      meta: { public: true },
+      // Returning learners skip the cover; `?stay=1` (brand link) always shows it.
+      beforeEnter: (to) => (!to.query.stay && hasLearningProgress(useS3JourneyStore()) ? { name: 'overview' } : true),
+    },
     { path: '/auth', name: 'auth', component: () => import('@/views/AuthView.vue'), meta: { public: true } },
     { path: '/start', name: 'start', component: () => import('@/views/StartView.vue') },
     { path: '/planning/:sessionId', name: 'planning', component: () => import('@/views/PlanningView.vue') },

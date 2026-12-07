@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, type Router } from 'vue-router'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api/client'
+import { useS3JourneyStore } from '@/stores/s3Journey'
 import { createAppRouter } from './index'
 
 function authSession(authenticated: boolean, required = true) {
@@ -89,5 +90,24 @@ describe('application auth route guard', () => {
     await router.push('/auth')
 
     expect(router.currentRoute.value.name).toBe('overview')
+  })
+
+  it('shows the public cover to first-time visitors even when login is required', async () => {
+    request.mockResolvedValue(authSession(false))
+
+    await router.push('/')
+
+    expect(router.currentRoute.value.name).toBe('cover')
+  })
+
+  it('sends returning learners past the cover, unless the brand link asks to stay', async () => {
+    request.mockResolvedValue(authSession(true))
+    useS3JourneyStore().setLabStage('workbench')
+
+    await router.push('/')
+    expect(router.currentRoute.value.name).toBe('overview')
+
+    await router.push('/?stay=1')
+    expect(router.currentRoute.value.name).toBe('cover')
   })
 })
