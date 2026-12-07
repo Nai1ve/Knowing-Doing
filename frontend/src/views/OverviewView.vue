@@ -19,7 +19,6 @@ import {
 } from '@/api/caseWorkspaceService'
 import type { ProductWorkspaceSummary } from '@/types/product'
 import { useS3JourneyStore } from '@/stores/s3Journey'
-import { useAuthStore } from '@/stores/auth'
 import ZhidaModal from '@/components/s3/ZhidaModal.vue'
 import EnvScenarioModal from '@/components/s3/EnvScenarioModal.vue'
 import BentoTelemetryPanel, { type BentoTelemetryPayload } from '@/components/s3/BentoTelemetryPanel.vue'
@@ -31,18 +30,6 @@ import MarkdownContent from '@/components/learning/MarkdownContent.vue'
 const route = useRoute()
 const router = useRouter()
 const s3 = useS3JourneyStore()
-const authStore = useAuthStore()
-const oauthBannerDismissed = ref(false)
-const oauthStarting = ref(false)
-
-async function startZhihuLoginFromIntro() {
-  oauthStarting.value = true
-  try {
-    await authStore.authorize('zhihu', route.fullPath)
-  } finally {
-    oauthStarting.value = false
-  }
-}
 
 const FALLBACK_SCENARIO: ZhihuShowcaseScenario = {
   scenarioId: 'scenario-a-singleflight',
@@ -180,6 +167,7 @@ const editorContent = ref<string>('')
 const launching = ref(false)
 const running = ref(false)
 const drawerOpen = ref(false)
+const specOpen = ref(false)
 const statusText = ref('已就绪')
 const errorBanner = ref<string | null>(null)
 const latestTelemetry = ref<BentoTelemetryPayload | null>(null)
@@ -875,13 +863,13 @@ onMounted(async () => {
     <div v-if="s3.labStage !== 'workbench'" class="sub-header">
       <div class="apple-seg" role="tablist" aria-label="实测步骤">
         <button type="button" class="apple-seg-item" :class="{ active: s3.labStage === 'intro' }" @click="backToIntro">
-          1. 原帖共识
+          1 · 看问题
         </button>
         <button type="button" class="apple-seg-item" :class="{ active: s3.labStage === 'warmup' }" @click="enterWarmupAndPrelaunch">
-          2. 原理预热
+          2 · 补原理
         </button>
         <button type="button" class="apple-seg-item" @click="enterWorkbench">
-          3. 代码实测
+          3 · 动手验证
         </button>
       </div>
 
@@ -894,13 +882,6 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div v-else-if="!authStore.session?.auth.authenticated && !oauthBannerDismissed" class="resume-pill">
-          <span class="resume-text">绑定知乎同步进度</span>
-          <button type="button" class="s3-btn s3-btn-zhihu s3-btn-sm resume-go-btn" :disabled="oauthStarting" @click="startZhihuLoginFromIntro">
-            {{ oauthStarting ? '授权中…' : '授权' }}
-          </button>
-          <button type="button" class="dismiss-x" aria-label="关闭提示" @click="oauthBannerDismissed = true">✕</button>
-        </div>
 
         <button type="button" class="s3-btn s3-btn-sm" @click="envModalRef?.open()">换一题 / 搜知乎</button>
       </div>
@@ -909,8 +890,9 @@ onMounted(async () => {
     <!-- STAGE 1: INTRO BRIEF -->
     <div v-if="s3.labStage === 'intro'" class="intro-wrap">
       <div class="intro-hero">
+        <span class="intro-step">第 1 步 · 看问题</span>
         <h1>{{ activeScenario.labTitle }}</h1>
-        <p>先读 {{ visibleArticles.length }} 篇知乎一线排障实录，再进真实沙箱动手验证。</p>
+        <p>先看看知乎上一线工程师怎么讨论它，然后亲手写代码，让测试来验证你是否真的掌握。</p>
       </div>
 
       <div class="zhihu-grid">
@@ -925,41 +907,21 @@ onMounted(async () => {
         </article>
       </div>
 
-      <section class="s3-glass-card challenge-card">
-        <div>
-          <div class="challenge-pills">
+      <section class="s3-glass-card task-card">
+        <div class="task-body">
+          <div class="task-label">
+            <span>你的任务</span>
             <span class="apple-pill blue">{{ activeScenario.domain }}</span>
-            <span class="apple-pill green">+150 XP</span>
           </div>
-          <h2>{{ activeScenario.labTitle }}</h2>
-          <p class="challenge-desc">{{ activeScenario.baguEssence }}</p>
-          <div class="challenge-actions">
-            <button type="button" class="s3-btn s3-btn-primary s3-btn-lg" @click="enterWarmupAndPrelaunch">
-              进入原理预热 →
-            </button>
-            <button type="button" class="s3-btn s3-btn-lg" @click="enterWorkbench">
-              直接写代码
-            </button>
-            <button type="button" class="s3-btn s3-btn-ghost s3-btn-lg" @click="envModalRef?.open()">
-              换一题 ({{ scenarios.length }})
-            </button>
-          </div>
+          <p class="task-desc">{{ activeScenario.baguEssence }}</p>
+          <p class="task-pass"><span class="apple-dot green" />通过标准：{{ activeScenario.verifierTarget }}</p>
         </div>
-
-        <dl class="spec-panel">
-          <div class="spec-item">
-            <dt>验收标准</dt>
-            <dd class="mono">{{ activeScenario.verifierTarget }}</dd>
-          </div>
-          <div class="spec-item">
-            <dt>目标文件</dt>
-            <dd><code>{{ activeScenario.starterFilePath }}</code></dd>
-          </div>
-          <div class="spec-item">
-            <dt>支持语言</dt>
-            <dd class="mono spec-langs">Python 3.10 · C++17 · C11 · Java 17</dd>
-          </div>
-        </dl>
+        <div class="task-actions">
+          <button type="button" class="s3-btn s3-btn-primary s3-btn-lg" @click="enterWarmupAndPrelaunch">
+            开始：先补原理 →
+          </button>
+          <button type="button" class="task-skip" @click="enterWorkbench">跳过，直接写代码</button>
+        </div>
       </section>
     </div>
 
@@ -968,11 +930,11 @@ onMounted(async () => {
       <div class="s3-glass-card warmup-card">
         <div class="warmup-head">
           <div>
-            <span class="apple-pill blue" style="margin-bottom: 6px;">知乎直答 · 原理预热</span>
+            <span class="intro-step">第 2 步 · 补原理（知乎直答）</span>
             <h2>{{ activeScenario.labTitle }}</h2>
           </div>
           <button type="button" class="s3-btn s3-btn-primary" @click="enterWorkbench">
-            进入代码实测 →
+            下一步：动手写代码 →
           </button>
         </div>
 
@@ -1051,7 +1013,10 @@ onMounted(async () => {
         </div>
 
         <div class="wb-bar-right">
-          <button type="button" class="s3-btn s3-btn-sm" @click="drawerOpen = !drawerOpen">
+          <button type="button" class="s3-btn s3-btn-sm" @click="specOpen = !specOpen; drawerOpen = false">
+            题目细节
+          </button>
+          <button type="button" class="s3-btn s3-btn-sm" @click="drawerOpen = !drawerOpen; specOpen = false">
             原帖 ({{ visibleArticles.length }})
           </button>
           <button type="button" class="s3-btn s3-btn-sm" @click="envModalRef?.open()">换一题</button>
@@ -1071,6 +1036,17 @@ onMounted(async () => {
       </div>
 
       <!-- Floating Source Popover -->
+      <div v-if="specOpen" class="s3-glass-card source-popover" role="region" aria-label="题目细节">
+        <div class="popover-head">
+          <strong>题目细节</strong>
+          <button type="button" class="s3-btn s3-btn-ghost s3-btn-sm" @click="specOpen = false">关闭</button>
+        </div>
+        <dl class="spec-list">
+          <div class="popover-item"><dt>通过标准</dt><dd>{{ activeScenario.verifierTarget }}</dd></div>
+          <div class="popover-item"><dt>目标文件</dt><dd><code>{{ activeScenario.starterFilePath }}</code></dd></div>
+          <div class="popover-item"><dt>支持语言</dt><dd>Python 3.10 · C++17 · C11 · Java 17</dd></div>
+        </dl>
+      </div>
       <div v-if="drawerOpen" class="s3-glass-card source-popover" role="region" aria-label="知乎原帖参考">
         <div class="popover-head">
           <strong>知乎原帖参考</strong>
@@ -1345,13 +1321,6 @@ onMounted(async () => {
   font-size: 11.5px;
 }
 
-.dismiss-x {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  padding: 0 4px;
-}
 
 /* STAGE 1: INTRO */
 .intro-wrap {
@@ -1363,6 +1332,14 @@ onMounted(async () => {
 
 .intro-hero {
   margin-bottom: 22px;
+}
+
+.intro-step {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--indigo);
 }
 
 .intro-hero h1 {
@@ -1471,74 +1448,89 @@ onMounted(async () => {
   text-decoration: underline;
 }
 
-.challenge-card {
-  padding: 28px 30px;
-  display: grid;
-  grid-template-columns: 1.45fr 1fr;
-  gap: 32px;
+.task-card {
+  padding: 24px 28px;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 32px;
 }
 
 @media (max-width: 900px) {
-  .challenge-card {
-    grid-template-columns: 1fr;
+  .task-card {
+    flex-direction: column;
+    align-items: flex-start;
     padding: 22px;
   }
 }
 
-.challenge-pills {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.task-body {
+  min-width: 0;
 }
 
-.challenge-card h2 {
-  margin: 10px 0 8px;
-  font-size: 22px;
+.task-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
-.challenge-desc {
-  margin: 0 0 22px;
+.task-desc {
+  margin: 10px 0 8px;
   font-size: 14px;
   color: var(--ink-soft);
   line-height: 1.65;
 }
 
-.challenge-actions {
+.task-pass {
+  margin: 0;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.task-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 10px;
 }
 
-.spec-panel {
+.task-skip {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.task-skip:hover {
+  color: var(--indigo);
+}
+
+.spec-list {
   margin: 0;
-  background: var(--card-tint);
-  border-radius: 12px;
-  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 
-.spec-item dt {
-  font-size: 11.5px;
+.spec-list dt {
+  font-size: 11px;
   color: var(--muted);
   margin-bottom: 3px;
-  font-weight: 500;
 }
 
-.spec-item dd {
+.spec-list dd {
   margin: 0;
-  font-size: 13px;
   color: var(--ink);
   font-weight: 550;
-}
-
-.spec-langs {
-  color: var(--ink-soft);
 }
 
 /* STAGE 2: WARMUP */
