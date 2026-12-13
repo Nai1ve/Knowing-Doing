@@ -30,7 +30,7 @@ export function createAppRouter(history = createWebHistory(import.meta.env.BASE_
     { path: '/overview', name: 'overview', component: () => import('@/views/OverviewView.vue') },
     { path: '/route', name: 'route', redirect: '/roadmap' },
     { path: '/roadmap', name: 'roadmap', component: () => import('@/views/RouteView.vue') },
-    { path: '/roadmap/:roadmapId/node/:nodeId', name: 'roadmap-node', component: () => import('@/views/RouteView.vue') },
+    { path: '/roadmap/:roadmapId/node/:nodeId', name: 'roadmap-node', component: () => import('@/views/RoadmapNodeView.vue') },
     { path: '/roadmap/:roadmapId/node/:nodeId/case', name: 'case-setup', component: () => import('@/views/CaseSetupView.vue') },
     { path: '/workspace/:workspaceRunId', name: 'code-workspace', component: () => import('@/views/CodeWorkspaceView.vue') },
     { path: '/lesson', name: 'lesson', component: () => import('@/views/LessonView.vue') },
@@ -55,7 +55,7 @@ export function createAppRouter(history = createWebHistory(import.meta.env.BASE_
       void auth.bootstrapSession()
       return true
     }
-    if (to.name === 'overview' && !to.query.skipCover && !hasSeenCover()) {
+    if (to.name === 'overview' && to.query.connection !== 'zhihu' && !to.query.skipCover && !hasSeenCover()) {
       const s3 = useS3JourneyStore()
       if (auth.session?.learnerId && typeof s3.switchLearner === 'function') {
         s3.switchLearner(auth.session.learnerId)
@@ -80,6 +80,8 @@ export function createAppRouter(history = createWebHistory(import.meta.env.BASE_
       if (to.name === 'auth' && session && (session.auth.authenticated || (!session.auth.required && !to.query.reason))) return { name: 'overview' }
       return true
     }
+    // These three screens can complete their local exercises during an outage.
+    if (!session && ['overview', 'roadmap', 'writing'].includes(String(to.name))) return true
     if (!session || (session.auth.required && !session.auth.authenticated)) return { name: 'auth', query: { redirect: safeRedirectPath(to.fullPath) }, replace: true }
     return true
   })

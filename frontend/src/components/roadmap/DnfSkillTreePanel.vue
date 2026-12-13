@@ -205,7 +205,7 @@ function launchMappedSandbox() {
   if (!mappedScenarioId.value) return
   s3.registerScenarioRune(mappedScenarioId.value, selectedNode.value.id)
   s3.selectScenarioAndEnterWorkbench(mappedScenarioId.value)
-  void router.push({ name: 'overview' })
+  void router.push({ name: 'overview', query: { sandbox: 'legacy' } })
 }
 
 function launchDynamicSandbox() {

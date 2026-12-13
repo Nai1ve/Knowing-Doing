@@ -1,4 +1,5 @@
 export interface LearningProgressSignals {
+  digestionByTrack?: Record<string, number>
   runs: unknown[]
   verifiedRunes: string[]
   labStage: string
@@ -12,7 +13,7 @@ let memoryCoverSeen = false
  * step is a returning user: send them straight to the lab instead of the cover.
  */
 export function hasLearningProgress(signals: LearningProgressSignals): boolean {
-  return signals.runs.length > 0 || signals.verifiedRunes.length > 0 || signals.labStage !== 'intro'
+  return Object.values(signals.digestionByTrack ?? {}).some(value => value > 0) || signals.runs.length > 0 || signals.verifiedRunes.length > 0 || signals.labStage !== 'intro'
 }
 
 export function hasSeenCover(): boolean {

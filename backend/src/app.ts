@@ -19,6 +19,7 @@ import { ZhihuGateway } from './zhihu-gateway.js'
 import { ZhihuOpenApiError, type ZhihuOpenApiClient } from './zhihu-openapi.js'
 import type { ProductRepository } from './product-repository.js'
 import { MixedGymService } from './mixed-gym-service.js'
+import { registerCrossDomainRoutes } from './routes/cross-domain.js'
 import { registerIdentityRoutes } from './routes/auth.js'
 import { sessionCookie, sessionCookieHeader } from './routes/helpers.js'
 import { registerPlanningRoutes } from './routes/planning.js'
@@ -127,6 +128,8 @@ export function buildApp(dependencies: AppDependencies): { app: FastifyInstance;
     const response = errorResponse(error)
     reply.code(response.statusCode).send(response.body)
   })
+
+  registerCrossDomainRoutes(app, dependencies)
 
   app.get('/healthz', async (_request, reply) => reply.send({ ok: true }))
 

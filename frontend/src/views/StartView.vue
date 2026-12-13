@@ -235,7 +235,7 @@ function launchRecommendedRune(runeId: string) {
   s3.setRecommendedRune(runeId)
   if (scenarioId) {
     s3.selectScenarioAndEnterWorkbench(scenarioId)
-    void router.push({ name: 'overview' })
+    void router.push({ name: 'overview', query: { sandbox: 'legacy' } })
   } else {
     void router.push({ name: 'roadmap' })
   }

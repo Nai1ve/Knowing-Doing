@@ -1,3 +1,7 @@
+import { isOfflineDemoMode } from '@/services/offlineDemo'
+import type { Strategy } from '@/services/singleflightTrial'
+import type { Entry, TrialResult } from '@/services/domainVerifier'
+import { TRACKS, type CareerTrackKey } from '@/data/pathwayConfig'
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import {
@@ -47,7 +51,33 @@ export interface S3ExecutionEvidence {
 
 const STORAGE_PREFIX = 'zhixing.s3.journey.v3.'
 
+type TrackMap<T> = Record<CareerTrackKey, T>
+type Digestion = 0 | 45 | 100
+
+function trackMap<T>(initial: T): TrackMap<T> {
+  return { accounting: initial, legal: initial, software: initial }
+}
+
+export interface TrialDraft {
+  mode?: 'review' | 'entry'
+  entries: Entry[]
+  picks: Record<string, string>
+  strategy: Strategy
+  checked: boolean
+}
+
 interface PersistedS3State {
+  verifiedVoucher: { summary: string; entries: Entry[] } | null
+  legalNotes: Record<string, string>
+  accountingAttempts: number
+  accountingSummary: string
+  draftsByTrack: TrackMap<TrialDraft | null>
+  evidenceByTrack: TrackMap<TrialResult | null>
+  activeTrack: CareerTrackKey
+  digestionByTrack: TrackMap<Digestion>
+  spoilerBlockedByTrack: TrackMap<boolean>
+  detourByTrack: TrackMap<string>
+
   activeScenarioId: string
   labStage: S3LabStage
   honestyStatus: S3HonestyStatus
@@ -74,7 +104,33 @@ function loadPersisted(learnerId: string): Partial<PersistedS3State> {
   try {
     const raw = window.localStorage.getItem(storageKeyFor(learnerId))
     if (!raw) return {}
-    return JSON.parse(raw) as Partial<PersistedS3State>
+    const data = JSON.parse(raw) as Partial<PersistedS3State>
+    // Upgrade earlier Singleflight runs using their recorded verifier output.
+    if (data && !data.digestionByTrack && Array.isArray(data.runs)) {
+      const history = data.runs.filter(run => run.scenarioId === TRACKS.software.scenarioId)
+      const last = history.at(-1)
+      if (last) {
+        const firstFailure = history.find(run => !run.passedAll)
+        const failure = firstFailure?.assertions.find(item => !item.pass)?.label
+        data.detourByTrack = { ...trackMap(''), software: failure ?? '' }
+        data.digestionByTrack = { ...trackMap<Digestion>(0), software: last.passedAll ? 100 : 45 }
+        data.evidenceByTrack = { ...trackMap<TrialResult | null>(null), software: {
+          checks: last.assertions.map(item => ({label: item.label, ok: item.pass})),
+          consequence: last.passedAll ? '' : (failure ?? '沙箱核验未通过'),
+          practiceRunId: last.practiceRunId ?? undefined, hint: '', postIndex: 0,
+        } }
+      }
+    }
+    // Older versions recorded a refused spoiler request, before the reference reader existed.
+    if (data && data.accountingAttempts === undefined) {
+      data.spoilerBlockedByTrack = { ...trackMap(false), software: data.honestyStatus === 'guided_completed' }
+    }
+    if (data?.evidenceByTrack?.accounting?.checks.length === 4) {
+      data.evidenceByTrack.accounting = null
+      if (data.digestionByTrack) data.digestionByTrack.accounting = 0
+      if (data.draftsByTrack?.accounting) data.draftsByTrack.accounting.checked = false
+    }
+    return data ?? {}
   } catch {
     return {}
   }
@@ -85,6 +141,62 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     typeof window !== 'undefined' ? window.localStorage.getItem('zhixing.learner.id') || 'anonymous' : 'anonymous',
   )
   const initial = loadPersisted(currentLearnerId.value)
+
+  const accountingSummary = ref<string>(initial.accountingSummary ?? '')
+  const accountingAttempts = ref<number>(initial.accountingAttempts ?? 0)
+  const legalNotes = ref<Record<string, string>>(initial.legalNotes ?? {})
+  const verifiedVoucher = ref<{ summary: string; entries: Entry[] } | null>(initial.verifiedVoucher ?? null)
+  const draftsByTrack = ref({...trackMap<TrialDraft | null>(null), ...initial.draftsByTrack})
+  const evidenceByTrack = ref({ ...trackMap<TrialResult | null>(null), ...initial.evidenceByTrack })
+  const activeTrack = ref<CareerTrackKey>(initial.activeTrack ?? 'software')
+  const pathway = computed(() => TRACKS[activeTrack.value])
+  const digestionByTrack = ref({ ...trackMap<Digestion>(0), ...initial.digestionByTrack })
+  const spoilerBlockedByTrack = ref({ ...trackMap(false), ...initial.spoilerBlockedByTrack })
+  const detourByTrack = ref({ ...trackMap(''), ...initial.detourByTrack })
+
+  function selectTrack(track: CareerTrackKey) {
+    activeTrack.value = track
+    if (track === 'software') activeJob.value = 'software'
+    persist()
+  }
+
+  function saveDraft(track: CareerTrackKey, draft: TrialDraft) {
+    draftsByTrack.value[track] = draft
+    persist()
+  }
+
+  function recordTrial(track: CareerTrackKey, evidence: TrialResult, draft: TrialDraft) {
+    draftsByTrack.value[track] = draft
+    const passed = evidence.checks.length > 0 && evidence.checks.every(check => check.ok)
+    if (track === 'accounting') {
+      accountingAttempts.value++
+      verifiedVoucher.value = passed ? { summary: accountingSummary.value, entries: draft.entries.map(row => ({ ...row })) } : null
+    }
+    evidenceByTrack.value[track] = evidence
+    digestionByTrack.value[track] = passed ? 100 : 45
+    if (!passed && !detourByTrack.value[track]) detourByTrack.value[track] = evidence.detourSummary || evidence.consequence
+    persist()
+  }
+
+  function blockSpoiler() {
+    spoilerBlockedByTrack.value[activeTrack.value] = true
+    persist()
+  }
+
+  function resetTrial() {
+    if (activeTrack.value === 'accounting') {
+      accountingSummary.value = ''
+      accountingAttempts.value = 0
+      verifiedVoucher.value = null
+    }
+    if (activeTrack.value === 'legal') legalNotes.value = {}
+    draftsByTrack.value[activeTrack.value] = null
+    evidenceByTrack.value[activeTrack.value] = null
+    digestionByTrack.value[activeTrack.value] = 0
+    detourByTrack.value[activeTrack.value] = ''
+    spoilerBlockedByTrack.value[activeTrack.value] = false
+    persist()
+  }
 
   const activeScenarioId = ref<string>(initial.activeScenarioId ?? 'scenario-a-singleflight')
   const labStage = ref<S3LabStage>(initial.labStage ?? 'intro')
@@ -113,6 +225,16 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   const hubLoading = ref(false)
 
   function applyPersisted(data: Partial<PersistedS3State>) {
+    accountingSummary.value = data.accountingSummary ?? ''
+    accountingAttempts.value = data.accountingAttempts ?? 0
+    legalNotes.value = data.legalNotes ?? {}
+    verifiedVoucher.value = data.verifiedVoucher ?? null
+    draftsByTrack.value = { ...trackMap<TrialDraft | null>(null), ...data.draftsByTrack }
+    evidenceByTrack.value = { ...trackMap<TrialResult | null>(null), ...data.evidenceByTrack }
+    activeTrack.value = data.activeTrack ?? 'software'
+    digestionByTrack.value = { ...trackMap<Digestion>(0), ...data.digestionByTrack }
+    spoilerBlockedByTrack.value = { ...trackMap(false), ...data.spoilerBlockedByTrack }
+    detourByTrack.value = { ...trackMap(''), ...data.detourByTrack }
     activeScenarioId.value = data.activeScenarioId ?? 'scenario-a-singleflight'
     labStage.value = data.labStage ?? 'intro'
     honestyStatus.value = data.honestyStatus ?? 'unverified'
@@ -137,6 +259,10 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     if (typeof window === 'undefined') return
     try {
       const snapshot: PersistedS3State = {
+        accountingSummary: accountingSummary.value,
+        accountingAttempts: accountingAttempts.value,
+        legalNotes: legalNotes.value,
+        verifiedVoucher: verifiedVoucher.value,
         activeScenarioId: activeScenarioId.value,
         labStage: labStage.value,
         honestyStatus: honestyStatus.value,
@@ -145,6 +271,12 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
         lastPracticeRunId: lastPracticeRunId.value,
         lastWorkspaceRunId: lastWorkspaceRunId.value,
         activeJob: activeJob.value,
+        draftsByTrack: draftsByTrack.value,
+        evidenceByTrack: evidenceByTrack.value,
+        activeTrack: activeTrack.value,
+        digestionByTrack: digestionByTrack.value,
+        spoilerBlockedByTrack: spoilerBlockedByTrack.value,
+        detourByTrack: detourByTrack.value,
         recommendedRuneId: recommendedRuneId.value,
         verifiedRunes: verifiedRunes.value,
         guidedRunes: guidedRunes.value,
@@ -160,9 +292,12 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   }
 
   async function hydrateFromHub() {
+    if (isOfflineDemoMode()) return
+    const learner = currentLearnerId.value
     hubLoading.value = true
     try {
       const data = await getMyLearningHub()
+      if (currentLearnerId.value !== learner) return
       hubData.value = data
       if (data.profile) {
         const role = data.profile.targetRole
@@ -193,6 +328,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
       }
     }
     if (changed) {
+      hubData.value = null
       applyPersisted(loadPersisted(nextLearnerId))
     }
     void hydrateFromHub()
@@ -253,6 +389,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   }
 
   function setActiveJob(job: S3JobKey) {
+    activeTrack.value = 'software'
     activeJob.value = job
     persist()
   }
@@ -307,7 +444,7 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
     if (input.workspaceRunId) lastWorkspaceRunId.value = input.workspaceRunId
 
     if (input.passedAll) {
-      const guided = usedReferenceSolution.value
+      const guided = usedReferenceSolution.value || (input.scenarioId === TRACKS.software.scenarioId && spoilerBlockedByTrack.value.software)
       honestyStatus.value = guided ? 'guided_completed' : 'independent_verified'
       const runeId = resolveScenarioRuneId(input.scenarioId)
       if (runeId) {
@@ -347,6 +484,15 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   }
 
   function resetJourney() {
+    verifiedVoucher.value = null
+    legalNotes.value = {}
+    accountingAttempts.value = 0
+    accountingSummary.value = ''
+    draftsByTrack.value = trackMap<TrialDraft | null>(null)
+    evidenceByTrack.value = trackMap<TrialResult | null>(null)
+    digestionByTrack.value = trackMap<Digestion>(0)
+    spoilerBlockedByTrack.value = trackMap(false)
+    detourByTrack.value = trackMap('')
     activeScenarioId.value = 'scenario-a-singleflight'
     labStage.value = 'intro'
     honestyStatus.value = 'unverified'
@@ -365,6 +511,12 @@ export const useS3JourneyStore = defineStore('s3Journey', () => {
   }
 
   return {
+    accountingSummary,
+    accountingAttempts,
+    legalNotes,
+    verifiedVoucher,
+    draftsByTrack, saveDraft, evidenceByTrack, pathway, activeTrack, digestionByTrack, spoilerBlockedByTrack, detourByTrack,
+    selectTrack, recordTrial, blockSpoiler, resetTrial,
     currentLearnerId,
     activeScenarioId,
     labStage,

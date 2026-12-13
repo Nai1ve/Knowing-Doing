@@ -8,6 +8,7 @@ import { createAuthRedirectHandler } from '@/utils/auth-events'
 import { initTheme } from '@/composables/useTheme'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/gallery.css'
 import '@vue-flow/core/dist/style.css'
 
 initTheme()

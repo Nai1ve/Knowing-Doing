@@ -1,3 +1,4 @@
+export type { CareerTrackKey } from './pathwayConfig'
 export type S3JobKey = 'software' | 'ai' | 'embedded'
 export type RuneSandboxMode = 'showcase' | 'dynamic' | 'preview'
 

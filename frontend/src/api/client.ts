@@ -1,3 +1,4 @@
+import { isOfflineDemoMode } from '@/services/offlineDemo'
 export interface ApiClientOptions {
   baseUrl: string
   getToken?: () => string | null
@@ -58,6 +59,8 @@ function isJsonResponse(response: Response): boolean {
 
 export function createApiClient(options: ApiClientOptions) {
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const offline = isOfflineDemoMode()
+    if (offline && path !== '/auth/session') throw new ApiError(503, '离线保底模式')
     const headers = new Headers(init.headers)
     headers.set('Accept', 'application/json')
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData
@@ -66,7 +69,7 @@ export function createApiClient(options: ApiClientOptions) {
     if (token) headers.set('Authorization', `Bearer ${token}`)
     const csrfToken = options.getCsrfToken?.()
     if (csrfToken && init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase())) headers.set('X-CSRF-Token', csrfToken)
-    const response = await fetch(`${options.baseUrl}${path}`, { ...init, credentials: init.credentials ?? 'include', headers })
+    const response = await fetch(`${offline ? '/api' : options.baseUrl}${path}`, { ...init, credentials: init.credentials ?? 'include', headers })
     const text = await response.text()
     let payload: unknown
     if (text) {

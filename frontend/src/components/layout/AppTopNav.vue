@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { isOfflineDemoMode } from "@/services/offlineDemo"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { TRACKS, type CareerTrackKey } from '@/data/pathwayConfig'
 import { Sun, Moon, LogOut } from 'lucide-vue-next'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 import { useAuthStore } from '@/stores/auth'
@@ -13,18 +15,26 @@ const authStore = useAuthStore()
 
 const routeName = computed(() => String(route.name ?? 'overview'))
 const { theme, logoSrc, toggleTheme } = useTheme()
+const roleMenu = ref<HTMLDetailsElement | null>(null)
+function closeMenu(event: PointerEvent) {
+  if (roleMenu.value && !roleMenu.value.contains(event.target as Node)) roleMenu.value.open = false
+}
+function changeRole(track: CareerTrackKey) {
+  s3.selectTrack(track)
+  if (roleMenu.value) roleMenu.value.open = false
+  if (route.query.sandbox || route.query.dynamicTopic) void router.replace({ name: 'overview' })
+}
 const oauthBusy = ref(false)
 const oauthNotice = ref('')
 
 const isZhihuLoggedIn = computed(() => Boolean(authStore.session?.auth.authenticated))
-const zhihuDisplayName = computed(
-  () => authStore.session?.auth.profile?.displayName || '知乎用户',
-)
+const zhihuDisplayName = computed(() => authStore.session?.auth.profile?.displayName || '知乎用户')
 const zhihuAvatarUrl = computed(() => authStore.session?.auth.profile?.avatarUrl || null)
 
 onMounted(async () => {
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', handleNavResize)
+    document.addEventListener('pointerdown', closeMenu)
   }
   void nextTick(() => syncNavPill())
 
@@ -33,10 +43,14 @@ onMounted(async () => {
     if (result === 'connected') {
       await authStore.refreshAfterOAuth()
       oauthNotice.value = '知乎账号已登录'
-      setTimeout(() => { oauthNotice.value = '' }, 4000)
+      setTimeout(() => {
+        oauthNotice.value = ''
+      }, 4000)
     } else if (result === 'failed') {
       oauthNotice.value = '知乎授权未完成，请重试'
-      setTimeout(() => { oauthNotice.value = '' }, 4500)
+      setTimeout(() => {
+        oauthNotice.value = ''
+      }, 4500)
     }
     const nextQuery = { ...route.query }
     delete nextQuery.connection
@@ -90,52 +104,19 @@ function handleNavResize() {
   syncNavPill()
 }
 
-// Ordered along the learning loop: practise → see progress → write it up → pick a new direction.
 const tabs = computed(() => [
-  {
-    key: 'lab',
-    to: { name: 'overview' },
-    label: '真问题练习',
-    hint: '读知乎真实讨论，再写代码验证',
-    meta: '',
-    active: ['overview', 'code-workspace', 'lesson', 'case-setup', 'gym-build'].includes(routeName.value),
-  },
-  {
-    key: 'roadmap',
-    to: { name: 'roadmap' },
-    label: '技能树',
-    hint: '通过的题目会点亮对应技能',
-    meta: s3.totalEarnedExp > 0 ? `${s3.totalEarnedExp} XP` : '',
-    active: ['roadmap', 'roadmap-node', 'review', 'profile'].includes(routeName.value),
-  },
-  {
-    key: 'writing',
-    to: { name: 'writing' },
-    label: '复盘写作',
-    hint: '把练习过程整理成一篇复盘文章',
-    meta: s3.runs.length > 0 ? String(s3.runs.length) : '',
-    active: ['writing', 'notes'].includes(routeName.value),
-  },
-  {
-    key: 'planning',
-    to: { name: 'start' },
-    label: '方向测评',
-    hint: '选择发展方向，做几道题，推荐适合你的题目',
-    meta: '',
-    active: ['start', 'planning', 'roadmap-preview'].includes(routeName.value),
-  },
+  { key: 'roadmap', label: '成长地图', active: ['roadmap', 'roadmap-node'].includes(routeName.value) },
+  { key: 'overview', label: '真题实操', active: ['overview', 'code-workspace'].includes(routeName.value) },
+  { key: 'writing', label: '实证复盘', active: routeName.value === 'writing' },
 ])
-
-watch(
-  [routeName, () => s3.runs.length, () => s3.totalEarnedExp],
-  () => {
-    void nextTick(() => syncNavPill())
-  },
-)
+watch([routeName, () => s3.digestionByTrack[s3.activeTrack]], () => {
+  void nextTick(() => syncNavPill())
+})
 
 onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', handleNavResize)
+    document.removeEventListener('pointerdown', closeMenu)
   }
 })
 
@@ -145,7 +126,9 @@ async function handleZhihuLogin() {
     const ok = await authStore.authorize('zhihu', route.fullPath)
     if (!ok) {
       oauthNotice.value = authStore.callbackMessage || '知乎 OAuth 暂不可用'
-      setTimeout(() => { oauthNotice.value = '' }, 4000)
+      setTimeout(() => {
+        oauthNotice.value = ''
+      }, 4000)
     }
   } finally {
     oauthBusy.value = false
@@ -158,7 +141,9 @@ async function handleLogout() {
     await authStore.logout()
     await authStore.bootstrapSession(true)
     oauthNotice.value = '已退出知乎账号'
-    setTimeout(() => { oauthNotice.value = '' }, 3000)
+    setTimeout(() => {
+      oauthNotice.value = ''
+    }, 3000)
   } finally {
     oauthBusy.value = false
   }
@@ -168,8 +153,8 @@ async function handleLogout() {
 <template>
   <header class="shell-header">
     <RouterLink :to="{ name: 'cover', query: { stay: '1' } }" class="brand" title="回到首页">
-      <img :src="logoSrc" alt="知行 CodeLab" class="brand-logo" />
-      <span class="brand-name">知行 CodeLab</span>
+      <img :src="logoSrc" alt="知行" class="brand-logo" />
+      <span class="brand-name">知行</span><span class="brand-path">✦ {{ s3.pathway.pathwayName }}</span>
     </RouterLink>
 
     <nav ref="navRef" class="nav-tabs" :class="{ 'pill-ready': pillReady }" aria-label="主功能导航">
@@ -177,18 +162,30 @@ async function handleLogout() {
       <RouterLink
         v-for="tab in tabs"
         :key="tab.key"
-        :to="tab.to"
+        :to="{ name: tab.key }"
         class="nav-tab"
-        :title="tab.hint"
         :class="{ active: tab.active }"
         :aria-current="tab.active ? 'page' : undefined"
       >
         <span>{{ tab.label }}</span>
-        <span v-if="tab.meta" class="nav-meta">{{ tab.meta }}</span>
+        <span v-if="tab.key === 'writing' && s3.digestionByTrack[s3.activeTrack] === 100" class="nav-meta"
+          >1</span
+        >
       </RouterLink>
     </nav>
 
     <div class="header-actions">
+      <small v-if="isOfflineDemoMode()" class="offline-mark">离线保底</small>
+      <details ref="roleMenu" class="role-menu" @keydown.esc="roleMenu && (roleMenu.open = false)">
+        <summary class="role-select" aria-label="切换职业途径">{{ s3.pathway.name }} ▾</summary>
+        <div class="role-options">
+          <template v-for="(track, key) in TRACKS" :key="key">
+            <button v-if="key !== s3.activeTrack" @click="changeRole(key)">
+              {{ track.name }} <span>✦ {{ track.pathwayName }}</span>
+            </button>
+          </template>
+        </div>
+      </details>
       <span v-if="oauthNotice" class="oauth-notice">{{ oauthNotice }}</span>
 
       <button
@@ -216,13 +213,7 @@ async function handleLogout() {
           <LogOut :size="12" aria-hidden="true" />
         </button>
       </div>
-      <button
-        v-else
-        type="button"
-        class="zhihu-login-btn"
-        :disabled="oauthBusy"
-        @click="handleZhihuLogin"
-      >
+      <button v-else-if="!isOfflineDemoMode()" type="button" class="zhihu-login-btn" :disabled="oauthBusy" @click="handleZhihuLogin">
         <span class="zh-monogram" aria-hidden="true">知</span>
         <span>知乎登录</span>
       </button>
@@ -231,6 +222,7 @@ async function handleLogout() {
 </template>
 
 <style scoped>
+.offline-mark {color:var(--ink-soft);font-size:11px}
 .shell-header {
   position: sticky;
   top: 0;
@@ -318,7 +310,10 @@ async function handleLogout() {
   white-space: nowrap;
   flex: none;
   text-decoration: none;
-  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .nav-tab:hover {
@@ -374,7 +369,9 @@ async function handleLogout() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .theme-icon-btn:hover {
@@ -394,7 +391,9 @@ async function handleLogout() {
   padding: 0 12px 0 8px;
   font-size: 12px;
   font-weight: 600;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .zhihu-login-btn:hover:not(:disabled) {
@@ -472,6 +471,95 @@ async function handleLogout() {
     padding: 0 14px;
   }
   .hide-narrow {
+    display: none;
+  }
+}
+.brand-path {
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
+  color: var(--mystic);
+  font-size: 13px;
+}
+.role-select {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 6px 10px;
+}
+.nav-tab .nav-meta,
+.nav-tab.active .nav-meta {
+  background: var(--ok-soft);
+  color: var(--ok);
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.role-menu {
+  position: relative;
+}
+.role-select {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 550;
+}
+.role-select::-webkit-details-marker {
+  display: none;
+}
+.role-options {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.role-options button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 10px;
+}
+.role-options button:hover {
+  background: var(--surface-muted);
+}
+.role-options span {
+  color: var(--mystic);
+  margin-left: 8px;
+  font-size: 13px;
+}
+@media (min-width: 900px) {
+  .shell-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .header-actions {
+    justify-self: end;
+  }
+}
+.shell-header {
+  height: 62px;
+}
+@media (max-width: 760px) {
+  .shell-header {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px;
+    gap: 8px;
+  }
+  .nav-tabs {
+    order: 3;
+    justify-content: center;
+    margin: auto;
+  }
+  .brand-path {
     display: none;
   }
 }
