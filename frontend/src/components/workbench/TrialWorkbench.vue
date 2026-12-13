@@ -210,9 +210,10 @@ function reset() {
         </div>
         <button class="btn-secondary" :disabled="busy || connecting" @click="reset">重置</button>
       </header>
-      <p class="task-intro">
-        {{ accounting && mode === 'entry' ? TRACKS.accounting.entryIntro : s3.pathway.intro }}
-      </p>
+      <div class="task-intro" role="region" aria-label="实操任务">
+        <span class="task-badge">实操任务</span>
+        <p>{{ accounting && mode === 'entry' ? TRACKS.accounting.entryIntro : s3.pathway.intro }}</p>
+      </div>
       <PostCards strip excerpt :highlighted="recommended" />
       <div class="workbench-grid" :class="{ 'accounting-grid': accounting }" :inert="busy">
         <DocumentTicketReader

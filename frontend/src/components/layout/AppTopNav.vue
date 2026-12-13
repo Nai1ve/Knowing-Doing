@@ -3,7 +3,7 @@ import { isOfflineDemoMode } from '@/services/offlineDemo'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { TRACKS, type CareerTrackKey } from '@/data/pathwayConfig'
-import { Sun, Moon, LogOut } from 'lucide-vue-next'
+import { Sun, Moon, LogOut, Home } from 'lucide-vue-next'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme } from '@/composables/useTheme'
@@ -178,6 +178,14 @@ async function handleLogout() {
           >
             {{ track.name }} <span>✦ {{ track.pathwayName }}</span> {{ key === s3.activeTrack ? '✓' : '' }}
           </button>
+          <div class="role-divider" role="separator" />
+          <RouterLink
+            :to="{ name: 'cover', query: { stay: '1' } }"
+            class="role-home-item"
+            @click="roleMenu && (roleMenu.open = false)"
+          >
+            ← 返回首页封面
+          </RouterLink>
         </div>
       </details>
     </div>
@@ -199,6 +207,16 @@ async function handleLogout() {
     <div class="header-actions">
       <small v-if="isOfflineDemoMode()" class="offline-mark">离线保底</small>
       <span v-if="oauthNotice" class="oauth-notice">{{ oauthNotice }}</span>
+
+      <RouterLink
+        :to="{ name: 'cover', query: { stay: '1' } }"
+        class="home-nav-btn"
+        title="返回首页封面"
+        aria-label="返回首页封面"
+      >
+        <Home :size="14" aria-hidden="true" />
+        <span>首页</span>
+      </RouterLink>
 
       <button
         type="button"
@@ -269,6 +287,14 @@ async function handleLogout() {
   text-decoration: none;
   color: var(--ink);
   flex: none;
+  padding: 5px 10px 5px 6px;
+  margin-left: -6px;
+  border-radius: 980px;
+  transition: background 0.15s ease;
+}
+
+.brand:hover {
+  background: var(--surface-muted);
 }
 
 .brand-logo {
@@ -572,6 +598,50 @@ details[open] .role-select {
   color: var(--mystic);
   margin-left: 8px;
   font-size: 13px;
+}
+.role-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 6px;
+}
+.role-options .role-home-item {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 520;
+}
+.role-options .role-home-item:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.home-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 980px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 560;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.home-nav-btn:hover {
+  background: var(--surface-muted);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 @media (min-width: 900px) {
   .shell-header {

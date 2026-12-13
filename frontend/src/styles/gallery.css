@@ -866,7 +866,42 @@ html[data-theme="dark"] .gallery .dock-cta.ok { background:#34D399; }
 /* Trial workspace */
 .gallery .trial-container {padding-top:20px;padding-bottom:140px}
 .gallery .trial-container .practice-bar {margin-bottom:8px}
-.gallery .task-intro {margin:0 0 14px;line-height:1.55;color:var(--ink-2)}
+.gallery .task-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 13px 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.gallery .task-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 660;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.gallery .task-intro p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 1.55;
+  color: var(--ink);
+}
+html[data-theme="dark"] .gallery .task-intro {
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
+  border-color: color-mix(in srgb, var(--border) 70%, var(--accent) 30%);
+  border-left-color: var(--accent);
+}
 .gallery .accounting-grid {grid-template-columns:clamp(290px,26vw,320px) minmax(0,1fr);gap:18px;align-items:start}
 .gallery .accounting-grid .main-sheet,.gallery .mentor-drawer .side-sheet {min-height:0}
 .gallery .voucher-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
