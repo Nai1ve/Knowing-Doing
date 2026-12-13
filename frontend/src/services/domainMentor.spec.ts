@@ -26,7 +26,7 @@ it('keeps the entire offline verification and tutoring path local until explicit
   expect(answer).toMatchObject({
     fallbackUsed: true,
     antiSpoilerTriggered: true,
-    noteFeedback: expect.stringMatching(/外购.*福利.*进项转出/),
+    noteFeedback: expect.stringMatching(/外购.*福利.*抵扣/),
   })
   expect(request).not.toHaveBeenCalled()
   history.replaceState(null, '', '/?demo=online')
@@ -61,4 +61,17 @@ it('returns live mentor feedback and the recommended post', async () => {
   expect(
     await askDomainMentor({ track: 'accounting', hasAttempted: true, summaryOrNote: '外购礼盒' }),
   ).toEqual(response)
+})
+
+it('resolves a follow-up against the selected ledger and the prior topic offline', async () => {
+  history.replaceState(null, '', '/?demo=offline')
+  const input = {
+    track: 'accounting' as const,
+    hasAttempted: true,
+    history: [{ role: 'user' as const, text: '外购商品怎么核对' }],
+  }
+  expect(
+    (await askDomainMentor({ ...input, contextHint: 'DK-026', question: '那这一笔呢？' })).reply,
+  ).toContain('DK-026')
+  expect((await askDomainMentor({ ...input, question: '已经平了为什么还会错？' })).reply).toContain('合计')
 })

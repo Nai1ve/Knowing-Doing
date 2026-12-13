@@ -34,20 +34,20 @@ export function verifyAccounting(input: z.infer<typeof accountingSchema>) {
     rows.some(row => row.dir === dir && normalizeSubject(row.subject) === normalizeSubject(subject) && row.amount === amount)
   const outputTax = rows.some(row => normalizeSubject(row.subject).includes('销项税额'))
   const checks = [
-    { label: '金额有效且借贷平衡', ok: rows.length === 3 && valid && dr === cr, hint: '按分重算三行借贷合计，检查方向、正数金额及小数位。' },
-    ...(typeof input.summary === 'string' ? [{ label: '凭证摘要已填写', ok: !!input.summary.trim(), hint: '这批货物从哪里来，领用后用途如何变化？' }] : []),
-    { label: '福利发放金额及借贷方向', ok: has('dr', subjects.benefits, 113000), hint: '核对职工实际领用的含税福利成本。' },
-    { label: '库存出库金额及借贷方向', ok: has('cr', subjects.inventory, 100000), hint: '对照领用数量与发票不含税单价，库存应当增加还是减少？' },
-    { label: '增值税明细科目及金额', ok: !outputTax && has('cr', subjects.transfer, 13000), hint: '抵扣台账中哪一笔进项随用途改变需要调整？' },
+    { id: 'balance', label: '金额有效且借贷平衡', ok: rows.length === 3 && valid && dr === cr, hint: '按分重算三行借贷合计，检查方向、正数金额及小数位。' },
+    ...(typeof input.summary === 'string' ? [{ id: 'summary', label: '凭证摘要已填写', ok: !!input.summary.trim(), hint: '这批货物从哪里来，领用后用途如何变化？' }] : []),
+    { id: 'benefit', label: '福利发放金额及借贷方向', ok: has('dr', subjects.benefits, 113000), hint: '核对职工实际领用的含税福利成本。' },
+    { id: 'stock', label: '库存出库金额及借贷方向', ok: has('cr', subjects.inventory, 100000), hint: '对照领用数量与发票不含税单价，库存应当增加还是减少？' },
+    { id: 'tax', label: '增值税明细科目及金额', ok: !outputTax && has('cr', subjects.transfer, 13000), hint: '抵扣台账中哪一笔进项随用途改变需要调整？' },
   ]
   const errors = checks.filter(check => !check.ok)
   const hint = outputTax ? '发票显示礼盒由谁生产？领用单上有对外销售记录吗？' : errors[0]?.hint ?? ''
   const consequence = outputTax
-    ? (valid && dr === cr ? '借贷虽平，但' : '') + '将外购福利误记为销项税额会导致当期申报表虚增收入 ¥100,000，触发金税四期比对预警！'
+    ? (valid && dr === cr ? '借贷虽平，但' : '') + '这 ¥13,000 会被错误归入销项税额，而抵扣台账中此前已抵扣的 ¥13,000 进项未转出，并错误确认商品销售收入或错配科目。'
     : errors.length ? '凭证复核未通过：' + errors.map(e => e.label).join('、') + '。' : ''
   return { passedAll: !errors.length, checks, hint, consequence,
     detourSummary: [...errors.map(e => e.label), ...(outputTax ? ['将进项转出误作销项税额'] : [])].join('、'),
-    postIndex: outputTax ? 2 : errors[0]?.label.startsWith('福利') ? 1 : 0, lawBasis: taxBasis }
+    postIndex: outputTax ? 2 : errors[0]?.id === 'benefit' ? 1 : 0, lawBasis: taxBasis }
 }
 
 const legalRules = [
@@ -62,7 +62,7 @@ export function verifyLegal(input: z.infer<typeof legalSchema>) {
   const picks = Object.entries(input.picks).map(([key, value]) => [clauseNumber(key), value])
   const checks = clauses.map((clause, i) => {
     const matches = picks.filter(([key]) => key === clauseNumber(clause.id))
-    return { label: clause.id + ' · ' + clause.title, ok: matches.length > 0 && matches.every(([, value]) => value === legalRules[i].pick), hint: legalRules[i].hint }
+    return { id: clause.id, label: clause.id + ' · ' + clause.title, ok: matches.length > 0 && matches.every(([, value]) => value === legalRules[i].pick), hint: legalRules[i].hint }
   })
   const failed = checks.flatMap((c, i) => c.ok ? [] : [i])
   const first = legalRules[failed[0]]

@@ -1,162 +1,250 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, onBeforeUnmount, watch } from 'vue'
 import { useS3JourneyStore } from '@/stores/s3Journey'
-import { LEGAL_CLAUSES } from '@/data/pathwayConfig'
-import type { TrialResult } from '@/services/domainVerifier'
+import { streamZhidaAnswer } from '@/api/zhihuService'
+import { createClientId } from '@/utils/client-id'
 import { isOfflineDemoMode } from '@/services/offlineDemo'
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { askDomainMentor, type MentorReply } from '@/services/domainMentor'
+import {
+  askDomainMentor,
+  principles,
+  offlinePrinciple,
+  type MentorMessage,
+  type MentorInput,
+} from '@/services/domainMentor'
+import type { TrialResult } from '@/services/domainVerifier'
+import MarkdownContent from '@/components/learning/MarkdownContent.vue'
+import WorkbenchDialog from './WorkbenchDialog.vue'
 import ReferenceAnswerModal from './ReferenceAnswerModal.vue'
-import PostCards from './PostCards.vue'
-const s3 = useS3JourneyStore()
-const tab = defineModel<string>({ required: true })
+
 const props = defineProps<{
   result: TrialResult | null
-  active: number
-  picks: Record<string, string>
+  contextHint?: string
   passed: boolean
+  visible: boolean
 }>()
-defineEmits<{ pick: [value: string] }>()
-const referenceOpen = ref(false)
+const tab = defineModel<string>({ required: true })
+const s3 = useS3JourneyStore()
+// TrialWorkbench remounts on learner/track changes. Keep the captured thread for pending replies.
+const track = s3.activeTrack
+const learner = s3.currentLearnerId
+const messages = s3.messagesByTrack[track]
+const thread = ref<HTMLElement>()
 const question = ref('')
-const answer = ref<MentorReply>()
-const postIndex = computed(() => answer.value?.recommendedPostIndex ?? props.result?.postIndex ?? 0)
-const pending = ref(false)
-let sequence = 0
-onBeforeUnmount(() => sequence++)
-async function ask(text = '') {
-  const id = ++sequence
-  pending.value = true
-  const track = s3.activeTrack
-  const response = await askDomainMentor({
+const reference = ref(false)
+const reading = ref<number | null>(null)
+const selected = computed(() => (reading.value === null ? null : s3.pathway.posts[reading.value]))
+const pending = computed(() => messages.some((m) => m.status === 'sending' && m.kind === 'qa'))
+function bottom() {
+  void nextTick(() => {
+    const el = thread.value
+    if (el)
+      el.scrollTo?.({
+        top: el.scrollHeight,
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      })
+  })
+}
+watch([tab, () => props.visible], bottom, { immediate: true })
+function request(text: string): Omit<MentorInput, 'history'> {
+  const note =
+    track === 'accounting'
+      ? s3.accountingSummary
+      : track === 'legal'
+        ? (s3.legalNotes[props.contextHint ?? ''] ??
+          Object.entries(s3.legalNotes)
+            .filter(([, text]) => text.trim())
+            .map(([id, note]) => id + ' ' + note)
+            .join('；')
+            .slice(0, 4000))
+        : undefined
+  return {
     track,
     question: text,
+    contextHint: props.contextHint,
+    summaryOrNote: note,
     hasAttempted: !!s3.evidenceByTrack[track],
-    failedChecks: text
-      ? undefined
-      : props.result?.checks.filter((check) => !check.ok).map((check) => check.label),
-    summaryOrNote:
-      track === 'accounting'
-        ? s3.accountingSummary
-        : track === 'legal'
-          ? s3.legalNotes[LEGAL_CLAUSES[props.active].id] ||
-            Object.entries(s3.legalNotes)
-              .filter(([, note]) => note.trim())
-              .map(([clause, note]) => clause + ' ' + note)
-              .join('；')
-              .slice(0, 4000) ||
-            undefined
-          : undefined,
-  })
-  if (id !== sequence) return
-  answer.value = response
-  pending.value = false
+    failedChecks:
+      props.result?.checks
+        .filter((c) => !c.ok)
+        .map((c) => c.label.slice(0, 200))
+        .slice(0, 20) ?? [],
+  }
 }
-watch(
-  () => props.result,
-  (result) => {
-    sequence++
-    pending.value = false
-    answer.value = undefined
-    if (result?.consequence) void ask()
-  },
-  { immediate: true },
-)
-function send() {
-  const text = question.value.trim()
-  if (!text) return
-  question.value = ''
-  void ask(text)
+async function reply(message: MentorMessage) {
+  const input = message.request
+  if (!input) return
+  const until = messages.indexOf(message) - (message.kind === 'qa' ? 1 : 0)
+  const history = messages
+    .slice(0, until)
+    .filter((m) => m.status !== 'sending')
+    .slice(-8)
+    .map((m) => ({
+      role: m.role,
+      text: [m.consequence, m.text, m.noteFeedback].filter(Boolean).join(' ').slice(0, 1500),
+    }))
+  message.status = 'sending'
+  s3.persist()
+  bottom()
+  try {
+    const answer = await askDomainMentor({ ...input, history })
+    Object.assign(message, {
+      text: answer.reply,
+      noteFeedback: answer.noteFeedback,
+      postIndex: answer.recommendedPostIndex,
+      status: answer.retryable ? 'error' : 'done',
+    })
+  } catch {
+    message.status = 'error'
+    message.text = '回复中断'
+  }
+  if (s3.currentLearnerId === learner && s3.messagesByTrack[track] === messages) {
+    s3.persist()
+    bottom()
+  }
+}
+function enqueue(text: string, attemptId?: string) {
+  if (text) messages.push({ id: createClientId(), role: 'user', text, status: 'done', kind: 'qa' })
+  messages.push({
+    id: createClientId(),
+    role: 'mentor',
+    text: '',
+    status: 'sending',
+    kind: attemptId ? 'diagnosis' : 'qa',
+    attemptId,
+    consequence: attemptId ? props.result?.consequence : undefined,
+    request: request(text),
+  })
+  void reply(messages[messages.length - 1])
 }
 function openReference() {
   s3.blockSpoiler()
-  referenceOpen.value = true
+  reference.value = true
+}
+function send() {
+  const text = question.value.trim()
+  if (!text || pending.value) return
+  question.value = ''
+  enqueue(text)
+}
+watch(
+  () => props.result?.attemptId,
+  (id) => {
+    const result = props.result
+    if (!id || !result?.consequence || messages.some((m) => m.attemptId === id)) return
+    enqueue('', id)
+  },
+  { immediate: true },
+)
+
+const query = ref('')
+const answer = ref('')
+const loading = ref(false)
+const source = ref<number | null>(null)
+let search: AbortController | undefined
+onBeforeUnmount(() => search?.abort())
+async function askZhida(text: string) {
+  const q = text.trim()
+  if (!q) return
+  search?.abort()
+  const controller = new AbortController()
+  search = controller
+  const current = () => search === controller && !controller.signal.aborted
+  const fallback = () => {
+    const item = offlinePrinciple(track, q)
+    answer.value = item.note
+    source.value = item.post
+  }
+  source.value = null
+  answer.value = ''
+  query.value = q
+  if (isOfflineDemoMode()) {
+    loading.value = false
+    fallback()
+    return
+  }
+  loading.value = true
+  try {
+    const context = [s3.pathway.intro, props.contextHint, '仅解释原理，不代写答案。']
+      .filter(Boolean)
+      .join(' ')
+    const full = await streamZhidaAnswer(
+      q,
+      context,
+      (delta) => {
+        if (current()) answer.value += delta
+      },
+      AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+    )
+    if (!current()) return
+    if (full.trim()) answer.value = full
+    if (!answer.value.trim()) fallback()
+  } catch {
+    if (current()) fallback()
+  } finally {
+    if (current()) loading.value = false
+  }
 }
 </script>
 <template>
-  <aside class="side-sheet">
+  <aside class="side-sheet companion">
     <div class="side-tabs">
-      <button v-if="s3.activeTrack === 'legal'" :class="{ active: tab === 'clause' }" @click="tab = 'clause'">
-        法务审阅
+      <button
+        v-for="(label, key) in { mentor: '导师启发', zhida: '✦ 知乎直答' }"
+        :key="key"
+        :class="{ active: tab === key }"
+        :aria-pressed="tab === key"
+        @click="tab = key"
+      >
+        {{ label }}
       </button>
-      <button :class="{ active: tab === 'mentor' }" @click="tab = 'mentor'">导师启发</button
-      ><button :class="{ active: tab === 'posts' }" @click="tab = 'posts'">知乎原帖 (3)</button>
     </div>
-    <div class="side-body">
-      <PostCards v-if="tab === 'posts'" excerpt :highlighted="postIndex" />
-      <template v-else-if="tab === 'clause'"
-        ><div class="tutor-card">
-          <strong>{{ LEGAL_CLAUSES[active].id }} · {{ LEGAL_CLAUSES[active].title }}</strong>
-        </div>
-        <button
-          v-for="option in LEGAL_CLAUSES[active].options"
-          :key="option.key"
-          class="clause-opt"
-          :class="{ picked: picks[LEGAL_CLAUSES[active].id] === option.key }"
-          @click="$emit('pick', option.key)"
-        >
-          {{ option.label }}
-        </button>
-        <label class="field-label"
-          >法务审阅批注<input
-            v-model="s3.legalNotes[LEGAL_CLAUSES[active].id]"
-            maxlength="4000"
-            placeholder="条款依据或附件事实（选填）"
-        /></label>
-      </template>
-      <template v-else>
-        <div v-if="passed" class="tutor-card ok">✓ 核验通过，序列 8 已消化。</div>
-        <template v-else-if="result?.consequence"
-          ><div class="tutor-card warn">
-            <div class="tutor-card-title">真实职场后果</div>
-            {{ result.consequence }}
-          </div>
-          <div class="tutor-card">
-            <div class="tutor-card-title">苏格拉底启发</div>
-            {{ answer?.reply ?? result.hint }}
-            <p v-if="answer?.noteFeedback">{{ answer.noteFeedback }}</p>
-          </div>
-        </template>
-        <div v-else class="tutor-card">
-          <div class="tutor-card-title">先做你的独立判断</div>
-          修改左侧草案，运行核验。
-        </div>
-        <div v-if="answer && !result?.consequence" class="tutor-card" aria-live="polite">
-          <p>{{ answer.reply }}</p>
-          <p v-if="answer.noteFeedback">{{ answer.noteFeedback }}</p>
-        </div>
-        <template v-if="answer || result?.consequence">
-          <button v-if="isOfflineDemoMode()" class="btn-secondary" @click="tab = 'posts'">
-            阅读推荐原帖摘记
-          </button>
-          <a
-            v-else
-            class="btn-secondary"
-            :href="s3.pathway.posts[postIndex].url"
-            target="_blank"
-            rel="noopener noreferrer"
-            >对照知乎前辈高赞原帖 ↗</a
+    <div class="side-body" v-show="tab === 'mentor'">
+      <div ref="thread" role="log" class="mentor-thread" aria-label="导师对话">
+        <article v-for="m in messages" :key="m.id" class="bubble" :class="[m.role, m.kind]">
+          <template v-if="m.consequence"
+            ><strong>真实职场后果</strong>
+            <p>{{ m.consequence }}</p></template
           >
-        </template>
-        <p v-if="s3.spoilerBlockedByTrack[s3.activeTrack]" class="tutor-card mystic">
-          已查阅参考方案（不自动回填，请亲手修改验证；复盘将如实标记）
-        </p>
-        <button v-if="!passed" class="no-spoiler-btn" @click="openReference">
-          ✦ 查看参考方案（将记入复盘）
-        </button>
-        <ReferenceAnswerModal v-if="referenceOpen" :track="s3.activeTrack" @close="referenceOpen = false" />
-        <form class="mentor-form" @submit.prevent="send">
-          <input
-            v-model="question"
-            aria-label="自由追问"
-            maxlength="4000"
-            :placeholder="
-              s3.activeTrack === 'legal' ? '追问原理，如：猎头费算专项培训吗？' : '向导师追问原理…'
-            "
-          /><button class="btn-secondary" :disabled="pending || !question.trim()">
-            {{ pending ? '思考中…' : '发送' }}
+          <p>{{ m.status === 'sending' ? '思考中…' : m.text }}</p>
+          <p v-if="m.noteFeedback">{{ m.noteFeedback }}</p>
+          <button v-if="m.postIndex !== undefined" @click="reading = m.postIndex">
+            知乎原帖 · {{ s3.pathway.posts[m.postIndex].author }} ›
           </button>
-        </form>
-      </template>
+          <button v-if="m.status === 'error'" @click="reply(m)">重试</button>
+        </article>
+        <div v-if="passed" class="tutor-card ok">✓ 核验通过</div>
+      </div>
+      <button v-if="!passed" class="no-spoiler-btn" @click="openReference">
+        ✦ 查看参考方案（将记入复盘）
+      </button>
+      <ReferenceAnswerModal v-if="reference" :track="track" @close="reference = false" />
+      <form class="mentor-form" @submit.prevent="send">
+        <input v-model="question" maxlength="4000" aria-label="自由追问" placeholder="向导师追问…" />
+        <button class="btn-secondary" :disabled="pending || !question.trim()">发送</button>
+      </form>
     </div>
+    <div v-show="tab === 'zhida'" class="side-body">
+      <div class="principles">
+        <button v-for="p in principles[track]" :key="p.question" @click="askZhida(p.question)">
+          {{ p.question }}
+        </button>
+      </div>
+      <form class="mentor-form" @submit.prevent="askZhida(query)">
+        <input v-model="query" maxlength="1500" aria-label="知乎直答提问" placeholder="查询原理…" />
+        <button class="btn-secondary" :disabled="loading || !query.trim()">提问</button>
+      </form>
+      <article v-if="loading || answer" class="zhida-answer">
+        <strong>{{ source === null ? '知乎直答' : '离线原理摘记' }}</strong>
+        <MarkdownContent :content="answer || '检索中…'" />
+        <button v-if="source !== null" @click="reading = source">
+          知乎原帖 · {{ s3.pathway.posts[source].author }} ›
+        </button>
+      </article>
+    </div>
+    <WorkbenchDialog v-if="selected" title="知行摘记" @close="reading = null">
+      <strong>{{ selected.title }}</strong>
+      <p>{{ selected.excerpt }}</p>
+      <a class="btn-secondary" target="_blank" rel="noopener noreferrer" :href="selected.url">在知乎阅读 ↗</a>
+    </WorkbenchDialog>
   </aside>
 </template>

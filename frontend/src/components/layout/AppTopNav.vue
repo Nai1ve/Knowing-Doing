@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isOfflineDemoMode } from "@/services/offlineDemo"
+import { isOfflineDemoMode } from '@/services/offlineDemo'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { TRACKS, type CareerTrackKey } from '@/data/pathwayConfig'
@@ -19,9 +19,14 @@ const roleMenu = ref<HTMLDetailsElement | null>(null)
 function closeMenu(event: PointerEvent) {
   if (roleMenu.value && !roleMenu.value.contains(event.target as Node)) roleMenu.value.open = false
 }
+function dismissMenu() {
+  if (!roleMenu.value) return
+  roleMenu.value.open = false
+  roleMenu.value.querySelector('summary')?.focus()
+}
 function changeRole(track: CareerTrackKey) {
   s3.selectTrack(track)
-  if (roleMenu.value) roleMenu.value.open = false
+  dismissMenu()
   if (route.query.sandbox || route.query.dynamicTopic) void router.replace({ name: 'overview' })
 }
 const oauthBusy = ref(false)
@@ -152,11 +157,30 @@ async function handleLogout() {
 
 <template>
   <header class="shell-header">
-    <RouterLink :to="{ name: 'cover', query: { stay: '1' } }" class="brand" title="回到首页">
-      <img :src="logoSrc" alt="知行" class="brand-logo" />
-      <span class="brand-name">知行</span><span class="brand-path">✦ {{ s3.pathway.pathwayName }}</span>
-    </RouterLink>
+    <div class="brand-group">
+      <RouterLink :to="{ name: 'cover', query: { stay: '1' } }" class="brand" title="回到首页">
+        <img :src="logoSrc" alt="" class="brand-logo" />
+        <span class="brand-name">知行</span>
+      </RouterLink>
 
+      <details ref="roleMenu" class="role-menu" @keydown.esc.prevent="dismissMenu">
+        <summary class="role-select" :aria-label="'切换职业途径，当前为' + s3.pathway.pathwayName">
+          <span class="long-name">{{ s3.pathway.pathwayName }}</span
+          ><span class="short-name">{{ s3.pathway.shortName }}</span> ⇄
+        </summary>
+        <div class="role-options">
+          <strong>切换职业途径</strong>
+          <button
+            v-for="(track, key) in TRACKS"
+            :key="key"
+            :aria-current="key === s3.activeTrack"
+            @click="changeRole(key)"
+          >
+            {{ track.name }} <span>✦ {{ track.pathwayName }}</span> {{ key === s3.activeTrack ? '✓' : '' }}
+          </button>
+        </div>
+      </details>
+    </div>
     <nav ref="navRef" class="nav-tabs" :class="{ 'pill-ready': pillReady }" aria-label="主功能导航">
       <span class="nav-sliding-pill" :style="pillStyle" aria-hidden="true" />
       <RouterLink
@@ -168,24 +192,12 @@ async function handleLogout() {
         :aria-current="tab.active ? 'page' : undefined"
       >
         <span>{{ tab.label }}</span>
-        <span v-if="tab.key === 'writing' && s3.digestionByTrack[s3.activeTrack] === 100" class="nav-meta"
-          >1</span
-        >
+        <span v-if="tab.key === 'writing' && s3.verifiedAttempt" class="nav-meta">1</span>
       </RouterLink>
     </nav>
 
     <div class="header-actions">
       <small v-if="isOfflineDemoMode()" class="offline-mark">离线保底</small>
-      <details ref="roleMenu" class="role-menu" @keydown.esc="roleMenu && (roleMenu.open = false)">
-        <summary class="role-select" aria-label="切换职业途径">{{ s3.pathway.name }} ▾</summary>
-        <div class="role-options">
-          <template v-for="(track, key) in TRACKS" :key="key">
-            <button v-if="key !== s3.activeTrack" @click="changeRole(key)">
-              {{ track.name }} <span>✦ {{ track.pathwayName }}</span>
-            </button>
-          </template>
-        </div>
-      </details>
       <span v-if="oauthNotice" class="oauth-notice">{{ oauthNotice }}</span>
 
       <button
@@ -213,7 +225,13 @@ async function handleLogout() {
           <LogOut :size="12" aria-hidden="true" />
         </button>
       </div>
-      <button v-else-if="!isOfflineDemoMode()" type="button" class="zhihu-login-btn" :disabled="oauthBusy" @click="handleZhihuLogin">
+      <button
+        v-else-if="!isOfflineDemoMode()"
+        type="button"
+        class="zhihu-login-btn"
+        :disabled="oauthBusy"
+        @click="handleZhihuLogin"
+      >
         <span class="zh-monogram" aria-hidden="true">知</span>
         <span>知乎登录</span>
       </button>
@@ -222,7 +240,10 @@ async function handleLogout() {
 </template>
 
 <style scoped>
-.offline-mark {color:var(--ink-soft);font-size:11px}
+.offline-mark {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
 .shell-header {
   position: sticky;
   top: 0;
@@ -474,11 +495,27 @@ async function handleLogout() {
     display: none;
   }
 }
-.brand-path {
-  padding-left: 12px;
-  border-left: 1px solid var(--border-strong);
-  color: var(--mystic);
+.brand-group {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.short-name {
+  display: none;
+}
+.role-options strong {
+  display: block;
+  padding: 10px 12px;
+  color: var(--ink-2);
   font-size: 13px;
+}
+.role-select:hover,
+details[open] .role-select {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.role-select:active {
+  transform: scale(0.96);
 }
 .role-select {
   color: var(--ink);
@@ -509,7 +546,8 @@ async function handleLogout() {
 .role-options {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
+  z-index: 5;
   width: max-content;
   padding: 5px;
   border: 1px solid var(--border);
@@ -559,7 +597,19 @@ async function handleLogout() {
     justify-content: center;
     margin: auto;
   }
-  .brand-path {
+  .short-name {
+    display: inline;
+  }
+  .role-options {
+    left: -60px;
+  }
+  .nav-tabs {
+    flex-basis: 100%;
+  }
+  .nav-tab {
+    padding: 0 10px;
+  }
+  .long-name {
     display: none;
   }
 }

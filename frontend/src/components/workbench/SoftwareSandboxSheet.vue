@@ -7,7 +7,8 @@ import type { ProductWorkspaceSummary } from '@/types/product'
 import { strategies, runStrategy, type Strategy } from '@/services/singleflightTrial'
 import { useS3JourneyStore } from '@/stores/s3Journey'
 import { TRACKS } from '@/data/pathwayConfig'
-import { isOfflineDemoMode } from "@/services/offlineDemo"
+import { isOfflineDemoMode } from '@/services/offlineDemo'
+import { parsePytestExecution } from '@/services/pytestResult'
 import type { TrialResult } from '@/services/domainVerifier'
 const CodeHighlightEditor = defineAsyncComponent(() => import('@/components/s3/CodeHighlightEditor.vue'))
 const strategy = defineModel<Strategy>({ required: true })
@@ -17,7 +18,8 @@ const track = TRACKS.software
 const filename = 'src/cache_gateway.py'
 const workspace = ref<ProductWorkspaceSummary>()
 const code = ref('')
-const log = ref('')
+const terminal = ref<ProductWorkspaceSummary['executions'][number]>()
+const notice = ref('')
 const real = ref(false)
 const connecting = ref(false)
 const snippets = {
@@ -27,7 +29,8 @@ const snippets = {
     'if key in cache: return cache[key]\nif key in inflight: return await inflight[key]\ninflight[key] = create_task(load_and_fill(key))\ntry:\n    return await inflight[key]\nfinally:\n    inflight.pop(key, None)',
 }
 async function toggleSandbox() {
-  log.value = ''
+  terminal.value = undefined
+  notice.value = ''
   if (real.value) {
     real.value = false
     emit('change')
@@ -47,7 +50,7 @@ async function toggleSandbox() {
     real.value = true
     emit('change')
   } catch {
-    log.value = '沙箱连接失败，可继续本地策略演练。'
+    notice.value = '沙箱连接失败，可继续本地策略演练。'
   } finally {
     connecting.value = false
     emit('connecting', false)
@@ -63,20 +66,27 @@ async function verify(): Promise<TrialResult> {
   const command = workspace.value.case.spec?.verification.commands[0] || 'pytest -q'
   const { execution, workspace: updated } = await executeWorkspace(id, command)
   workspace.value = updated
-  log.value = [execution.stdout, execution.stderr].filter(Boolean).join('\n')
-  const passed = execution.status === 'succeeded'
-  const label = command + (passed ? ' 通过' : ' 未通过')
+  const result = parsePytestExecution(execution, updated.completion)
+  terminal.value = {
+    ...execution,
+    command: execution.command || command,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  }
   if (learner === s3.currentLearnerId)
     s3.recordRun({
       scenarioId: track.scenarioId,
       scenarioTitle: track.trialTitle,
-      passedAll: passed,
+      passedAll: result.passedAll,
       metricBeforeLabel: '沙箱核验',
       metricBeforeValue: '待执行',
-      metricAfterValue: label,
+      metricAfterValue:
+        result.kind === 'execution'
+          ? result.consequence
+          : result.passed + ' 通过 · ' + result.failed + ' 失败',
       latencyBefore: '—',
-      latencyAfter: '—',
-      assertions: [{ label, pass: passed }],
+      latencyAfter: execution.durationMs == null ? '—' : execution.durationMs + ' ms',
+      assertions: result.checks.map((c) => ({ label: c.label, pass: c.ok })),
       stdout: execution.stdout,
       stderr: execution.stderr,
       practiceRunId: updated.practice.id,
@@ -84,20 +94,14 @@ async function verify(): Promise<TrialResult> {
       zhihuSourceTitle: track.posts[0].title,
       zhihuSourceUrl: track.posts[0].url,
     })
-  const failure = log.value.split('\n').find((line) => line.startsWith('FAILED')) ?? label
-  return {
-    practiceRunId: updated.practice.id,
-    checks: [{ label, ok: passed }],
-    consequence: passed ? '' : failure,
-    hint: '对照失败用例，检查并发读取与异常清理。',
-    postIndex: 1,
-  }
+  const { checks, passedAll, consequence, hint, environment, postIndex } = result
+  return { checks, passedAll, consequence, hint, environment, postIndex, practiceRunId: updated.practice.id }
 }
 defineExpose({ verify })
 </script>
 <template>
   <div class="brief-line">
-    {{ real ? 'Python · 真实代码沙箱' : '100 并发 · 本地策略演练' }}
+    {{ real ? 'Python 真实沙箱' : '100 并发本地策略演练' }}
     <button v-if="!isOfflineDemoMode()" class="btn-secondary" :disabled="connecting" @click="toggleSandbox">
       {{ connecting ? '连接中…' : real ? '返回策略演练' : '切换真实沙箱' }}
     </button>
@@ -117,5 +121,21 @@ defineExpose({ verify })
       </button>
     </div></template
   >
-  <pre v-if="log" class="sandbox-log">{{ log }}</pre>
+  <p v-if="notice" role="status">{{ notice }}</p>
+  <details v-if="terminal" :key="terminal.id" class="sandbox-terminal">
+    <summary>
+      PyTest 实测日志 · {{ terminal.durationMs == null ? '—' : terminal.durationMs + ' ms' }} / 退出码
+      {{ terminal.exitCode ?? '—' }}
+    </summary>
+    <pre>{{
+      [
+        '$ ' + terminal.command,
+        '退出码 ' + (terminal.exitCode ?? '—'),
+        'stdout',
+        terminal.stdout,
+        'stderr',
+        terminal.stderr,
+      ].join('\n')
+    }}</pre>
+  </details>
 </template>

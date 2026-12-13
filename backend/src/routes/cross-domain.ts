@@ -67,7 +67,10 @@ export function registerCrossDomainRoutes(app: FastifyInstance, { config, identi
     const input = parse(verifySchema, request.body)
     return input.scenarioId === accountingId ? verifyAccounting(input) : verifyLegal(input)
   })
-  app.post('/api/product/zhihu/domain-mentor', async request => generateCrossDomainMentorReply(parse(mentorSchema, request.body), config))
+  app.post('/api/product/zhihu/domain-mentor', async request => {
+    const input = parse(mentorSchema, request.body)
+    return generateCrossDomainMentorReply(input, config)
+  })
   app.get('/api/product/cross-domain/state', async request => read(owner(request)))
   app.put('/api/product/cross-domain/state', async request => {
     const id = owner(request)

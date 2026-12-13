@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { createClientId } from '@/utils/client-id'
 import { useRouter } from 'vue-router'
-import { useS3JourneyStore, type TrialDraft } from '@/stores/s3Journey'
-import { LEGAL_CLAUSES } from '@/data/pathwayConfig'
+import { useS3JourneyStore, type TrialDraft, type VoucherMode, type VoucherAttempt } from '@/stores/s3Journey'
+import { LEGAL_CLAUSES, TRACKS, accountingDocuments } from '@/data/pathwayConfig'
 import {
   total,
   initialEntries,
@@ -12,6 +13,8 @@ import {
   type TrialResult,
 } from '@/services/domainVerifier'
 import type { Strategy } from '@/services/singleflightTrial'
+import DocumentTicketReader from './DocumentTicketReader.vue'
+import PostCards from './PostCards.vue'
 import AccountingVoucherSheet from './AccountingVoucherSheet.vue'
 import LegalContractSheet from './LegalContractSheet.vue'
 import SoftwareSandboxSheet from './SoftwareSandboxSheet.vue'
@@ -30,9 +33,28 @@ const picks = ref(saved?.picks ?? defaultPicks())
 const strategy = ref<Strategy>(saved?.strategy ?? 'naive')
 // A fresh strategy editor has no live Python workspace. Keep its previous
 // sandbox evidence in the review, without marking the new draft as verified.
-const evidence = s3.evidenceByTrack[track]
-const result = ref<TrialResult | null>(saved?.checked && !evidence?.practiceRunId ? evidence : null)
-const active = ref(0)
+const accounting = track === 'accounting'
+const lastAttempt = ref<VoucherAttempt | undefined>(saved?.lastAttempt)
+const evidence = accounting ? lastAttempt.value?.result : s3.evidenceByTrack[track]
+const reader = ref<InstanceType<typeof DocumentTicketReader>>()
+const ticket = ref(2)
+const drawer = ref(false)
+const unread = ref(false)
+const drawerClose = ref<HTMLButtonElement>()
+function toggleMentor() {
+  drawer.value = !drawer.value
+  unread.value = false
+  void nextTick(() => {
+    if (drawer.value) drawerClose.value?.focus()
+    else document.querySelector<HTMLButtonElement>('[aria-controls="mentor-drawer"]')?.focus()
+  })
+}
+const recommended = ref(evidence?.postIndex ?? 0)
+let restoring = false
+const result = ref<TrialResult | null>(saved?.checked && !evidence?.practiceRunId ? (evidence ?? null) : null)
+const active = ref('')
+const contract = ref<InstanceType<typeof LegalContractSheet>>()
+const marks = ref<Record<string, string>>(saved?.marks ?? {})
 const tab = ref('mentor')
 const sandbox = ref<InstanceType<typeof SoftwareSandboxSheet>>()
 const revision = ref(0)
@@ -45,7 +67,11 @@ onBeforeUnmount(() => {
 })
 const input = computed<DomainInput>(() =>
   track === 'legal'
-    ? { scenarioId: 'scenario-leg-labor-audit', picks: picks.value, notes: s3.legalNotes }
+    ? {
+        scenarioId: 'scenario-leg-labor-audit',
+        picks: picks.value,
+        notes: Object.fromEntries(LEGAL_CLAUSES.map((c) => [c.id, s3.legalNotes[c.id] ?? ''])),
+      }
     : {
         scenarioId: 'scenario-acc-vat-transfer',
         entries: entries.value,
@@ -56,14 +82,23 @@ const input = computed<DomainInput>(() =>
 const checks = computed(
   () => result.value?.checks ?? (track === 'software' ? [] : verifyLocal(input.value).checks),
 )
-const passed = computed(() => Boolean(result.value?.checks.length && result.value.checks.every((c) => c.ok)))
+const passed = computed(() =>
+  Boolean(
+    result.value?.checks.length && result.value.passedAll !== false && result.value.checks.every((c) => c.ok),
+  ),
+)
+const readyToWrite = computed(
+  () => passed.value && !!s3.verifiedAttempt && (!accounting || s3.verifiedAttempt.mode === mode.value),
+)
 const dockStatus = computed(() => {
   if (error.value) return error.value
+  if (passed.value && !readyToWrite.value) return '上次已通过 · 待重新核验'
   if (result.value) {
     const count = checks.value.filter((check) => check.ok).length
     return count + ' / ' + checks.value.length + (passed.value ? ' 核验全绿 · 本序列已消化' : ' 核验通过')
   }
-  if (track === 'accounting') {
+  if (accounting) {
+    if (lastAttempt.value) return '已改待验'
     return (
       '借 ¥' +
       total(entries.value, 'dr').toLocaleString() +
@@ -74,20 +109,49 @@ const dockStatus = computed(() => {
   return track === 'legal' ? '点击逐条审阅后运行核验' : '先独立判断，再运行核验'
 })
 function snapshot(checked: boolean): TrialDraft {
-  return { mode: mode.value, entries: entries.value, picks: picks.value, strategy: strategy.value, checked }
+  return {
+    mode: mode.value,
+    entries: entries.value,
+    picks: picks.value,
+    strategy: strategy.value,
+    checked,
+    marks: marks.value,
+    lastAttempt: lastAttempt.value,
+  }
 }
 function invalidate() {
-  if (learner !== s3.currentLearnerId || track !== s3.activeTrack) return
+  if (restoring || learner !== s3.currentLearnerId || track !== s3.activeTrack) return
   result.value = null
   error.value = ''
   s3.saveDraft(track, snapshot(false))
 }
-watch([entries, picks, strategy, mode, () => s3.accountingSummary, () => s3.legalNotes], invalidate, {
+watch([entries, marks, picks, strategy, mode, () => s3.accountingSummary, () => s3.legalNotes], invalidate, {
   deep: true,
   flush: 'sync',
 })
+function switchMode(next: VoucherMode) {
+  if (mode.value === next) return
+  s3.saveDraft(track, snapshot(!!result.value))
+  const draft = s3.accountingDrafts[next]
+  tab.value = 'mentor'
+  restoring = true
+  mode.value = next
+  entries.value =
+    draft?.entries ??
+    (next === 'review'
+      ? initialEntries()
+      : Array.from({ length: 3 }, () => ({ dir: '', subject: '', amount: null })))
+  s3.accountingSummary = draft?.summary ?? ''
+  lastAttempt.value = draft?.lastAttempt
+  result.value = draft?.checked ? (lastAttempt.value?.result ?? null) : null
+  recommended.value = lastAttempt.value?.result.postIndex ?? 0
+  unread.value = false
+  error.value = ''
+  restoring = false
+  s3.saveDraft(track, snapshot(!!result.value))
+}
 async function run() {
-  if (passed.value) {
+  if (readyToWrite.value) {
     await router.push({ name: 'writing' })
     return
   }
@@ -97,11 +161,16 @@ async function run() {
   try {
     const outcome = track === 'software' ? await sandbox.value!.verify() : await verifyDomain(input.value)
     if (!alive || learner !== s3.currentLearnerId || track !== s3.activeTrack) return
-    result.value = outcome
-    s3.recordTrial(track, outcome, snapshot(true))
+    result.value = { ...outcome, attemptId: createClientId() }
+    s3.recordTrial(track, result.value, snapshot(true))
+    if (accounting) lastAttempt.value = s3.accountingDrafts[mode.value]?.lastAttempt
+    if (!passed.value) {
+      recommended.value = outcome.postIndex
+      unread.value = accounting && !drawer.value
+    } else unread.value = false
     if (track === 'legal' && !passed.value) {
-      active.value = outcome.checks.findIndex((check) => !check.ok)
-      void nextTick(() => document.getElementById('contract-clause-' + active.value)?.focus())
+      const failedId = outcome.checks.find((c) => !c.ok)?.id
+      if (failedId) contract.value?.open(failedId)
     }
     tab.value = 'mentor'
   } catch {
@@ -111,28 +180,28 @@ async function run() {
   }
 }
 function reset() {
+  restoring = true
   s3.resetTrial()
+  lastAttempt.value = undefined
+  recommended.value = 0
+  unread.value = false
+  drawer.value = false
+  ticket.value = 2
   mode.value = 'review'
   entries.value = initialEntries()
   picks.value = defaultPicks()
   strategy.value = 'naive'
-  active.value = 0
+  active.value = ''
+  marks.value = {}
   tab.value = 'mentor'
   revision.value++
+  restoring = false
   invalidate()
-}
-function pickClause(value: string) {
-  picks.value[LEGAL_CLAUSES[active.value].id] = value
-  active.value = Math.min(active.value + 1, LEGAL_CLAUSES.length - 1)
-}
-function selectClause(index: number) {
-  active.value = index
-  tab.value = 'clause'
 }
 </script>
 <template>
   <section class="gallery">
-    <div class="container">
+    <div class="container trial-container">
       <header class="practice-bar">
         <div class="practice-left">
           <button class="back-link" @click="router.push({ name: 'roadmap' })">‹ 成长地图</button>
@@ -141,24 +210,45 @@ function selectClause(index: number) {
         </div>
         <button class="btn-secondary" :disabled="busy || connecting" @click="reset">重置</button>
       </header>
-      <div class="workbench-grid" :inert="busy">
+      <p class="task-intro">
+        {{ accounting && mode === 'entry' ? TRACKS.accounting.entryIntro : s3.pathway.intro }}
+      </p>
+      <PostCards strip excerpt :highlighted="recommended" />
+      <div class="workbench-grid" :class="{ 'accounting-grid': accounting }" :inert="busy">
+        <DocumentTicketReader
+          v-if="accounting"
+          ref="reader"
+          :key="revision"
+          mode="inline"
+          :documents="accountingDocuments"
+          :initial="2"
+          @change="ticket = $event"
+        />
         <section class="main-sheet">
-          <header class="sheet-head">
+          <header v-if="track === 'software'" class="sheet-head">
             <h3>{{ s3.pathway.sheetTitle }}</h3>
           </header>
           <div class="sheet-body">
             <AccountingVoucherSheet
               v-if="track === 'accounting'"
               v-model="entries"
-              v-model:mode="mode"
-              :result="result"
+              :key="mode + revision"
+              :mode="mode"
+              :last-attempt="lastAttempt"
+              :passed="readyToWrite"
+              @switch="switchMode"
+              @locate="(i, field) => reader?.locate(i, field)"
             />
             <LegalContractSheet
               v-else-if="track === 'legal'"
-              :active="active"
+              ref="contract"
+              :key="revision"
+              :marks="marks"
+              @pick="(id, value) => (picks[id] = value)"
+              @mark="(id, value) => (marks[id] = value)"
               :picks="picks"
               :result="result"
-              @select="selectClause"
+              @select="active = $event"
             />
             <SoftwareSandboxSheet
               v-else
@@ -168,10 +258,10 @@ function selectClause(index: number) {
               @change="invalidate"
               @connecting="connecting = $event"
             />
-            <div class="assertion-grid">
+            <div v-if="track === 'software'" class="assertion-grid">
               <div
                 v-for="check in checks"
-                :key="check.label"
+                :key="check.id ?? check.label"
                 class="assert-item"
                 :class="result ? (check.ok ? 'pass' : 'fail') : ''"
               >
@@ -181,22 +271,43 @@ function selectClause(index: number) {
             </div>
           </div>
         </section>
-        <SocraticCompanionPanel
-          v-model="tab"
-          :active="active"
-          :picks="picks"
-          :result="result"
-          :passed="passed"
-          @pick="pickClause"
-        />
+        <div
+          :id="accounting ? 'mentor-drawer' : undefined"
+          :class="accounting ? 'mentor-drawer' : 'panel-wrap'"
+          v-show="!accounting || drawer"
+          @keydown.esc="accounting && drawer && toggleMentor()"
+        >
+          <button
+            v-if="accounting"
+            ref="drawerClose"
+            class="btn-secondary drawer-close"
+            @click="toggleMentor"
+          >
+            收起
+          </button>
+          <SocraticCompanionPanel
+            :key="revision"
+            :context-hint="
+              accounting ? accountingDocuments[ticket].title : track === 'legal' ? active : '热点缓存过期'
+            "
+            :visible="!accounting || drawer"
+            v-model="tab"
+            :result="result ?? (accounting ? lastAttempt?.result : s3.evidenceByTrack[track]) ?? null"
+            :passed="readyToWrite"
+          />
+        </div>
       </div>
     </div>
     <FloatingActionDock
       :busy="busy || connecting"
-      :passed="passed"
+      :passed="readyToWrite"
       :status="dockStatus"
       @run="run"
-      @posts="tab = 'posts'"
+      :accounting="accounting"
+      :retry="!!lastAttempt"
+      :unread="unread"
+      :open="drawer"
+      @mentor="toggleMentor"
     />
   </section>
 </template>

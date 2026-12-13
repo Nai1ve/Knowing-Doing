@@ -1,12 +1,86 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { initialEntries, verifyLocal } from '@/services/domainVerifier'
+import { ACCOUNTING_SUBJECTS } from '@/data/pathwayConfig'
 import { useS3JourneyStore } from './s3Journey'
 
 describe('useS3JourneyStore', () => {
   beforeEach(() => {
     window.localStorage.clear()
     setActivePinia(createPinia())
+  })
+
+  it('migrates v3 voucher entries and attaches ids without fabricating a verified attempt', () => {
+    const entries = initialEntries()
+    const result = verifyLocal({ scenarioId: 'scenario-acc-vat-transfer', entries, summary: '旧摘要' })
+    result.checks.forEach((c) => delete c.id)
+    localStorage.setItem(
+      'zhixing.s3.journey.v3.anonymous',
+      JSON.stringify({
+        activeTrack: 'accounting',
+        accountingSummary: '旧摘要',
+        draftsByTrack: { accounting: { entries, mode: 'entry', checked: true } },
+        evidenceByTrack: { accounting: result },
+      }),
+    )
+    const s = useS3JourneyStore()
+    expect(s.accountingDrafts.entry?.summary).toBe('旧摘要')
+    expect(s.accountingDrafts.entry?.lastAttempt?.result.checks.map((c) => c.id)).toEqual([
+      'balance',
+      'summary',
+      'benefit',
+      'stock',
+      'tax',
+    ])
+    expect(s.verifiedAttempt).toBeNull()
+    expect(s.canExport).toBe(false)
+  })
+
+  it('binds the reviewed revision to frozen evidence across edits, tracks and a new verification', () => {
+    const s = useS3JourneyStore()
+    s.selectTrack('accounting')
+    s.accountingSummary = '原始摘要'
+    const entries = initialEntries()
+    entries[2].subject = ACCOUNTING_SUBJECTS[5]
+    const run = () =>
+      s.recordTrial(
+        'accounting',
+        verifyLocal({ scenarioId: 'scenario-acc-vat-transfer', entries, summary: s.accountingSummary }),
+        {
+          mode: 'review',
+          entries,
+          checked: true,
+          picks: {},
+          strategy: 'naive',
+        },
+      )
+    run()
+    const id = s.verifiedAttempt?.evidenceId
+    s.saveReview('正文')
+    s.confirmReview()
+    expect(s.canExport).toBe(true)
+    s.accountingSummary = '另一次摘要'
+    entries[0].amount = 1
+    expect(s.verifiedAttempt?.voucher?.summary).toBe('原始摘要')
+    expect(s.verifiedAttempt?.voucher?.entries[0].amount).toBe(113000)
+    const restored = useS3JourneyStore(createPinia())
+    expect(restored.canExport).toBe(true)
+    expect(Object.isFrozen(restored.verifiedAttempt?.voucher?.entries[0])).toBe(true)
+    s.selectTrack('legal')
+    expect(s.canExport).toBe(false)
+    s.selectTrack('accounting')
+    entries[0].amount = 113000
+    run()
+    expect(s.verifiedAttempt?.evidenceId).not.toBe(id)
+    expect(s.reviewDocByTrack.accounting?.reviewedRevision).toBeNull()
+    expect(s.canExport).toBe(false)
+    s.saveReview('新稿')
+    s.confirmReview()
+    entries[0].amount = 2
+    run()
+    expect(s.canExport).toBe(false)
+    expect(s.verifiedAttempt).toBeNull()
   })
 
   it('lights up Software specialization rune SW1 upon passing scenario-a-singleflight and preserves honesty status', () => {

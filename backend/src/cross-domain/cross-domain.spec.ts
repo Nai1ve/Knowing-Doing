@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.js'
 import { loadConfig } from '../config.js'
-import { accountingId, legalId, subjects } from './cases.js'
+import { accountingId, legalId, subjects, legalCase, clauses } from './cases.js'
 import { generateCrossDomainMentorReply as mentor } from './mentor.js'
 import { verifyAccounting, verifyLegal } from './verifiers.js'
 
@@ -20,7 +20,9 @@ describe('凭证复核', () => {
   it('accepts a complete voucher and the legacy three-row request', () => {
     const input = voucher()
     expect(verifyAccounting(input)).toMatchObject({ passedAll: true, checks: Array(5).fill({ ok: true }) })
+    expect(verifyAccounting(input).checks.map(c => c.id)).toEqual(['balance','summary','benefit','stock','tax'])
     delete input.summary
+    expect(verifyAccounting(input).checks.map(c => c.id)).toEqual(['balance','benefit','stock','tax'])
     expect(verifyAccounting(input)).toMatchObject({ passedAll: true, checks: Array(4).fill({ ok: true }) })
   })
   it('identifies a balanced output-tax mistake', () => {
@@ -28,7 +30,7 @@ describe('凭证复核', () => {
     input.entries[2].subject = '应交税费 — 应交增值税（销项税额）'
     const result = verifyAccounting(input)
     expect(result.checks.map(c => c.ok)).toEqual([true, true, true, true, false])
-    expect(result.consequence).toContain('虚增收入 ¥100,000')
+    expect(result.consequence).toContain('借贷虽平，但这 ¥13,000 会被错误归入销项税额，而抵扣台账中此前已抵扣的 ¥13,000 进项未转出')
     expect(result.lawBasis).toMatch(/2026.*增值税法.*5 条.*22 条.*实施条例.*24 条/)
   })
   it.each([1, 0, -1, null, Infinity, 1e9, 113000.001])('rejects invalid or unbalanced amount %s', amount => {
@@ -51,6 +53,15 @@ describe('凭证复核', () => {
 })
 
 describe('合同审阅', () => {
+  it('links the original clauses to the full document and stable checks', () => {
+    const { header, sections } = legalCase.contract.fullDocument
+    expect(header).toMatchObject({ partyB: '林致远', position: '用户运营专员', monthlySalary: 12000, termYears: 3, probationMonths: 3 })
+    expect(sections.map(s => s.number)).toEqual([1,2,3,4,5,6,7,8,9,10,11])
+    const reviews = sections.flatMap(s => s.paragraphs).filter(p => p.reviewKey)
+    expect(reviews.map(p => [p.id,p.reviewKey,p.text])).toEqual(clauses.map(c => [c.id,c.id,c.text]))
+    expect(reviews.filter(p => p.replacementText && p.rationale)).toHaveLength(3)
+    expect(verifyLegal({ scenarioId: legalId, picks }).checks.map(c => c.id)).toEqual(clauses.map(c => c.id))
+  })
   it('recognizes the four decisions with mixed clause key formats', () => {
     expect(verifyLegal({ scenarioId: legalId, picks })).toMatchObject({ passedAll: true, checks: Array(4).fill({ ok: true }) })
   })
@@ -69,6 +80,14 @@ describe('合同审阅', () => {
 
 const config = { modelBaseUrl: 'https://mentor.invalid', modelName: 'fixture', modelApiKey: 'fixture' }
 describe('带教导师', () => {
+  it('grounds follow-ups without supplying answers', async () => {
+    const history = [{ role: 'user' as const, text: '第 8.4 条' }]
+    expect((await mentor({ track: 'legal', history, question: '那这一笔呢？' })).reply).toContain('限制')
+    expect((await mentor({ track: 'accounting', contextHint: 'DK-026', question: '那这一笔呢？' })).reply).toContain('已抵扣')
+    expect((await mentor({ track: 'accounting', question: '已经平了为什么还会错？' })).reply).toContain('合计')
+    const fetcher = vi.fn(async () => Response.json({ choices: [{ message: { content: '{"reply":"改成进项税额转出"}' } }] }))
+    expect((await mentor({ track: 'accounting', hasAttempted: true }, config, fetcher)).fallbackUsed).toBe(true)
+  })
   it('intercepts direct answer requests before verification', async () => {
     const fetcher = vi.fn()
     const reply = await mentor({ track: 'accounting', askedDirectAnswer: true }, config, fetcher)
@@ -76,7 +95,7 @@ describe('带教导师', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
   it('identifies audit details missing from short summaries', async () => {
-    expect((await mentor({ track: 'accounting', summaryOrNote: '发礼盒' })).noteFeedback).toMatch(/外购.*福利.*进项转出/)
+    expect((await mentor({ track: 'accounting', summaryOrNote: '发礼盒' })).noteFeedback).toMatch(/外购.*福利.*抵扣/)
   })
   it('distinguishes recruiting costs from training expenses', async () => {
     expect(await mentor({ track: 'legal', question: '猎头费可以约定违约金吗？' })).toMatchObject({
@@ -87,9 +106,10 @@ describe('带教导师', () => {
     const fetcher: typeof fetch = async (_, init) => {
       const body = JSON.parse(String(init?.body))
       expect(body.messages[1].content).toMatch(/FP-026.*奥迪特饼干/)
+      expect(body.messages[1].content).toMatch(/上次提问.*LY-008/)
       return Response.json({ choices: [{ message: { content: JSON.stringify({ reply: '哪张单据记录了用途变化？', noteFeedback: '补上领用单号。' }) } }] })
     }
-    expect(await mentor({ track: 'accounting', summaryOrNote: '礼盒' }, config, fetcher)).toMatchObject({ fallbackUsed: false, noteFeedback: '补上领用单号。' })
+    expect(await mentor({ track: 'accounting', summaryOrNote: '礼盒', history: [{role:'user', text:'上次提问'}], contextHint:'LY-008' }, config, fetcher)).toMatchObject({ fallbackUsed: false, noteFeedback: '补上领用单号。' })
   })
   it('falls back after a gateway failure', async () => {
     expect(await mentor({ track: 'software', question: 'finally?' }, config, async () => { throw Error('offline') })).toMatchObject({ fallbackUsed: true, reply: expect.stringContaining('inflight') })
@@ -117,6 +137,10 @@ it('serves case materials, verifies both tracks, mentors and persists isolated p
     expect(list.cases.map((c: {posts: unknown[]}) => c.posts.length)).toEqual([3, 3])
     expect(list.cases[0].documents).toHaveLength(3)
     expect(list.cases[1].contract.clauses).toHaveLength(4)
+    expect(list.cases[1].contract.fullDocument.sections).toHaveLength(11)
+    for (const history of [Array(9).fill({role:'mentor',text:'x'}), [{role:'user',text:'a'.repeat(1501)}], [{role:'system',text:'x'}]]) {
+      expect((await app.inject({method:'POST',url:'/api/product/zhihu/domain-mentor',payload:{track:'legal',history}})).statusCode).toBe(400)
+    }
     for (const payload of [voucher(), { scenarioId: legalId, picks }]) {
       expect((await app.inject({ method: 'POST', url: '/api/product/zhihu/domain-verify', payload })).json().passedAll).toBe(true)
     }

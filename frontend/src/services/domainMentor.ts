@@ -9,8 +9,23 @@ export interface MentorInput {
   failedChecks?: string[]
   hasAttempted: boolean
   askedDirectAnswer?: boolean
+  history?: Array<{ role: 'user' | 'mentor'; text: string }>
+  contextHint?: string
+}
+export interface MentorMessage {
+  id: string
+  role: 'user' | 'mentor'
+  kind: 'diagnosis' | 'qa'
+  consequence?: string
+  text: string
+  noteFeedback?: string
+  attemptId?: string
+  postIndex?: number
+  status: 'sending' | 'done' | 'error'
+  request?: Omit<MentorInput, 'history'>
 }
 export interface MentorReply {
+  retryable?: boolean
   reply: string
   noteFeedback?: string
   recommendedPostIndex: number
@@ -24,7 +39,7 @@ export function evaluateSummaryOrNote(track: Track, note?: string) {
     const missing = [
       [/外购|购入|采购/, '外购来源'],
       [/福利/, '集体福利用途'],
-      [/进项(?:税额|税)?(?:已|需|应)?转出|转出.{0,6}进项/, '已抵扣进项转出'],
+      [/进项(?:税额|税)?(?:已|需|应)?转出|转出.{0,6}进项/, '此前抵扣记录的变化'],
     ] as const
     const gaps = missing.filter(([pattern]) => !pattern.test(note)).map(([, element]) => element)
     return gaps.length
@@ -43,6 +58,33 @@ export function evaluateSummaryOrNote(track: Track, note?: string) {
   return /finally|异常|超时/i.test(note)
     ? '补记失败后同键请求能否重试的观测结果。'
     : '请记录同键并发时的回源次数和异常后等待者的状态。'
+}
+
+function contextualHint(input: MentorInput): [string, 0 | 1 | 2] {
+  const { track, question = '', contextHint = '', history = [] } = input
+  if (track === 'accounting' && /平了|已平|借贷平|平衡/.test(question))
+    return ['借贷平衡只核对两边合计。对照 LY-008 和 DK-026，金额相同就能证明税务明细与用途一致吗？', 2]
+  const topics = {
+    accounting: /所得税|汇算|自产|外购|销项|成本|金额|抵扣|进项|领用|发票|[A-Z]{2}-\d+/,
+    legal: /猎头|培训费|违约金|保密|竞业|解除|末位|赔偿|2N|\d+\.\d+/,
+    software: /finally|异常|清理|超时|并发|回源|不同键/i,
+  }
+  const recent = history.slice(-8).reverse()
+  const previous = recent.find((turn) => topics[track].test(turn.text))?.text
+  // Pointing refers to the visible document. Other follow-ups keep the last topic.
+  const pointing = /这[一笔张条份个]|这里|当前/.test(question)
+  const text = topics[track].test(question)
+    ? question
+    : (pointing && contextHint) || previous || contextHint || input.failedChecks?.join(' ') || ''
+  if (track === 'accounting') {
+    if (/DK-026|抵扣|进项/.test(text) && !/销项|所得税/.test(text))
+      return ['看 DK-026 的已抵扣记录，再对照 LY-008。用途改变后，这笔税款还能照原样留在台账里吗？', 2]
+    if (/LY-008|领用/.test(text))
+      return ['LY-008 上的领用人和原计划购买者相同吗？哪张单据能证明这批礼盒的来源？', 0]
+    if (/FP-026|发票/.test(text))
+      return ['FP-026 上的购销双方分别是谁？对照 LY-008，领用时有没有发生另一笔销售？', 0]
+  }
+  return localHint(track, text)
 }
 
 function localHint(track: Track, text: string): [string, 0 | 1 | 2] {
@@ -82,7 +124,8 @@ function localHint(track: Track, text: string): [string, 0 | 1 | 2] {
 }
 
 export async function askDomainMentor(input: MentorInput): Promise<MentorReply> {
-  if (!isOfflineDemoMode()) {
+  const online = !isOfflineDemoMode()
+  if (online) {
     try {
       const answer = await apiClient.request<MentorReply>('/product/zhihu/domain-mentor', {
         method: 'POST',
@@ -104,16 +147,62 @@ export async function askDomainMentor(input: MentorInput): Promise<MentorReply> 
   }
   const { track, question = '', summaryOrNote } = input
   const noteFeedback = evaluateSummaryOrNote(track, summaryOrNote)
-  const [hint, recommendedPostIndex] = localHint(track, question.trim() || input.failedChecks?.join(' ') || '')
+  const [hint, recommendedPostIndex] = contextualHint(input)
   const antiSpoilerTriggered =
-    !input.hasAttempted &&
-    (input.askedDirectAnswer === true || /直接.{0,8}(答案|分录|选项)|标准答案|帮我填/.test(question))
+    input.askedDirectAnswer === true || /直接.{0,8}(答案|分录|选项|代码)|标准答案|帮我填/.test(question)
   const fallback = {
-    reply: antiSpoilerTriggered ? '请先亲手提交一次核验。' + hint : hint,
+    ...(online && !antiSpoilerTriggered ? { retryable: true } : {}),
+    reply: antiSpoilerTriggered && !input.hasAttempted ? '请先亲手提交一次核验。' + hint : hint,
     ...(noteFeedback ? { noteFeedback } : {}),
     recommendedPostIndex,
     antiSpoilerTriggered,
     fallbackUsed: true,
   }
   return fallback
+}
+
+export const principles = {
+  accounting: [
+    {
+      question: '外购发福利为何不是视同销售？',
+      note: '先分清货物来源。采购专票上的销售方是禾木食品，知行商贸购入后改变了用途。对照增值税法第五条所列的自产或委托加工情形，再看领用人的身份。',
+      post: 2,
+    },
+    {
+      question: '用途变更为什么要看抵扣台账？',
+      note: '发票记录税额，台账记录是否已抵扣。把 FP-026 与 DK-026 对上，再用 LY-008 确定用途改变的时间，才能判断此前的抵扣需要怎样调整。',
+      post: 0,
+    },
+  ],
+  legal: [
+    {
+      question: '猎头费算专项培训费吗？',
+      note: '猎头费支付给招聘机构。审阅服务期约定时，另查为劳动者提供专项技术培训的费用凭据和服务期协议。',
+      post: 2,
+    },
+    {
+      question: '竞业限制与保密义务的区别？',
+      note: '保密义务约束对秘密的使用和披露。竞业限制还影响离职后的择业，应核实接密事实、范围、期限及离职后的按月补偿。',
+      post: 2,
+    },
+  ],
+  software: [
+    {
+      question: 'Singleflight 如何避免异常死锁？',
+      note: '让等待者共享任务的结果或异常。负责回源的任务在 finally 中清理自己的登记，下一次请求才有机会重试。',
+      post: 1,
+    },
+    {
+      question: '全局锁和按 key 合并有什么区别？',
+      note: '全局锁会让无关请求一起排队。按键登记进行中的任务，同键共享，不同键仍能并行加载。',
+      post: 0,
+    },
+  ],
+}
+export function offlinePrinciple(track: Track, question: string) {
+  const pair = principles[track]
+  const exact = pair.find((p) => p.question === question)
+  if (exact) return exact
+  const second = { accounting: /用途|抵扣|台账/, legal: /保密|竞业|涉密/, software: /全局|不同|并行|锁和/ }
+  return pair[second[track].test(question) ? 1 : 0]
 }

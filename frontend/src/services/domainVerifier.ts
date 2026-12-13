@@ -9,11 +9,14 @@ export interface Entry {
   amount: number | null
 }
 export interface Check {
+  id?: string
   label: string
   hint?: string
   ok: boolean
 }
 export interface TrialResult {
+  attemptId?: string
+  environment?: string
   checks: Check[]
   consequence: string
   hint: string
@@ -36,7 +39,10 @@ export function initialEntries(): Entry[] {
 }
 
 export function total(entries: Entry[], dir: Entry['dir']) {
-  return entries.reduce((sum, entry) => sum + (entry.dir === dir ? Number(entry.amount) : 0), 0)
+  return totalCents(entries, dir) / 100
+}
+export function totalCents(entries: Entry[], dir: Entry['dir']) {
+  return entries.reduce((sum, row) => sum + (row.dir === dir ? Math.round(Number(row.amount) * 100) : 0), 0)
 }
 
 function normalizeSubject(text: string) {
@@ -65,6 +71,7 @@ function verifyAccounting(input: Extract<DomainInput, { entries: Entry[] }>) {
   const outputTax = rows.some((row) => normalizeSubject(row.subject).includes('销项税额'))
   const checks = [
     {
+      id: 'balance',
       label: '金额有效且借贷平衡',
       ok: rows.length === 3 && valid && dr === cr,
       hint: '按分重算三行借贷合计，检查方向、正数金额及小数位。',
@@ -72,6 +79,7 @@ function verifyAccounting(input: Extract<DomainInput, { entries: Entry[] }>) {
     ...(typeof input.summary === 'string'
       ? [
           {
+            id: 'summary',
             label: '凭证摘要已填写',
             ok: !!input.summary.trim(),
             hint: '这批货物从哪里来，领用后用途如何变化？',
@@ -79,16 +87,19 @@ function verifyAccounting(input: Extract<DomainInput, { entries: Entry[] }>) {
         ]
       : []),
     {
+      id: 'benefit',
       label: '福利发放金额及借贷方向',
       ok: has('dr', ACCOUNTING_SUBJECTS[0], 113000),
       hint: '核对职工实际领用的含税福利成本。',
     },
     {
+      id: 'stock',
       label: '库存出库金额及借贷方向',
       ok: has('cr', ACCOUNTING_SUBJECTS[2], 100000),
       hint: '对照领用数量与发票不含税单价，库存应当增加还是减少？',
     },
     {
+      id: 'tax',
       label: '增值税明细科目及金额',
       ok: !outputTax && has('cr', ACCOUNTING_SUBJECTS[5], 13000),
       hint: '抵扣台账中哪一笔进项随用途改变需要调整？',
@@ -98,11 +109,12 @@ function verifyAccounting(input: Extract<DomainInput, { entries: Entry[] }>) {
   const hint = outputTax ? '发票显示礼盒由谁生产？领用单上有对外销售记录吗？' : (errors[0]?.hint ?? '')
   const consequence = outputTax
     ? (valid && dr === cr ? '借贷虽平，但' : '') +
-      '将外购福利误记为销项税额会导致当期申报表虚增收入 ¥100,000，触发金税四期比对预警！'
+      '这 ¥13,000 会被错误归入销项税额，而抵扣台账中此前已抵扣的 ¥13,000 进项未转出，并错误确认商品销售收入或错配科目。'
     : errors.length
       ? '凭证复核未通过：' + errors.map((e) => e.label).join('、') + '。'
       : ''
   return {
+    environment: '本地规则核验',
     passedAll: !errors.length,
     checks,
     hint,
@@ -110,7 +122,7 @@ function verifyAccounting(input: Extract<DomainInput, { entries: Entry[] }>) {
     detourSummary: [...errors.map((e) => e.label), ...(outputTax ? ['将进项转出误作销项税额'] : [])].join(
       '、',
     ),
-    postIndex: outputTax ? 2 : errors[0]?.label.startsWith('福利') ? 1 : 0,
+    postIndex: outputTax ? 2 : errors[0]?.id === 'benefit' ? 1 : 0,
     lawBasis: taxBasis,
   }
 }
@@ -149,6 +161,7 @@ function verifyLegal(input: Extract<DomainInput, { picks: Record<string, string>
   const checks = LEGAL_CLAUSES.map((clause, i) => {
     const matches = picks.filter(([key]) => key === clauseNumber(clause.id))
     return {
+      id: clause.id,
       label: clause.id + ' · ' + ['第三条', '第六条', '第八条', '第十一条'][i] + ' ' + clause.title,
       ok: matches.length > 0 && matches.every(([, value]) => value === legalRules[i].pick),
       hint: legalRules[i].hint,
@@ -157,6 +170,7 @@ function verifyLegal(input: Extract<DomainInput, { picks: Record<string, string>
   const failed = checks.flatMap((c, i) => (c.ok ? [] : [i]))
   const first = legalRules[failed[0]]
   return {
+    environment: '本地规则核验',
     passedAll: !failed.length,
     checks,
     consequence: failed.map((i) => legalRules[i].risk).join(''),
@@ -180,13 +194,19 @@ export async function verifyDomain(input: DomainInput): Promise<TrialResult> {
       signal: AbortSignal.timeout(2500),
     })
     if (
-      result?.checks?.length >= 4 &&
+      result?.checks?.length === (input.scenarioId === 'scenario-acc-vat-transfer' ? 5 : 4) &&
       result.checks.every((c) => typeof c?.ok === 'boolean' && typeof c.label === 'string') &&
       typeof result.consequence === 'string' &&
       typeof result.hint === 'string' &&
       [0, 1, 2].includes(result.postIndex)
-    )
-      return result
+    ) {
+      const local = verifyLocal(input)
+      return {
+        ...result,
+        environment: result.environment ?? '在线规则核验',
+        checks: result.checks.map((check, i) => ({ ...check, id: check.id ?? local.checks[i].id })),
+      }
+    }
   } catch (error) {
     if (error instanceof ApiError && [401, 403].includes(error.status)) throw error
   }
