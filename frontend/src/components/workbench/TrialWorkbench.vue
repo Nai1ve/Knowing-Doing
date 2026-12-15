@@ -38,7 +38,7 @@ const lastAttempt = ref<VoucherAttempt | undefined>(saved?.lastAttempt)
 const evidence = accounting ? lastAttempt.value?.result : s3.evidenceByTrack[track]
 const reader = ref<InstanceType<typeof DocumentTicketReader>>()
 const ticket = ref(2)
-const drawer = ref(false)
+const drawer = ref(!accounting)
 const unread = ref(false)
 const drawerClose = ref<HTMLButtonElement>()
 function toggleMentor() {
@@ -166,7 +166,7 @@ async function run() {
     if (accounting) lastAttempt.value = s3.accountingDrafts[mode.value]?.lastAttempt
     if (!passed.value) {
       recommended.value = outcome.postIndex
-      unread.value = accounting && !drawer.value
+      unread.value = !drawer.value
     } else unread.value = false
     if (track === 'legal' && !passed.value) {
       const failedId = outcome.checks.find((c) => !c.ok)?.id
@@ -185,7 +185,7 @@ function reset() {
   lastAttempt.value = undefined
   recommended.value = 0
   unread.value = false
-  drawer.value = false
+  drawer.value = !accounting
   ticket.value = 2
   mode.value = 'review'
   entries.value = initialEntries()
@@ -210,12 +210,31 @@ function reset() {
         </div>
         <button class="btn-secondary" :disabled="busy || connecting" @click="reset">重置</button>
       </header>
-      <div class="task-intro" role="region" aria-label="实操任务">
-        <span class="task-badge">实操任务</span>
-        <p>{{ accounting && mode === 'entry' ? TRACKS.accounting.entryIntro : s3.pathway.intro }}</p>
+      <div class="task-intro exam-brief" role="region" aria-label="实操任务">
+        <div class="exam-brief-head">
+          <span class="task-badge">实操题目</span>
+          <p class="exam-lead">{{ accounting && mode === 'entry' ? TRACKS.accounting.entryIntro : s3.pathway.intro }}</p>
+        </div>
+        <div v-if="s3.pathway.examBrief" class="exam-brief-grid">
+          <div class="exam-brief-item">
+            <strong>背景前情</strong>
+            <span>{{ s3.pathway.examBrief.background }}</span>
+          </div>
+          <div class="exam-brief-item">
+            <strong>你要做什么</strong>
+            <span>{{ s3.pathway.examBrief.task }}</span>
+          </div>
+          <div class="exam-brief-item">
+            <strong>操作步骤</strong>
+            <span>{{ s3.pathway.examBrief.steps }}</span>
+          </div>
+        </div>
       </div>
-      <PostCards strip excerpt :highlighted="recommended" />
-      <div class="workbench-grid" :class="{ 'accounting-grid': accounting }" :inert="busy">
+      <div
+        class="workbench-grid"
+        :class="{ 'accounting-grid': accounting, 'mentor-hidden': !accounting && !drawer }"
+        :inert="busy"
+      >
         <DocumentTicketReader
           v-if="accounting"
           ref="reader"
@@ -273,13 +292,12 @@ function reset() {
           </div>
         </section>
         <div
-          :id="accounting ? 'mentor-drawer' : undefined"
+          id="mentor-drawer"
           :class="accounting ? 'mentor-drawer' : 'panel-wrap'"
-          v-show="!accounting || drawer"
-          @keydown.esc="accounting && drawer && toggleMentor()"
+          v-show="drawer"
+          @keydown.esc="drawer && toggleMentor()"
         >
           <button
-            v-if="accounting"
             ref="drawerClose"
             class="btn-secondary drawer-close"
             @click="toggleMentor"
@@ -291,12 +309,15 @@ function reset() {
             :context-hint="
               accounting ? accountingDocuments[ticket].title : track === 'legal' ? active : '热点缓存过期'
             "
-            :visible="!accounting || drawer"
+            :visible="drawer"
             v-model="tab"
             :result="result ?? (accounting ? lastAttempt?.result : s3.evidenceByTrack[track]) ?? null"
             :passed="readyToWrite"
           />
         </div>
+      </div>
+      <div class="post-footer-wrap">
+        <PostCards strip excerpt :highlighted="recommended" />
       </div>
     </div>
     <FloatingActionDock

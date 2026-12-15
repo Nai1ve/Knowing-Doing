@@ -2,20 +2,25 @@ export type CareerTrackKey = 'accounting' | 'legal' | 'software'
 
 export const TRACKS = {
   accounting: {
-    focus: '凭证调账与税务稽查防线',
+    focus: '公司把买来的中秋礼盒改发员工福利：对照 3 张真实单据，揪出“借贷平了但税算错了”的账。',
     scenarioId: 'scenario-acc-vat-transfer',
     name: '财税会计',
     pathwayName: '司账途径',
     trialTitle: '礼盒改发员工福利',
     shortName: '会计',
-    entryIntro: '你是总账会计。100 盒待售礼盒改发员工，请据单填制发放凭证。',
-    intro: '你是总账会计。100 盒待售礼盒改发员工，请复核今天的发放凭证。',
+    entryIntro: '前期福利费已按部门计提。100 盒原打算对外卖的外购礼盒改发员工福利，请据单填制「实际发放环节」的记账凭证。',
+    intro: '前期福利费已按部门计提。100 盒原打算对外卖的外购礼盒改发员工福利，请复核「实际发放环节」的记账凭证。',
+    examBrief: {
+      background: '知行商贸此前外购 100 盒中秋礼盒备售（采购专票 FP-026：不含税 ¥100,000、进项税 ¥13,000，已在 DK-026 全额抵扣）；现经领用单 LY-008 改发职工集体福利，前期福利费已计提。',
+      task: '请以总账会计身份，对照左侧 3 张原始单据，复核并修正「实际发放礼盒环节」的记账凭证，补全摘要后提交核验。',
+      steps: '辨清来源（外购/自产）与去向（内用福利/外送）→ 从标准科目表选准科目 → 补摘要并核验。',
+    },
     sheetTitle: '记账凭证（记字第 08 号）',
     axiom: '“唯有亲手核对过每一笔借贷与税会边界，你才真正拥有数字的权柄。”',
     axiomExtra: '防失控守则：未经消化直接照抄 AI 分录，在税务比对面前极易失控。',
     sequences: [
       { seq: 9, name: '记账学徒', status: 'done', trial: '原始发票甄别与借贷试算平衡' },
-      { seq: 8, name: '税则审验师', status: 'current', trial: '礼盒改发员工福利' },
+      { seq: 8, name: '税则审验师', status: 'current', trial: '礼盒改发员工福利（发放环节税会辨析）' },
       { seq: 7, name: '汇算清缴官', status: 'locked', trial: '跨期费用与所得税纳税调增（A105010）' },
       { seq: 6, name: '内控审计者', status: 'locked', trial: '异常凭证穿透与三流合一风险拦截' },
       { seq: 5, name: '财税决断官', status: 'locked', trial: '复杂重组多税种统筹终审（驾驭 AI）' },
@@ -45,22 +50,27 @@ export const TRACKS = {
     ],
   },
   legal: {
-    focus: '劳动合同排雷与 2N 防线',
+    focus: '审一份真实入职劳动合同：找出 3 处容易赔钱的违法条款，别误删合法保密条款，并掌握 HR 举证与员工避坑怎么做。',
     scenarioId: 'scenario-leg-labor-audit',
     name: '法务 / HR 合规',
     pathwayName: '律令途径',
     trialTitle: '入职合同待签发',
     shortName: '法务',
-    intro: '你是签发前的法务。请对照 HR 录用单，修订有风险的条款，保留合理约定。',
+    intro: '你是签发前的审核法务。请对照下方背景事实审阅整份劳动合同：修订 3 处违法风险条款，保留 1 处合法保密条款。',
+    examBrief: {
+      background: '【背景材料 · HR 拟录用说明单】拟录用林致远为「用户运营专员」（普通执行岗，非高管、不接触核心技术秘密），月薪 ¥12,000，合同 3 年（试用期 3 个月）；公司付了 ¥12,000 猎头费，未签订任何专项出资培训协议。',
+      task: '请逐条阅读下方《劳动合同书》，找出 3 处违法风险条款并修订，同时保留 1 处合法的商业秘密保密义务（切勿误删）。',
+      steps: '点击合同中的条款 → 选择「保留」或「修订」→ 点底栏「运行核验」→ 在右侧「实务怎么做」查看 HR 法院举证要件与员工避坑动作。',
+    },
     sheetTitle: '劳动合同（待签发草案）',
     axiom: '“白纸黑字写下的不是束缚，而是用秩序划出的安全边界。”',
-    axiomExtra: '防失控守则：盲目套用 AI 强硬模板，往往反手送出双倍赔偿 2N。',
+    axiomExtra: '防失控守则：标准模板挡不住业务私加条款，更替不了法院采信的履约证据链。',
     sequences: [
       { seq: 9, name: '条文见习生', status: 'done', trial: '用工主体甄别与劳动关系成立要件' },
-      { seq: 8, name: '契约排雷官', status: 'current', trial: '劳动合同违法条款排雷与 2N 防线' },
-      { seq: 7, name: '竞业仲裁师', status: 'locked', trial: '竞业限制补偿基数与违约金博弈' },
-      { seq: 6, name: '商事守门人', status: 'locked', trial: '供应商主协议责任上限与 30% 调减红线' },
-      { seq: 5, name: '合规大法官', status: 'locked', trial: '重大用工危机与仲裁终审（驾驭 AI）' },
+      { seq: 8, name: '契约排雷官', status: 'current', trial: '入职合同合规防线与法院举证要件（新手入门）' },
+      { seq: 7, name: '商事谈判师', status: 'locked', trial: '无固定模板：SaaS/软件外包主协议验收、IP 归属与责任上限博弈' },
+      { seq: 6, name: '股权治理师', status: 'locked', trial: '新《公司法》5 年实缴、股东失权与对赌回购条款权衡' },
+      { seq: 5, name: '合规大法官', status: 'locked', trial: '重大商事争议与危机风控终审（驾驭 AI）' },
     ],
     posts: [
       {
@@ -88,19 +98,24 @@ export const TRACKS = {
     ],
   },
   software: {
-    focus: '高并发缓存与架构压测',
+    focus: '模拟秒杀缓存过期：50 个请求同时打进数据库怎么办？亲手改代码把 50 次查询压成 1 次，且报错时不卡死。',
     scenarioId: 'scenario-a-singleflight',
     name: '软件工程',
     pathwayName: '通识者途径',
-    trialTitle: '热点缓存过期',
+    trialTitle: '热点缓存过期（防数据库被打爆）',
     shortName: '程序员',
-    intro: '你是值班工程师。100 个请求同时读一个热点键，请验证回源行为并修复并发问题。',
+    intro: '秒杀热门商品缓存突然过期，瞬间涌进大量相同查询。请先选方案或切真沙箱改代码，让同一时间只派 1 个请求去查数据库，其余原地等结果，且报错后能自动恢复。',
+    examBrief: {
+      background: '【事故前情】电商大促时，一件爆款商品的缓存刚好到期，同一瞬间 50 个用户同时点击查看。当前代码会让这 50 个请求全部直接穿透去查数据库（俗称“回源”），瞬间打满数据库连接池。',
+      task: '让查询同一件商品的并发请求只派 1 个人去查数据库（其余 49 人共享结果），同时保证：① 查不同商品互不阻塞；② 如果查库报错，不能把后面新来的请求卡死。',
+      steps: '先在下方选方案体验差异（或点「切换真实沙箱」手写 Python 代码）→ 点底栏「运行核验」→ 在右侧「大白话速查」看懂每个术语。',
+    },
     sheetTitle: 'src/cache_gateway.py',
     axiom: '“看透百倍并发下的每一次竞态，混沌便在你手中化作了秩序。”',
     axiomExtra: '防失控守则：未经压测直接合并 AI 缓存代码，高峰期极易引发雪崩。',
     sequences: [
       { seq: 9, name: '代码工匠', status: 'done', trial: '哈希复杂度治理与内存局部性优化' },
-      { seq: 8, name: '并发守门人', status: 'current', trial: '热点 key 缓存击穿与 Singleflight 合并' },
+      { seq: 8, name: '并发守门人', status: 'current', trial: '秒杀缓存过期：合并重复查库请求（Singleflight）' },
       { seq: 7, name: '存储炼金师', status: 'locked', trial: 'MySQL 最左前缀覆盖索引治理' },
       { seq: 6, name: '事务调停者', status: 'locked', trial: 'InnoDB 死锁排查与 Outbox 幂等防重' },
       { seq: 5, name: '系统架构师', status: 'locked', trial: '百万 QPS 限流容灾终审（驾驭 AI）' },
@@ -132,14 +147,86 @@ export const TRACKS = {
   },
 }
 
-export const ACCOUNTING_SUBJECTS = [
-  '应付职工薪酬 — 非货币性福利',
-  '管理费用 — 职工福利费',
-  '库存商品 — 中秋礼盒',
-  '主营业务收入',
-  '应交税费 — 应交增值税（销项税额）',
-  '应交税费 — 应交增值税（进项税额转出）',
+export interface AccountingSubjectMeta {
+  name: string
+  code: string
+  category: '资产类' | '负债类' | '所有者权益类' | '成本类' | '损益类'
+}
+
+// Keep indices 0..5 stable for initialEntries() and existing tests; full chart provides 36 standard subjects.
+export const ACCOUNTING_SUBJECT_CATALOG: AccountingSubjectMeta[] = [
+  { code: '221102', category: '负债类', name: '应付职工薪酬 — 非货币性福利' },
+  { code: '660201', category: '损益类', name: '管理费用 — 职工福利费' },
+  { code: '140501', category: '资产类', name: '库存商品 — 中秋礼盒' },
+  { code: '6001', category: '损益类', name: '主营业务收入' },
+  { code: '22210105', category: '负债类', name: '应交税费 — 应交增值税（销项税额）' },
+  { code: '22210107', category: '负债类', name: '应交税费 — 应交增值税（进项税额转出）' },
+  // 资产类
+  { code: '1001', category: '资产类', name: '库存现金' },
+  { code: '1002', category: '资产类', name: '银行存款' },
+  { code: '1012', category: '资产类', name: '其他货币资金' },
+  { code: '1122', category: '资产类', name: '应收账款' },
+  { code: '1123', category: '资产类', name: '预付账款' },
+  { code: '1221', category: '资产类', name: '其他应收款' },
+  { code: '1403', category: '资产类', name: '原材料' },
+  { code: '1405', category: '资产类', name: '库存商品' },
+  { code: '1406', category: '资产类', name: '发出商品' },
+  { code: '1411', category: '资产类', name: '周转材料' },
+  { code: '1601', category: '资产类', name: '固定资产' },
+  { code: '1602', category: '资产类', name: '累计折旧' },
+  // 负债类
+  { code: '2202', category: '负债类', name: '应付账款' },
+  { code: '2203', category: '负债类', name: '合同负债' },
+  { code: '221101', category: '负债类', name: '应付职工薪酬 — 工资' },
+  { code: '221103', category: '负债类', name: '应付职工薪酬 — 职工福利费' },
+  { code: '22210101', category: '负债类', name: '应交税费 — 应交增值税（进项税额）' },
+  { code: '22210102', category: '负债类', name: '应交税费 — 应交增值税（已交税金）' },
+  { code: '222102', category: '负债类', name: '应交税费 — 未交增值税' },
+  { code: '222106', category: '负债类', name: '应交税费 — 应交企业所得税' },
+  { code: '2241', category: '负债类', name: '其他应付款' },
+  // 成本类
+  { code: '5001', category: '成本类', name: '生产成本' },
+  { code: '5101', category: '成本类', name: '制造费用' },
+  // 损益类
+  { code: '6051', category: '损益类', name: '其他业务收入' },
+  { code: '6401', category: '损益类', name: '主营业务成本' },
+  { code: '6402', category: '损益类', name: '其他业务成本' },
+  { code: '660101', category: '损益类', name: '销售费用 — 职工福利费' },
+  { code: '660102', category: '损益类', name: '销售费用 — 业务宣传费' },
+  { code: '660202', category: '损益类', name: '管理费用 — 业务招待费' },
+  { code: '6711', category: '损益类', name: '营业外支出' },
 ]
+
+export const ACCOUNTING_SUBJECTS = ACCOUNTING_SUBJECT_CATALOG.map((item) => item.name)
+
+export interface LegalActionGuide {
+  hrSteps: string[]
+  employeeTips: string[]
+}
+
+export const PRACTICAL_GUIDES = {
+  accounting: {
+    title: '税法判定速查（为什么不是销项？）',
+    lead: '切忌背成“没销售就无销项”！2026《增值税法》核心看「来源 × 去向」两个维度：',
+    rows: [
+      { case: '外购商品 + 发给内部员工福利（本题）', tax: '不视同销售 → 已抵扣的做「进项税额转出」' },
+      { case: '自产 / 委托加工商品 + 发给内部员工福利', tax: '视同应税交易 → 计算「销项税额」' },
+      { case: '外购商品 + 无偿赠送外部客户 / 分配股东', tax: '视同应税交易 → 计算「销项税额」' },
+    ],
+    note: '分录两步走：前期已计提「借：管理/销售费用—职工福利费 / 贷：应付职工薪酬—非货币性福利」；本题填写的是「实际发放环节」凭证。',
+  },
+  software: {
+    title: '大白话术语速查（消除晦涩黑话）',
+    lead: '不用被英文词吓到，把它们翻译成电商秒杀里的日常场景：',
+    rows: [
+      { case: '缓存击穿', tax: '某件爆款商品的缓存刚好过期，一瞬间 50 个人同时来查，缓存全落空。' },
+      { case: '回源', tax: '缓存里没查到，不得不去查更慢的底层数据库。' },
+      { case: 'Singleflight（单飞合并）', tax: '同一瞬间查同一件商品的 50 个请求里，只派第 1 个人去查库，剩下 49 人原地等他带回结果。' },
+      { case: 'inflight（在途任务表）', tax: '记录“哪件商品正在查库”的登记本；查完或报错必须在 finally 里擦掉，否则后来者会一直卡在旧错误上。' },
+    ],
+    note: '验证口诀：同商品 50 并发只查 1 次库；不同商品互不阻塞；查库报错后下次请求能正常重试。',
+  },
+} as const
 
 export const LEGAL_CLAUSES = [
   {
@@ -155,6 +242,16 @@ export const LEGAL_CLAUSES = [
       { key: 'fix', label: '删除违约金（第 25 条禁止普通离职违约金）' },
       { key: 'half', label: '调低至 3,000 元' },
     ],
+    actionGuide: {
+      hrSteps: [
+        '合法约违约金只有两种：专项技术培训服务期（需外部培训发票 + 事前书面服务期协议）或涉密岗竞业限制。',
+        '猎头费、入职带教、常规岗前培训一律不能算专项培训费；即使写进合同也自始无效。',
+      ],
+      employeeTips: [
+        '试用期提前 3 天书面通知（微信/邮件留痕）即可合法离职，无需承担普通离职违约金。',
+        '若公司以猎头费为由扣薪或拒办离职证明，留存合同与沟通记录可向劳动监察投诉。',
+      ],
+    } satisfies LegalActionGuide,
   },
   {
     id: '第 6.1 条',
@@ -170,6 +267,18 @@ export const LEGAL_CLAUSES = [
       { key: 'fix', label: '修订为“培训/调岗前置程序 + 依法付 N”' },
       { key: 'warn', label: '改为书面警告后直接辞退' },
     ],
+    actionGuide: {
+      hrSteps: [
+        '法院真正采信“不能胜任解除”必须凑齐 4 步证据：① 民主公示且员工签收的量化岗位 KPI（仅凭部门排名倒数无效）；',
+        '② 首次不达标的客观原始数据 + 员工签字确认的绩效沟通/改进计划（PIP）记录；',
+        '③ 实质性培训记录（签到、课件、考核）或合理调岗书面通知（薪资职级不能带惩罚性大幅降格）；',
+        '④ 培训/调岗后再次考核仍不达标的客观证据 + 提前 30 日书面通知（或付 1 个月代通知金）+ 依法付 N。',
+      ],
+      employeeTips: [
+        '被要求签“绩效不达标/末位 PIP 确认书”时，若不认可客观性，可在签字处写明「仅确认收到，不认可考核结论」并留存平时业绩邮件/周报。',
+        '遭遇口头劝退切勿直接不来上班，先书面确认是否解除合同，防止被反咬“旷工严重违纪”。',
+      ],
+    } satisfies LegalActionGuide,
   },
   {
     id: '第 8.4 条',
@@ -185,6 +294,16 @@ export const LEGAL_CLAUSES = [
       { key: 'fix', label: '核实涉密范围，取消无依据限制；确需限制时约定范围与离职补偿' },
       { key: 'year3', label: '延长至 3 年并维持无补偿' },
     ],
+    actionGuide: {
+      hrSteps: [
+        '签竞业限制前必须先留存「岗位实际接触商业秘密」证明（非涉密普通运营签了也不生效）；',
+        '竞品名单要限定具体业务范围（写“全互联网”易被判无效），离职时书面发《启动或解除通知书》，启动则按月支付 ≥ 离职前 12 月均薪 30%。',
+      ],
+      employeeTips: [
+        '离职交接时务必索要书面《不启动竞业限制通知书》，否则容易陷入“不知道要不要守竞业”的被动局面；',
+        '若已履行竞业义务但公司连续 3 个月未付补偿，员工有权书面请求解除竞业限制并追讨已履行期补偿。',
+      ],
+    } satisfies LegalActionGuide,
   },
   {
     id: '第 11.3 条',
@@ -198,6 +317,14 @@ export const LEGAL_CLAUSES = [
       { key: 'keep', label: '保留原条款' },
       { key: 'delete', label: '一并删除' },
     ],
+    actionGuide: {
+      hrSteps: [
+        '对普通非涉密运营岗，不用签竞业限制，但一定要保留「商业秘密保密义务」——它不限制跳槽择业、无需额外付离职补偿，且要在日常做好文件加密/权限分级才算采取了保密措施。',
+      ],
+      employeeTips: [
+        '保密义务约束的是「不带走、不泄露老东家未公开的客户资料、底价表、源码」，不影响你凭个人一般职业技能跳槽到同行工作。',
+      ],
+    } satisfies LegalActionGuide,
   },
 ]
 

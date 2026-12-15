@@ -5,6 +5,7 @@ import { useS3JourneyStore } from '@/stores/s3Journey'
 import { streamS3WritingReview, streamZhidaAnswer } from '@/api/zhihuService'
 import { isOfflineDemoMode } from '@/services/offlineDemo'
 import MarkdownContent from '@/components/learning/MarkdownContent.vue'
+import { renderSafeMarkdown } from '@/components/learning/markdownRenderer'
 import WorkbenchDialog from '@/components/workbench/WorkbenchDialog.vue'
 
 const s3 = useS3JourneyStore()
@@ -23,18 +24,18 @@ const article = computed(
       accounting: {
         title: '100 盒礼盒发给员工，借贷平衡为什么还要再看一遍？',
         story:
-          '我先把 LY-008 和采购专票 FP-026 放在一起看。这批礼盒原本备售，后来全部由员工领用。销售方是禾木食品，知行商贸是购货方。领用单记录了用途变化，单据里没有新的对外销售。',
+          '我先把领用单 LY-008 和采购专票 FP-026 放在一起核对。注意：并非“没对外销售就一定没有销项税额”——如果是自产商品发福利，仍需视同应税交易算销项。本案的关键在于礼盒属于外购商品，前期已按备售用途在 DK-026 抵扣了 ¥13,000 进项，现在改发内部员工集体福利，应按不得抵扣做进项税额转出（前期福利费已计提，本凭证核算实际发放环节）。',
         after: '按库存成本 ¥100,000 出库，将已抵扣的 ¥13,000 进项税额转出，福利成本合计 ¥113,000。',
         lesson:
-          '决定这笔税款去向的是 DK-026 的抵扣状态。发票说明税额是多少，台账说明这笔税此前已经抵扣，领用单则解释了为什么现在要调整。只盯着借贷两栏，换错税务明细也可能得到相同的合计。',
+          '以后遇到实物福利，先用“来源（外购/自产）× 去向（内部福利/对外赠送）”两步定性，再查 DK-026 抵扣状态。只盯着借贷两栏平衡，换错税目一样会留下税务稽查隐患。',
       },
       legal: {
-        title: '入职合同签发前，我为什么修订三条、保留一条？',
+        title: '入职合同签发前，我为什么修订三条、保留一条？（附 HR 举证与员工避坑）',
         story:
-          '我把拟录用说明单放在合同旁边。拟任岗位是用户运营专员，试用期三个月。材料里没有专项培训协议，也没有足以证明员工接触商业秘密的记录。审阅时，我先问每项约束需要哪些事实，再看附件能否证明。',
-        after: '取消普通离职违约金，修订末位解除与竞业限制，保留第 11.3 条的商业秘密保密义务。',
+          '标准劳动合同虽然有成熟模板，但真实企业翻车往往出在“业务部门私加条款”和“履约阶段举证落空”。我把拟录用说明单放在合同旁边：拟任岗位是普通用户运营专员，没有专项培训协议，也不接触核心商业秘密。审阅时不仅判断条款对错，更进一步拆解法院采信的实操要件。',
+        after: '取消普通离职违约金，将末位解除改为“量化考核→签字面谈→实质培训/调岗→二次不达标+依法付 N”的完整举证闭环，取消非涉密无补偿竞业，同时精准保留第 11.3 条商业秘密保密义务。',
         lesson:
-          '考核排名只能说明相对位置。要以不胜任为由解除合同，还要追溯岗位标准、培训或调岗与再次考核。对离职后的义务，我会分别核对信息范围和择业限制，避免把保密条款一并删掉。',
+          '对 HR 而言，论证“不能胜任”不能停留在部门排名，必须留齐公示标准、面谈签字、培训/调岗记录与再次考核 4 步证据；对求职者/员工而言，遇到不合理绩效考核可注明“仅确认收到，不认可结论”，离职前务必确认书面竞业启动或解除通知。',
       },
       software: {
         title: '热点缓存过期时，怎样让同一个键的请求共享一次回源？',
@@ -189,6 +190,29 @@ function accept() {
   suggestion.value = ''
   editing.value = false
 }
+async function copyRichText() {
+  const current = doc.value
+  if (!canExport.value || !current) return
+  const html = renderSafeMarkdown(current.markdown)
+  const plain = html.replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  const valid = () => canExport.value && doc.value === current
+  try {
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plain || current.markdown], { type: 'text/plain' }),
+        }),
+      ])
+      if (valid()) message.value = '已复制排版正文（可直接粘贴到知乎/飞书富文本编辑器）'
+      return
+    }
+    await navigator.clipboard.writeText(plain || current.markdown)
+    if (valid()) message.value = '已复制纯文本正文'
+  } catch {
+    if (valid()) message.value = '富文本复制受限，请改用「复制回答 Markdown」'
+  }
+}
 async function copy() {
   const current = doc.value
   if (!canExport.value || !current) return
@@ -321,7 +345,8 @@ function publish() {
             >
               确认此版
             </button>
-            <button class="btn-primary" :disabled="!canExport" @click="copy">复制回答 Markdown</button>
+            <button class="btn-primary" :disabled="!canExport" @click="copyRichText">复制排版正文</button>
+            <button class="btn-secondary" :disabled="!canExport" @click="copy">复制回答 Markdown</button>
             <button class="btn-secondary" :disabled="!canExport" @click="publish">去知乎写文章 ↗</button>
             <span v-if="message" role="status">{{ message }}</span>
             <textarea

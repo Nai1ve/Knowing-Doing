@@ -868,15 +868,137 @@ html[data-theme="dark"] .gallery .dock-cta.ok { background:#34D399; }
 .gallery .trial-container .practice-bar {margin-bottom:8px}
 .gallery .task-intro {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-left: 4.5px solid var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.gallery .exam-brief-head {
+  display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 0 12px;
-  padding: 13px 18px;
-  border-radius: 14px;
+  flex-wrap: wrap;
+}
+.gallery .exam-brief-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.gallery .exam-brief-item {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.gallery .exam-brief-item strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.gallery .post-footer-wrap {
+  margin-top: 18px;
+}
+.gallery .workbench-grid.mentor-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+.gallery .panel-wrap {
+  position: relative;
+}
+.gallery .panel-wrap .side-tabs {
+  padding-right: 68px;
+}
+.gallery .action-guide-panel {
+  gap: 12px;
+  overflow-y: auto;
+}
+.gallery .guide-lead {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.gallery .guide-lead strong {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.gallery .guide-lead p,
+.gallery .guide-card p,
+.gallery .guide-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.gallery .guide-card {
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gallery .guide-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.gallery .guide-block {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.8px;
+  line-height: 1.55;
+}
+.gallery .guide-block.hr {
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--surface));
+}
+.gallery .guide-block.emp {
+  background: color-mix(in srgb, var(--ok-soft) 72%, var(--surface));
+}
+.gallery .guide-role {
+  display: block;
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+.gallery .guide-block ul {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--ink-2);
+}
+.gallery .action-guide-inline {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 3.5px solid var(--accent);
-  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gallery .action-guide-inline summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 660;
+  color: var(--accent);
+}
+@media (max-width: 900px) {
+  .gallery .exam-brief-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .gallery .task-badge {
   display: inline-flex;

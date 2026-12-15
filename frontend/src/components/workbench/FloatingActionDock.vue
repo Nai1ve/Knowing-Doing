@@ -18,13 +18,12 @@ defineEmits<{ run: []; mentor: [] }>()
       </div>
       <div class="dock-actions">
         <button
-          v-if="accounting"
           class="dock-ghost"
           :aria-expanded="open"
           aria-controls="mentor-drawer"
           @click="$emit('mentor')"
         >
-          问导师 <span v-if="unread" aria-label="新提示" class="unread">●</span>
+          {{ open ? '收起导师' : '问导师' }} <span v-if="unread && !open" aria-label="新提示" class="unread">●</span>
         </button>
         <button class="dock-cta" :disabled="busy" :class="{ ok: passed }" @click="$emit('run')">
           {{

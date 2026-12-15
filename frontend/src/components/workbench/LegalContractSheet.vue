@@ -140,6 +140,21 @@ defineExpose({ open })
                 {{ opt.label }}
               </button>
               <p v-if="passed && p.rationale">{{ p.rationale }}</p>
+              <details class="action-guide-inline" :open="passed">
+                <summary>实务怎么做：HR 法院举证要件 & 员工避坑要点</summary>
+                <div class="guide-block hr">
+                  <span class="guide-role">HR / 法务怎么落地</span>
+                  <ul>
+                    <li v-for="(s, idx) in clause.actionGuide.hrSteps" :key="idx">{{ s }}</li>
+                  </ul>
+                </div>
+                <div class="guide-block emp">
+                  <span class="guide-role">求职者 / 员工怎么避坑</span>
+                  <ul>
+                    <li v-for="(t, idx) in clause.actionGuide.employeeTips" :key="idx">{{ t }}</li>
+                  </ul>
+                </div>
+              </details>
             </template>
             <template v-else>
               <button

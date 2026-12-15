@@ -92,7 +92,8 @@ describe('职业途径闭环', () => {
     field.click()
     await key('ArrowUp')
     await key('Enter')
-    expect(s3.accountingDrafts.review?.entries[2].subject).toBe(ACCOUNTING_SUBJECTS[5])
+    expect(ACCOUNTING_SUBJECTS.length).toBeGreaterThanOrEqual(30)
+    expect(s3.accountingDrafts.review?.entries[2].subject).toBe(ACCOUNTING_SUBJECTS.at(-1))
   })
   it('starts from the minimal cover, records the first detour and unlocks sequence 7', async () => {
     const { router, s3 } = await mountJourney()

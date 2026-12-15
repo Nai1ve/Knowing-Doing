@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue'
-import { ACCOUNTING_SUBJECTS } from '@/data/pathwayConfig'
+import { ACCOUNTING_SUBJECT_CATALOG, type AccountingSubjectMeta } from '@/data/pathwayConfig'
 const model = defineModel<string>({ required: true })
 defineProps<{ row: number }>()
 const id = useId()
@@ -9,7 +9,16 @@ const query = ref('')
 const cursor = ref(0)
 const above = ref(false)
 const input = ref<HTMLInputElement>()
-const options = computed(() => ACCOUNTING_SUBJECTS.filter((s) => s.includes(query.value.trim())))
+const options = computed<AccountingSubjectMeta[]>(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return ACCOUNTING_SUBJECT_CATALOG
+  return ACCOUNTING_SUBJECT_CATALOG.filter(
+    (s) =>
+      s.name.toLowerCase().includes(q) ||
+      s.code.includes(q) ||
+      s.category.includes(q),
+  )
+})
 function detail(name: string) {
   return name.match(/（(.+)）/)?.[1] ?? (name.startsWith('库存商品') ? '库存商品' : name.split(' — ').at(-1))
 }
@@ -44,7 +53,7 @@ function keydown(e: KeyboardEvent) {
     return
   }
   if (e.key === 'Enter') {
-    choose(options.value[cursor.value])
+    choose(options.value[cursor.value]?.name ?? '')
     return
   }
   const n = options.value.length
@@ -68,7 +77,7 @@ function keydown(e: KeyboardEvent) {
       :aria-controls="id"
       :aria-activedescendant="open && options.length ? id + '-' + cursor : undefined"
       :value="open ? query : detail(model)"
-      :placeholder="open ? '搜索科目' : '选择科目'"
+      :placeholder="open ? '搜科目名/编码（如 1405 / 进项）' : '选择科目（36 个标准科目）'"
       @click="show"
       @input="search"
       @focus="($event.target as HTMLInputElement).select()"
@@ -77,19 +86,22 @@ function keydown(e: KeyboardEvent) {
     />
     <div v-if="open" :id="id" class="subject-list" :class="{ above }" role="listbox">
       <div
-        v-for="(name, i) in options"
-        :key="name"
+        v-for="(item, i) in options"
+        :key="item.name"
         :id="id + '-' + i"
         role="option"
         :aria-selected="cursor === i"
         @mousedown.prevent
-        @click="choose(name)"
+        @click="choose(item.name)"
         @mousemove="cursor = i"
       >
-        <strong>{{ detail(name) }}</strong
-        ><span>{{ name }}</span>
+        <div class="subject-opt-top">
+          <strong>{{ detail(item.name) }}</strong>
+          <small class="subject-code">{{ item.code }} · {{ item.category }}</small>
+        </div>
+        <span>{{ item.name }}</span>
       </div>
-      <div v-if="!options.length">无匹配科目</div>
+      <div v-if="!options.length">无匹配科目（可搜编码或关键字如 1405 / 福利 / 进项）</div>
     </div>
   </div>
 </template>
@@ -128,16 +140,28 @@ function keydown(e: KeyboardEvent) {
   top: auto;
   bottom: calc(100% + 4px);
 }
-.subject-list div {
+.subject-list div[role='option'] {
   padding: 8px 10px;
   border-radius: 9px;
   cursor: pointer;
 }
+.subject-opt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.subject-code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
 .subject-list span {
   display: block;
   color: var(--ink-2);
-  font-size: 13px;
-  margin-top: 3px;
+  font-size: 12.5px;
+  margin-top: 2px;
 }
 .subject-list [aria-selected='true'] {
   background: var(--accent-soft);

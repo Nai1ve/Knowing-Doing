@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, onBeforeUnmount, watch } from 'vue'
 import { useS3JourneyStore } from '@/stores/s3Journey'
+import { LEGAL_CLAUSES, PRACTICAL_GUIDES } from '@/data/pathwayConfig'
 import { streamZhidaAnswer } from '@/api/zhihuService'
 import { createClientId } from '@/utils/client-id'
 import { isOfflineDemoMode } from '@/services/offlineDemo'
@@ -189,7 +190,11 @@ async function askZhida(text: string) {
   <aside class="side-sheet companion">
     <div class="side-tabs">
       <button
-        v-for="(label, key) in { mentor: '导师启发', zhida: '✦ 知乎直答' }"
+        v-for="(label, key) in {
+          mentor: '带教导师',
+          guide: track === 'legal' ? '实务怎么做' : track === 'accounting' ? '税法速查' : '大白话速查',
+          zhida: '✦ 知乎直答',
+        }"
         :key="key"
         :class="{ active: tab === key }"
         :aria-pressed="tab === key"
@@ -222,6 +227,47 @@ async function askZhida(text: string) {
         <input v-model="question" maxlength="4000" aria-label="自由追问" placeholder="向导师追问…" />
         <button class="btn-secondary" :disabled="pending || !question.trim()">发送</button>
       </form>
+    </div>
+    <div v-show="tab === 'guide'" class="side-body action-guide-panel">
+      <template v-if="track === 'legal'">
+        <div class="guide-lead">
+          <strong>不止判断对错，更要掌握法院真认的实操要件</strong>
+          <p>标准合同模板挡不住业务私加条款，更替不了仲裁时的证据链。以下按条款拆解「HR 怎么举证」与「员工怎么避坑」：</p>
+        </div>
+        <article
+          v-for="item in LEGAL_CLAUSES"
+          :key="item.id"
+          class="guide-card"
+          :class="{ active: contextHint === item.id }"
+        >
+          <header>
+            <strong>{{ item.id }} · {{ item.title }}</strong>
+          </header>
+          <div class="guide-block hr">
+            <span class="guide-role">HR / 法务怎么落地（法院采信要件）</span>
+            <ul>
+              <li v-for="(s, idx) in item.actionGuide.hrSteps" :key="idx">{{ s }}</li>
+            </ul>
+          </div>
+          <div class="guide-block emp">
+            <span class="guide-role">求职者 / 员工怎么避坑</span>
+            <ul>
+              <li v-for="(t, idx) in item.actionGuide.employeeTips" :key="idx">{{ t }}</li>
+            </ul>
+          </div>
+        </article>
+      </template>
+      <template v-else>
+        <div class="guide-lead">
+          <strong>{{ PRACTICAL_GUIDES[track].title }}</strong>
+          <p>{{ PRACTICAL_GUIDES[track].lead }}</p>
+        </div>
+        <div class="guide-card" v-for="row in PRACTICAL_GUIDES[track].rows" :key="row.case">
+          <strong>{{ row.case }}</strong>
+          <p>{{ row.tax }}</p>
+        </div>
+        <p class="guide-note">{{ PRACTICAL_GUIDES[track].note }}</p>
+      </template>
     </div>
     <div v-show="tab === 'zhida'" class="side-body">
       <div class="principles">

@@ -30,20 +30,20 @@ export function verifyAccounting(input: z.infer<typeof accountingSchema>) {
     else cr += cents
     return true
   })
-  const has = (dir: 'dr' | 'cr', subject: string, amount: number) =>
-    rows.some(row => row.dir === dir && normalizeSubject(row.subject) === normalizeSubject(subject) && row.amount === amount)
+  const has = (dir: 'dr' | 'cr', subject: string, amount: number, aliases: string[] = []) =>
+    rows.some(row => row.dir === dir && [subject, ...aliases].some(c => normalizeSubject(row.subject) === normalizeSubject(c)) && row.amount === amount)
   const outputTax = rows.some(row => normalizeSubject(row.subject).includes('销项税额'))
   const checks = [
     { id: 'balance', label: '金额有效且借贷平衡', ok: rows.length === 3 && valid && dr === cr, hint: '按分重算三行借贷合计，检查方向、正数金额及小数位。' },
     ...(typeof input.summary === 'string' ? [{ id: 'summary', label: '凭证摘要已填写', ok: !!input.summary.trim(), hint: '这批货物从哪里来，领用后用途如何变化？' }] : []),
     { id: 'benefit', label: '福利发放金额及借贷方向', ok: has('dr', subjects.benefits, 113000), hint: '核对职工实际领用的含税福利成本。' },
-    { id: 'stock', label: '库存出库金额及借贷方向', ok: has('cr', subjects.inventory, 100000), hint: '对照领用数量与发票不含税单价，库存应当增加还是减少？' },
-    { id: 'tax', label: '增值税明细科目及金额', ok: !outputTax && has('cr', subjects.transfer, 13000), hint: '抵扣台账中哪一笔进项随用途改变需要调整？' },
+    { id: 'stock', label: '库存出库金额及借贷方向', ok: has('cr', subjects.inventory, 100000, ['库存商品']), hint: '对照领用数量与发票不含税单价，库存应当增加还是减少？' },
+    { id: 'tax', label: '增值税明细科目及金额', ok: !outputTax && has('cr', subjects.transfer, 13000), hint: '外购商品改用于内部集体福利不视同销售；抵扣台账中此前已抵扣的进项应如何处理？' },
   ]
   const errors = checks.filter(check => !check.ok)
-  const hint = outputTax ? '发票显示礼盒由谁生产？领用单上有对外销售记录吗？' : errors[0]?.hint ?? ''
+  const hint = outputTax ? '没有对外销售不一定就没有销项税额（自产货物发福利属于视同应税交易）。请核对 FP-026：礼盒是外购还是自产？改发内部福利时，DK-026 里已抵扣的进项还能继续留着吗？' : errors[0]?.hint ?? ''
   const consequence = outputTax
-    ? (valid && dr === cr ? '借贷虽平，但' : '') + '这 ¥13,000 会被错误归入销项税额，而抵扣台账中此前已抵扣的 ¥13,000 进项未转出，并错误确认商品销售收入或错配科目。'
+    ? (valid && dr === cr ? '借贷虽平，但' : '') + '这 ¥13,000 会被错误归入销项税额，而抵扣台账中此前已抵扣的 ¥13,000 进项未转出。注意：并非“没销售就无销项”（自产发福利或外购对外赠送仍视同应税交易），本题关键在于「外购商品 + 改用于内部员工福利」，应按不得抵扣做进项税额转出。'
     : errors.length ? '凭证复核未通过：' + errors.map(e => e.label).join('、') + '。' : ''
   return { passedAll: !errors.length, checks, hint, consequence,
     detourSummary: [...errors.map(e => e.label), ...(outputTax ? ['将进项转出误作销项税额'] : [])].join('、'),

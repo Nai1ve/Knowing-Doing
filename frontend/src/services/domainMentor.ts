@@ -82,7 +82,7 @@ function contextualHint(input: MentorInput): [string, 0 | 1 | 2] {
     if (/LY-008|领用/.test(text))
       return ['LY-008 上的领用人和原计划购买者相同吗？哪张单据能证明这批礼盒的来源？', 0]
     if (/FP-026|发票/.test(text))
-      return ['FP-026 上的购销双方分别是谁？对照 LY-008，领用时有没有发生另一笔销售？', 0]
+      return ['FP-026 显示这是外购商品（而非自产）。注意：没对外销售不代表没销项（自产发福利属于视同销售），本题关键是「外购 + 内部集体福利」如何处理已抵扣进项？', 0]
   }
   return localHint(track, text)
 }
@@ -130,7 +130,7 @@ export async function askDomainMentor(input: MentorInput): Promise<MentorReply> 
       const answer = await apiClient.request<MentorReply>('/product/zhihu/domain-mentor', {
         method: 'POST',
         body: JSON.stringify(input),
-        signal: AbortSignal.timeout(3500),
+        signal: AbortSignal.timeout(17000),
       })
       if (
         typeof answer?.reply === 'string' &&
@@ -165,7 +165,7 @@ export const principles = {
   accounting: [
     {
       question: '外购发福利为何不是视同销售？',
-      note: '先分清货物来源。采购专票上的销售方是禾木食品，知行商贸购入后改变了用途。对照增值税法第五条所列的自产或委托加工情形，再看领用人的身份。',
+      note: '没有对外销售不一定就没有销项（自产/委外货物发福利属于视同应税交易）。本题关键在于“外购商品 + 改用于内部员工集体福利”，按 2026《增值税法》第 22 条属于不得抵扣进项，应把 DK-026 已抵扣的 13,000 元转出。',
       post: 2,
     },
     {

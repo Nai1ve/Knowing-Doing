@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../app.js'
 import { loadConfig } from '../config.js'
 import { accountingId, legalId, subjects, legalCase, clauses } from './cases.js'
-import { generateCrossDomainMentorReply as mentor } from './mentor.js'
+import { generateCrossDomainMentorReply as mentor, MENTOR_TIMEOUT_MS } from './mentor.js'
 import { verifyAccounting, verifyLegal } from './verifiers.js'
 
 function voucher(): Parameters<typeof verifyAccounting>[0] {
@@ -114,16 +114,20 @@ describe('带教导师', () => {
   it('falls back after a gateway failure', async () => {
     expect(await mentor({ track: 'software', question: 'finally?' }, config, async () => { throw Error('offline') })).toMatchObject({ fallbackUsed: true, reply: expect.stringContaining('inflight') })
   })
-  it('aborts pending request at 3500ms', async () => {
-    const timeout = vi.spyOn(AbortSignal, 'timeout')
+  it('aborts pending request at MENTOR_TIMEOUT_MS', async () => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), 20)
+      return controller.signal
+    })
     try {
       const fetcher: typeof fetch = (_, init) => new Promise((_, reject) => {
         init!.signal!.addEventListener('abort', () => reject(Error('aborted')), { once: true })
       })
       expect(await mentor({ track: 'legal' }, config, fetcher)).toMatchObject({ fallbackUsed: true })
-      expect(timeout).toHaveBeenCalledWith(3500)
+      expect(timeout).toHaveBeenCalledWith(MENTOR_TIMEOUT_MS)
     } finally { timeout.mockRestore() }
-  }, 7000)
+  })
 })
 
 it('serves case materials, verifies both tracks, mentors and persists isolated progress across restart', async () => {
