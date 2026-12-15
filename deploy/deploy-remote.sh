@@ -36,6 +36,7 @@ rsync -az --delete -e "${SSH_RSYNC}" \
   "${REPO_ROOT}/backend/" "${TARGET}:${REMOTE_DIR}/backend/"
 
 rsync -az --delete -e "${SSH_RSYNC}" \
+  --exclude 'demo-assets' --exclude 'demo-assets.zip' --exclude 'CodeLab-产品说明计划书*.md' --exclude '.DS_Store' \
   "${REPO_ROOT}/docs/s3/" "${TARGET}:${REMOTE_DIR}/docs/s3/"
 
 rsync -az --delete -e "${SSH_RSYNC}" \
